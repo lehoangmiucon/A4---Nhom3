@@ -409,6 +409,29 @@ class MobileApiTest extends TestCase
             ->assertOk();
     }
 
+    public function test_mobile_schedules_show_latest_start_time_first_before_pagination(): void
+    {
+        $staff = $this->user('staff');
+        $ticket = $this->ticket($this->user('student'), $staff);
+        $ids = [];
+        foreach (['2026-11-03 16:30:00', '2026-11-25 09:00:00', '2026-11-25 16:30:00', '2026-11-25 16:30:00'] as $startsAt) {
+            $ids[] = TicketSchedule::create([
+                'ticket_id' => $ticket->id, 'staff_id' => $staff->id,
+                'starts_at' => $startsAt, 'status' => 'scheduled',
+            ])->id;
+        }
+
+        foreach (['staff' => $staff, 'admin' => $this->user('admin')] as $role => $user) {
+            $url = "/api/{$role}/schedules?from=2026-11-01&to=2026-11-30&per_page=2";
+            $this->token($user)->getJson($url)->assertOk()
+                ->assertJsonPath('data.0.id', $ids[3])->assertJsonPath('data.1.id', $ids[2]);
+            $this->getJson($url.'&page=2')->assertOk()
+                ->assertJsonPath('data.0.id', $ids[1])->assertJsonPath('data.1.id', $ids[0]);
+            $this->getJson("/api/{$role}/schedules?from=2026-11-25&to=2026-11-25")
+                ->assertOk()->assertJsonCount(3, 'data')->assertJsonPath('data.0.id', $ids[3]);
+        }
+    }
+
     public function test_schedule_id_can_be_used_to_acknowledge_and_other_staff_are_denied(): void
     {
         $staff = $this->user('staff');

@@ -23,7 +23,13 @@ class ChatController extends Controller
     {
         $user = $request->user();
         $conversations = Conversation::query()
-            ->whereHas('participants', fn ($query) => $query->whereKey($user->id))
+            ->whereHas('participants', fn ($query) => $query->whereKey($user->id)
+                ->where(function ($visible): void {
+                    $visible->whereNull('conversation_user.hidden_through_message_id')
+                        ->orWhereExists(fn ($newer) => $newer->selectRaw('1')->from('chat_messages')
+                            ->whereColumn('chat_messages.conversation_id', 'conversations.id')
+                            ->whereColumn('chat_messages.id', '>', 'conversation_user.hidden_through_message_id'));
+                }))
             ->with([
                 'participants:id,name,email,phone,role,avatar_path',
                 'creator:id,name,role',
@@ -43,6 +49,16 @@ class ChatController extends Controller
             ));
 
         return response()->json(['data' => $conversations]);
+    }
+
+    public function destroy(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorizeParticipant($request, $conversation);
+        $conversation->participants()->updateExistingPivot($request->user()->id, [
+            'hidden_through_message_id' => (int) ($conversation->messages()->max('id') ?? 0),
+        ]);
+
+        return response()->json(['message' => 'Đã xóa cuộc trò chuyện khỏi danh sách của bạn.']);
     }
 
     public function contacts(Request $request): JsonResponse
@@ -275,6 +291,7 @@ class ChatController extends Controller
 
     private function loadConversation(Conversation $conversation, User $user): array
     {
+        $conversation->participants()->updateExistingPivot($user->id, ['hidden_through_message_id' => null]);
         return $this->conversationData(
             $conversation->load([
                 'participants:id,name,email,phone,role,avatar_path',
@@ -323,6 +340,8 @@ class ChatController extends Controller
             ->join('conversation_user as participants', 'participants.conversation_id', '=', 'messages.conversation_id')
             ->where('participants.user_id', $user->id)
             ->whereIn('messages.conversation_id', $conversationIds)
+            ->where(fn ($query) => $query->whereNull('participants.hidden_through_message_id')
+                ->orWhereColumn('messages.id', '>', 'participants.hidden_through_message_id'))
             ->where(function ($query) use ($user): void {
                 $query->whereNull('messages.user_id')->orWhere('messages.user_id', '!=', $user->id);
             })

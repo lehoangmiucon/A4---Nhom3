@@ -37,7 +37,7 @@ class ApiScheduleController extends Controller
         if (!empty($filters['ticket_status'])) {
             $query->whereHas('ticket', fn ($ticket) => $ticket->where('status', $filters['ticket_status']));
         }
-        return response()->json($query->orderBy('starts_at')->orderBy('id')
+        return response()->json($query->orderByDesc('starts_at')->orderByDesc('id')
             ->paginate($filters['per_page'] ?? 50)->withQueryString());
     }
 

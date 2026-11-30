@@ -38,6 +38,7 @@
     let pollTimer = null;
     let conversationPollTimer = null;
     let searchTimer = null;
+    let conversationRevision = 0;
     let lastUserMessageBody = '';
     let imagePreviewUrl = null;
     let sendingMessage = false;
@@ -116,6 +117,44 @@
     };
 
     const conversationName = (conversation) => conversation.title || 'Cuộc trò chuyện';
+    const confirmRemoval = conversation => new Promise(resolve => {
+        if (document.querySelector('.chat-remove-dialog')) { resolve(false); return; }
+        const dialog = document.createElement('dialog');
+        dialog.className = 'chat-remove-dialog';
+        dialog.setAttribute('aria-labelledby', 'chat-remove-title');
+        const heading = document.createElement('h1'); heading.id = 'chat-remove-title';
+        heading.textContent = 'Xóa cuộc trò chuyện?';
+        const description = document.createElement('p');
+        description.textContent = `Xóa “${conversationName(conversation)}” khỏi danh sách của bạn. Lịch sử vẫn được giữ và cuộc trò chuyện sẽ hiện lại khi có tin nhắn mới.`;
+        const form = document.createElement('form'); form.method = 'dialog';
+        const cancel = document.createElement('button'); cancel.type = 'submit'; cancel.value = 'cancel'; cancel.autofocus = true; cancel.textContent = 'Hủy';
+        const remove = document.createElement('button'); remove.type = 'submit'; remove.value = 'remove'; remove.textContent = 'Xóa khỏi danh sách';
+        form.append(cancel, remove); dialog.append(heading, description, form); document.body.append(dialog);
+        dialog.addEventListener('close', () => { const accepted = dialog.returnValue === 'remove'; dialog.remove(); resolve(accepted); }, { once: true });
+        dialog.showModal();
+    });
+
+    const removeConversation = async (conversation, button) => {
+        try {
+            if (!await confirmRemoval(conversation)) return;
+            button.disabled = true;
+            await request(`/conversations/${conversation.id}`, { method: 'DELETE' });
+            conversationRevision++;
+            conversations = conversations.filter(item => item.id !== conversation.id);
+            if (current?.id === conversation.id) {
+                current = null;
+                if (pollTimer) window.clearInterval(pollTimer);
+                pollTimer = null;
+                messages.replaceChildren();
+                active.hidden = true; empty.hidden = false;
+                frame.classList.remove('thread-open');
+            }
+            showNotice('');
+            renderConversations();
+            (list.querySelector('.chat-conversation') || document.getElementById('chat-ai')).focus();
+        } catch (error) { showNotice(error.message); }
+        finally { button.disabled = false; }
+    };
     const roleLabel = (role) => ({student: 'Sinh viên', teacher: 'Giảng viên', staff: 'Nhân viên kỹ thuật', admin: 'Quản lý'})[role] || 'Người dùng';
 
     const renderAvatar = (element, person, fallback) => {
@@ -221,7 +260,12 @@
                 button.append(unread);
             }
             button.addEventListener('click', () => openConversation(conversation));
-            list.append(button);
+            const remove = document.createElement('button');
+            remove.type = 'button'; remove.className = 'chat-conversation-remove'; remove.textContent = '×';
+            remove.setAttribute('aria-label', `Xóa cuộc trò chuyện ${conversationName(conversation)} khỏi danh sách`);
+            remove.title = 'Xóa khỏi danh sách của bạn';
+            remove.addEventListener('click', () => removeConversation(conversation, remove));
+            list.append(button, remove);
         });
     };
 
@@ -254,12 +298,17 @@
             lastUserMessageBody = message.body || '';
         }
         if (metadata.image_url) {
+            const imageButton = document.createElement('button');
+            imageButton.type = 'button';
+            imageButton.className = 'chat-image-button';
+            imageButton.setAttribute('aria-label', 'Mở ảnh đính kèm');
             const image = document.createElement('img');
             image.className = 'chat-message-image';
             image.src = metadata.image_url;
             image.alt = 'Ảnh đính kèm trong tin nhắn';
             image.loading = 'lazy';
-            item.append(image);
+            imageButton.append(image);
+            item.append(imageButton);
         }
         const fallbackReply = message.sender_type === 'assistant'
             && /chưa được cấu hình|chưa phản hồi|hết ngân sách|chưa có credit/i.test(message.body || '');
@@ -322,8 +371,10 @@
 
     const refreshMessages = async (initial = false) => {
         if (!current) return;
+        const conversationId = current.id;
         const query = initial ? '' : `?after_id=${lastId}`;
         const payload = await request(`/conversations/${current.id}/messages${query}`);
+        if (current?.id !== conversationId) return;
         (payload.data || []).forEach(renderMessage);
         if (initial || payload.data?.length) messages.scrollTop = messages.scrollHeight;
     };
@@ -350,6 +401,7 @@
         if (pollTimer) window.clearInterval(pollTimer);
         try {
             await refreshMessages(true);
+            if (current?.id !== conversation.id) return;
             pollTimer = window.setInterval(() => refreshMessages().catch(() => {}), 2000);
             await refreshConversations().catch(() => {});
         } catch (error) {
@@ -358,7 +410,10 @@
     };
 
     const refreshConversations = async () => {
+        if (document.querySelector('.chat-remove-dialog[open]')) return;
+        const revision = conversationRevision;
         const payload = await request('/conversations');
+        if (revision !== conversationRevision || document.querySelector('.chat-remove-dialog[open]')) return;
         conversations = payload.data || [];
         renderConversations();
         if (current) {
@@ -484,6 +539,7 @@
     });
     document.querySelector('[data-close-chat-widget]')?.addEventListener('click', closeWidget);
     document.addEventListener('keydown', (event) => {
+        if (document.querySelector('.chat-image-viewer[open], .chat-remove-dialog[open]')) return;
         if (event.key === 'Escape' && widget && !widget.hidden) closeWidget();
     });
 

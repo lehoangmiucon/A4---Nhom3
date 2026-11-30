@@ -1,5 +1,6 @@
-<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261127-role-messages1') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261201-title-left1') }}">
 <link rel="stylesheet" href="{{ url('/shared/css/chat-two-tone.css?v=20261128-two-tone1') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/chat-actions.css?v=20261201-remove1') }}">
 <div class="chat-widget" id="helpdesk-chat-widget">
     <button class="chat-widget-launcher" type="button" data-open-chat-widget aria-label="Mở khung tin nhắn">
         <svg class="chat-widget-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg><span>Tin nhắn</span>
@@ -70,4 +71,6 @@
     };
 </script>
 <script src="{{ url('/shared/js/validation-vi.js?v=20261127-validation1') }}" defer></script>
-<script src="{{ url('/shared/js/chat.js?v=20261127-role-messages1') }}" defer></script>
+<link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
+<script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
+<script src="{{ url('/shared/js/chat.js?v=20261201-remove1') }}" defer></script>
