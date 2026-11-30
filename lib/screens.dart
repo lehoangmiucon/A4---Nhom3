@@ -457,7 +457,9 @@ class _AuthPageState extends State<AuthPage> {
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
                                 labelText: 'Email',
-                                prefixIcon: Icon(Icons.alternate_email_rounded),
+                                  prefixIcon: Icon(
+                                    Icons.alternate_email_rounded,
+                                  ),
                               ),
                             ),
                             const SizedBox(height: 13),
@@ -884,12 +886,18 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.support_agent_rounded, color: colors.primary),
+                          Icon(
+                            Icons.support_agent_rounded,
+                            color: colors.primary,
+                          ),
                           const SizedBox(width: 10),
                           const Expanded(
                             child: Text('Nhắn với bộ phận hỗ trợ'),
                           ),
-                          Icon(Icons.chevron_right_rounded, color: colors.primary),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: colors.primary,
+                          ),
                         ],
                       ),
                     ),
@@ -1202,6 +1210,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   Timer? pollTimer;
   bool loading = true;
   bool sending = false;
+  XFile? selectedImage;
 
   ApiClient get api => AppScope.stateOf(context).api;
   int get lastId => messages.isEmpty
@@ -1266,20 +1275,30 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
 
   Future<void> send() async {
     final body = input.text.trim();
-    if (body.isEmpty || sending) return;
+    final image = selectedImage;
+    if ((body.isEmpty && image == null) || sending) return;
     setState(() => sending = true);
     input.clear();
     try {
       final result = asMap(
-        await api.post(
+        image == null
+            ? await api.post(
           '/chat/conversations/${widget.conversation['id']}/messages',
           body: {'body': body},
+              )
+            : await api.upload(
+                '/chat/conversations/${widget.conversation['id']}/messages',
+                fields: {'body': body},
+                files: {
+                  'image': [image],
+                },
         ),
       );
       final sent = asMap(result['data']);
       final assistant = asMap(result['assistant']);
       if (mounted) {
         setState(() {
+          selectedImage = null;
           if (sent.isNotEmpty) messages.add(sent);
           if (assistant.isNotEmpty) messages.add(assistant);
         });
@@ -1298,6 +1317,24 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       if (mounted) toast(context, readableError(exception));
     } finally {
       if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> selectChatImage() async {
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 82,
+        maxWidth: 1800,
+      );
+      if (image != null && await File(image.path).length() > 5 * 1024 * 1024) {
+        if (mounted) toast(context, 'Ảnh phải nhỏ hơn 5 MB.');
+        return;
+      }
+      if (image != null && mounted) setState(() => selectedImage = image);
+    } catch (exception) {
+      if (mounted)
+        toast(context, 'Không chọn được ảnh: ${readableError(exception)}');
     }
   }
 
@@ -1320,7 +1357,8 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       final day = DateUtils.dateOnly(date);
       final today = DateUtils.dateOnly(DateTime.now());
       final dayOffset = today.difference(day).inDays;
-      final time = date.hour.toString().padLeft(2, '0') +
+      final time =
+          date.hour.toString().padLeft(2, '0') +
           ':' +
           date.minute.toString().padLeft(2, '0');
       const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
@@ -1338,6 +1376,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
           '/' +
           date.year.toString();
     }
+
     return Scaffold(
       appBar: AppBar(
         title: Row(
@@ -1390,16 +1429,38 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                   '',
                             )?.toLocal()
                           : null;
-                      final showDateDivider = createdAt != null &&
+                      final showDateDivider =
+                          createdAt != null &&
                           (index == 0 ||
                               previousCreatedAt == null ||
-                              !DateUtils.isSameDay(createdAt, previousCreatedAt) ||
-                              createdAt.difference(previousCreatedAt).inMinutes >=
+                              !DateUtils.isSameDay(
+                                createdAt,
+                                previousCreatedAt,
+                              ) ||
+                              createdAt
+                                      .difference(previousCreatedAt)
+                                      .inMinutes >=
                                   5);
                       final type = message['sender_type']?.toString();
                       final own = message['user_id']?.toString() == myId;
                       final system = type == 'system';
                       final assistant = type == 'assistant';
+                      final sender = asMap(message['sender']);
+                      final senderRole = sender['role']?.toString() ?? '';
+                      final senderRoleLabel = switch (senderRole) {
+                        'student' => 'Sinh viên',
+                        'teacher' => 'Giảng viên',
+                        'staff' => 'Nhân viên kỹ thuật',
+                        'admin' => 'Quản lý',
+                        _ => 'Người dùng',
+                      };
+                      final senderLabel = system
+                          ? ''
+                          : assistant
+                          ? 'Trợ lý Helpdesk'
+                          : own
+                          ? 'Bạn'
+                          : '${sender['name'] ?? 'Người gửi'} · $senderRoleLabel';
                       final metadata = asMap(message['metadata']);
                       final alignment = system
                           ? Alignment.center
@@ -1408,20 +1469,16 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                           : Alignment.centerLeft;
                       final background = system
                           ? colors.primaryContainer.withValues(alpha: .62)
-                          : own
-                          ? colors.primary
                           : assistant
                           ? colors.tertiaryContainer
-                          : isDark
-                          ? colors.surfaceContainerHighest
-                          : Colors.white;
+                          : colors.surfaceContainerHighest;
                       final foreground = system
                           ? colors.onSurfaceVariant
                           : own
                           ? colors.onPrimary
                           : assistant
                           ? colors.onTertiaryContainer
-                          : colors.onSecondaryContainer;
+                          : colors.onSurface;
                       return Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1441,7 +1498,8 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                             alignment: alignment,
                             child: Container(
                           constraints: BoxConstraints(
-                            maxWidth: MediaQuery.sizeOf(context).width * .82,
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * .82,
                           ),
                           margin: const EdgeInsets.symmetric(vertical: 6),
                           padding: const EdgeInsets.symmetric(
@@ -1451,7 +1509,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                           decoration: BoxDecoration(
                             color: own ? null : background,
                             gradient: own
-                                ? LinearGradient(
+                                    ? LinearGradient(
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
                                     colors: [
@@ -1500,6 +1558,20 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                   size: 14,
                                   color: foreground,
                                 ),
+                                  if (!system)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 5),
+                                      child: Text(
+                                        senderLabel,
+                                        style: TextStyle(
+                                          color: foreground.withValues(
+                                            alpha: .78,
+                                          ),
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
                               Text(
                                 message['body']?.toString() ?? '',
                                 style: TextStyle(
@@ -1511,6 +1583,58 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                       : FontWeight.w400,
                                 ),
                               ),
+                                  if (metadata['image_url'] != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Image.network(
+                                          api.resolveServerUrl(
+                                            metadata['image_url'].toString(),
+                                          ),
+                                          headers: api.authenticatedHeaders,
+                                          width: 220,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, __, ___) =>
+                                              const Text(
+                                                'Không tải được ảnh đính kèm.',
+                                              ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (metadata['ticket_draft'] is Map &&
+                                      [
+                                        'student',
+                                        'teacher',
+                                        'staff',
+                                      ].contains(myRole))
+                                    TextButton.icon(
+                                      onPressed: () => Navigator.push<void>(
+                                        context,
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => TicketCreatePage(
+                                            api: api,
+                                            draft: asMap(
+                                              metadata['ticket_draft'],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.add_task_rounded,
+                                        size: 17,
+                                      ),
+                                      label: const Text(
+                                        'Tạo phiếu nhanh · điền sẵn nội dung',
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: colors.primary,
+                                        visualDensity: VisualDensity.compact,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                      ),
+                                    ),
                               if (metadata['ticket_id'] != null)
                                 TextButton.icon(
                                   onPressed: () => Navigator.push<void>(
@@ -1519,20 +1643,26 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                       builder: (_) => TicketDetailPage(
                                         ticket: {
                                           'id': metadata['ticket_id'],
-                                          'ticket_number': metadata['ticket_number'],
+                                              'ticket_number':
+                                                  metadata['ticket_number'],
                                           'title': metadata['ticket_title'],
                                         },
                                       ),
                                     ),
                                   ),
-                                  icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                                      icon: const Icon(
+                                        Icons.open_in_new_rounded,
+                                        size: 15,
+                                      ),
                                   label: Text(
                                     'Mở phiếu ${metadata['ticket_number'] ?? metadata['ticket_id']}',
                                   ),
                                   style: TextButton.styleFrom(
                                     foregroundColor: foreground,
                                     visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
                                   ),
                                 ),
                               const SizedBox(height: 4),
@@ -1545,7 +1675,9 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                 child: Text(
                                   messageTime(message['created_at']),
                                   style: TextStyle(
-                                    color: foreground.withValues(alpha: .72),
+                                        color: foreground.withValues(
+                                          alpha: .72,
+                                        ),
                                     fontSize: 10,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -1564,12 +1696,80 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (selectedImage != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8, left: 4),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 64,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: colors.outlineVariant,
+                                ),
+                              ),
+                              child: Image.file(
+                                File(selectedImage!.path),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const Icon(Icons.broken_image_outlined),
+                              ),
+                            ),
+                            Positioned(
+                              top: -7,
+                              right: -7,
+                              child: Material(
+                                color: colors.surface,
+                                shape: const CircleBorder(),
+                                elevation: 2,
+                                child: IconButton(
+                                  tooltip: 'Bỏ ảnh đã chọn',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints.tightFor(
+                                    width: 26,
+                                    height: 26,
+                                  ),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: sending
+                                      ? null
+                                      : () => setState(
+                                          () => selectedImage = null,
+                                        ),
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 16,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                      IconButton(
+                        tooltip: 'Đính kèm ảnh',
+                        onPressed: sending ? null : selectChatImage,
+                        color: colors.onSurfaceVariant,
+                        icon: const Icon(Icons.image_outlined),
+                      ),
                   Expanded(
                     child: TextField(
                       controller: input,
+                      style: TextStyle(color: colors.onSurface),
                       minLines: 1,
                       maxLines: 5,
                       maxLength: 5000,
@@ -1578,6 +1778,8 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                         hintText: 'Nhập tin nhắn...',
                         counterText: '',
                         filled: true,
+                        fillColor: colors.surfaceContainerHighest,
+                        hintStyle: TextStyle(color: colors.onSurfaceVariant),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(22),
                           borderSide: BorderSide.none,
@@ -1596,10 +1798,14 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                         ? const SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                           )
                         : const Icon(Icons.send_rounded),
                   ),
+                ],
+              ),
                 ],
               ),
             ),
@@ -1741,9 +1947,7 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,
         onDestinationSelected: (value) => setState(() => index = value),
-        destinations: pages
-            .map(
-              (e) {
+        destinations: pages.map((e) {
                 final count = e.icon == Icons.chat_bubble_outline_rounded
                     ? widget.state.unreadChatCount
                     : 0;
@@ -1753,9 +1957,7 @@ class _AppShellState extends State<AppShell> {
                   selectedIcon: icon,
                   label: e.label,
                 );
-              },
-            )
-            .toList(),
+        }).toList(),
       ),
     );
   }
@@ -3033,9 +3235,15 @@ class _StatusChip extends StatelessWidget {
 enum _PhotoSource { camera, gallery }
 
 class TicketCreatePage extends StatefulWidget {
-  const TicketCreatePage({super.key, required this.api, this.embedded = false});
+  const TicketCreatePage({
+    super.key,
+    required this.api,
+    this.embedded = false,
+    this.draft = const {},
+  });
   final ApiClient api;
   final bool embedded;
+  final Map<String, dynamic> draft;
   @override
   State<TicketCreatePage> createState() => _TicketCreatePageState();
 }
@@ -3083,6 +3291,32 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
       categories = asRows(asMap(results[1])['data']);
       if (buildings.isNotEmpty)
         buildingCode ??= buildings.first['code']?.toString();
+      final requestedCategory = widget.draft['category_id']?.toString();
+      if (categories.any(
+        (item) => item['id']?.toString() == requestedCategory,
+      )) {
+        categoryId = requestedCategory;
+      }
+      final requestedRoom = widget.draft['room_code']?.toString();
+      if (requestedRoom != null && requestedRoom.isNotEmpty) {
+        for (final building in buildings) {
+          final match = asRows(building['rooms'])
+              .where(
+                (room) =>
+                    room['code']?.toString() == requestedRoom ||
+                    room['qr_code']?.toString() == requestedRoom,
+              )
+              .firstOrNull;
+          if (match != null) {
+            buildingCode = building['code']?.toString();
+            roomCode =
+                match['qr_code']?.toString() ?? match['code']?.toString();
+            roomId = match['id']?.toString();
+            break;
+          }
+        }
+      }
+      if (roomId != null && categoryId != null) currentStep = 1;
     } catch (error) {
       if (mounted) toast(context, readableError(error));
     } finally {
@@ -3663,6 +3897,8 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
   @override
   void initState() {
     super.initState();
+    title.text = (widget.draft['title'] ?? '').toString();
+    description.text = (widget.draft['description'] ?? '').toString();
     loadOptions();
   }
 
@@ -3866,7 +4102,9 @@ class _QrScanPageState extends State<QrScanPage>
                         IconButton.filledTonal(
                           onPressed: () => Navigator.pop(context),
                           style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(alpha: .14),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: .14,
+                            ),
                             foregroundColor: Colors.white,
                           ),
                           icon: const Icon(Icons.arrow_back_rounded),
@@ -3944,7 +4182,9 @@ class _QrScanPageState extends State<QrScanPage>
                                 side: BorderSide(
                                   color: Colors.white.withValues(alpha: .28),
                                 ),
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
                               ),
                               icon: const Icon(
                                 Icons.flashlight_on_rounded,
@@ -3960,7 +4200,9 @@ class _QrScanPageState extends State<QrScanPage>
                                 side: BorderSide(
                                   color: Colors.white.withValues(alpha: .28),
                                 ),
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
                               ),
                               icon: const Icon(
                                 Icons.cameraswitch_rounded,
@@ -5203,7 +5445,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
             final colors = Theme.of(context).colorScheme;
             final payload = asMap(n['payload']);
             final isChat = payload['type'] == 'chat';
-            final isTicket = payload['type'] == 'ticket' || n['ticket_id'] != null;
+            final isTicket =
+                payload['type'] == 'ticket' || n['ticket_id'] != null;
             final isDark = Theme.of(context).brightness == Brightness.dark;
             final accent = isChat
                 ? const Color(0xFF238AC0)
@@ -5220,7 +5463,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
                 side: BorderSide(
-                  color: unread ? accent.withValues(alpha: .6) : colors.outlineVariant,
+                  color: unread
+                      ? accent.withValues(alpha: .6)
+                      : colors.outlineVariant,
                   width: unread ? 1.2 : .7,
                 ),
               ),
@@ -5248,19 +5493,28 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
+                          fontWeight: unread
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: accent.withValues(alpha: .13),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        isChat ? 'TIN NHẮN' : isTicket ? 'PHIẾU SỰ CỐ' : 'CẬP NHẬT',
+                        isChat
+                            ? 'TIN NHẮN'
+                            : isTicket
+                            ? 'PHIẾU SỰ CỐ'
+                            : 'CẬP NHẬT',
                         style: TextStyle(
                           color: accent,
                           fontSize: 9,

@@ -32,6 +32,7 @@ class ApiClient {
 
   String get baseUrl => _baseUrl;
   String? get token => _token;
+  Map<String, String> get authenticatedHeaders => _headers();
 
   Future<void> initialize() async {
     _baseUrl = _normalize(await _storage.read(key: _baseKey) ?? defaultBaseUrl);
