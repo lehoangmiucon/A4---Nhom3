@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('auth:purge-expired-unverified')->hourly()->withoutOverlapping();
+Schedule::command('tickets:review-emergency')->everyMinute()->withoutOverlapping(5);

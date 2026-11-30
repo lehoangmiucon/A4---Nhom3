@@ -67,6 +67,7 @@
     const form = event.target.closest('form[data-api-endpoint]');
     if (!form) return;
     event.preventDefault();
+    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
     if (form.matches(assignmentSelector)) {
       if (assignmentsSaving.has(form)) return;
       if (!assignmentIsComplete(form)) {
@@ -138,7 +139,7 @@
 
       showFeedback(form, payload.message || form.dataset.successMessage || 'Đã lưu thành công.', isDuplicateReport ? 'error' : 'success');
       if (form.dataset.resetOnSuccess === 'true') form.reset();
-      if (/\/(assign|status|close|reopen)$/.test(form.dataset.apiEndpoint)) {
+      if (/\/(assign|status|close|reopen|reject)$/.test(form.dataset.apiEndpoint)) {
         if (window.HelpdeskFeedback) window.HelpdeskFeedback.reload(payload.message || form.dataset.successMessage);
         else window.location.reload();
       }

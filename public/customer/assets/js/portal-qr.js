@@ -148,6 +148,17 @@
         })
         .then((payload) => {
             rooms = Array.isArray(payload.data) ? payload.data : [];
+            const aiTitle = params.get("ai_title");
+            const aiDescription = params.get("ai_description");
+            const aiCategoryId = params.get("ai_category_id");
+            const titleInput = document.querySelector("#title");
+            const descriptionInput = document.querySelector("#description");
+            const categorySelect = document.querySelector("#category_id");
+            if (aiTitle && titleInput) titleInput.value = aiTitle.slice(0, 180);
+            if (aiDescription && descriptionInput) descriptionInput.value = aiDescription.slice(0, 5000);
+            if (aiCategoryId && categorySelect && [...categorySelect.options].some((option) => option.value === aiCategoryId)) {
+                categorySelect.value = aiCategoryId;
+            }
             const roomValue =
                 params.get("room_code") ||
                 params.get("room") ||

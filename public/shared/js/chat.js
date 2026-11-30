@@ -20,6 +20,11 @@
     const composer = document.getElementById('chat-composer');
     const input = document.getElementById('chat-message-input');
     const send = document.getElementById('chat-send');
+    const imageInput = document.getElementById('chat-image-input');
+    const imagePreview = document.getElementById('chat-image-preview');
+    const imagePreviewThumbnail = document.getElementById('chat-image-preview-thumbnail');
+    const imagePreviewName = document.getElementById('chat-image-preview-name');
+    const imageRemove = document.getElementById('chat-image-remove');
     const notice = document.getElementById('chat-notice');
     const emptyComposer = document.getElementById('chat-empty-composer');
     const emptyInput = document.getElementById('chat-empty-message-input');
@@ -33,6 +38,28 @@
     let pollTimer = null;
     let conversationPollTimer = null;
     let searchTimer = null;
+    let lastUserMessageBody = '';
+    let imagePreviewUrl = null;
+    let sendingMessage = false;
+    let startingAssistantConversation = false;
+
+    const clearImagePreview = () => {
+        if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+        imagePreviewUrl = null;
+        if (imageInput) imageInput.value = '';
+        if (imagePreviewThumbnail) imagePreviewThumbnail.removeAttribute('src');
+        if (imagePreviewName) imagePreviewName.textContent = '';
+        if (imagePreview) imagePreview.hidden = true;
+    };
+
+    const showImagePreview = (image) => {
+        if (!image || !imagePreview || !imagePreviewThumbnail) return;
+        if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+        imagePreviewUrl = URL.createObjectURL(image);
+        imagePreviewThumbnail.src = imagePreviewUrl;
+        if (imagePreviewName) imagePreviewName.textContent = image.name;
+        imagePreview.hidden = false;
+    };
 
     const localizeError = (message, status) => {
         const normalized = String(message || '').trim().toLowerCase();
@@ -89,7 +116,7 @@
     };
 
     const conversationName = (conversation) => conversation.title || 'Cuộc trò chuyện';
-    const roleLabel = (role) => ({student: 'Sinh viên', teacher: 'Giảng viên', staff: 'Kỹ thuật viên', admin: 'Quản trị viên'})[role] || '';
+    const roleLabel = (role) => ({student: 'Sinh viên', teacher: 'Giảng viên', staff: 'Nhân viên kỹ thuật', admin: 'Quản lý'})[role] || 'Người dùng';
 
     const renderAvatar = (element, person, fallback) => {
         const source = person?.avatar_url || '';
@@ -206,10 +233,58 @@
             || (lastMessageAt && day.date.getTime() - lastMessageAt.getTime() >= 300000)
         );
         const item = document.createElement('article');
-        item.className = `chat-message${message.sender_type === 'assistant' ? ' assistant' : ''}${message.sender_type === 'system' ? ' system' : ''}${message.user_id === currentUserId ? ' mine' : ''}`;
+        const isMine = message.sender_type === 'user' && Number(message.user_id) === currentUserId;
+        const senderRole = message.sender?.role || (message.sender_type === 'assistant' ? 'assistant' : '');
+        item.className = `chat-message${message.sender_type === 'assistant' ? ' assistant' : ''}${message.sender_type === 'system' ? ' system' : ''}${isMine ? ' mine' : ''}${senderRole ? ` sender-${senderRole}` : ''}`;
         item.dataset.messageId = message.id;
+        if (message.sender_type !== 'system') {
+            const author = document.createElement('span');
+            author.className = 'chat-message-author';
+            if (message.sender_type === 'assistant') author.textContent = 'Trợ lý Helpdesk';
+            else if (isMine) author.textContent = 'Bạn';
+            else {
+                const senderName = message.sender?.name || 'Người gửi';
+                author.textContent = `${senderName} · ${roleLabel(senderRole)}`;
+            }
+            item.append(author);
+        }
         item.append(document.createTextNode(message.body || ''));
         const metadata = message.metadata || {};
+        if (message.sender_type === 'user' && Number(message.user_id) === currentUserId) {
+            lastUserMessageBody = message.body || '';
+        }
+        if (metadata.image_url) {
+            const image = document.createElement('img');
+            image.className = 'chat-message-image';
+            image.src = metadata.image_url;
+            image.alt = 'Ảnh đính kèm trong tin nhắn';
+            image.loading = 'lazy';
+            item.append(image);
+        }
+        const fallbackReply = message.sender_type === 'assistant'
+            && /chưa được cấu hình|chưa phản hồi|hết ngân sách|chưa có credit/i.test(message.body || '');
+        const draft = metadata.ticket_draft || (fallbackReply && ['student', 'teacher', 'staff'].includes(currentUserRole)
+            ? {
+                title: 'Yêu cầu hỗ trợ từ Trợ lý Helpdesk',
+                description: lastUserMessageBody || 'Người dùng gửi ảnh cần nhân viên Helpdesk kiểm tra.',
+                category_id: null,
+            }
+            : null);
+        if (draft && ['student', 'teacher', 'staff'].includes(currentUserRole)) {
+            const draftLink = document.createElement('a');
+            const params = new URLSearchParams({
+                ai_title: draft.title || '',
+                ai_description: draft.description || '',
+                ai_category_id: draft.category_id || '',
+            });
+            if (draft.room_code) params.set('room_code', draft.room_code);
+            draftLink.className = 'chat-ticket-draft-link';
+            draftLink.href = `${appRoot}/customer/portal?${params.toString()}`;
+            draftLink.textContent = 'Tạo phiếu nhanh · điền sẵn nội dung';
+            draftLink.target = '_blank';
+            draftLink.rel = 'noopener';
+            item.append(draftLink);
+        }
         if (metadata.ticket_id) {
             const ticketLink = document.createElement('a');
             ticketLink.className = 'chat-ticket-link';
@@ -258,6 +333,7 @@
         lastId = 0;
         lastMessageDay = null;
         lastMessageAt = null;
+        lastUserMessageBody = '';
         messages.replaceChildren();
         empty.hidden = true;
         active.hidden = false;
@@ -411,12 +487,17 @@
         if (event.key === 'Escape' && widget && !widget.hidden) closeWidget();
     });
 
-    const postMessage = async (body) => {
-        const payload = await request(`/conversations/${current.id}/messages`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ body }),
-        });
+    const postMessage = async (body, image = null) => {
+        let options;
+        if (image) {
+            const form = new FormData();
+            form.append('body', body);
+            form.append('image', image);
+            options = { method: 'POST', body: form };
+        } else {
+            options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) };
+        }
+        const payload = await request(`/conversations/${current.id}/messages`, options);
         renderMessage(payload.data);
         if (payload.assistant) renderMessage(payload.assistant);
         messages.scrollTop = messages.scrollHeight;
@@ -425,9 +506,13 @@
 
     emptyComposer.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (startingAssistantConversation) return;
         const body = emptyInput.value.trim();
         if (!body) { showNotice('Vui lòng nhập nội dung tin nhắn.'); return; }
+        startingAssistantConversation = true;
         emptySend.disabled = true;
+        const emptySendLabel = emptySend.querySelector('span');
+        if (emptySendLabel) emptySendLabel.textContent = 'Đang gửi…';
         showNotice('');
         try {
             const payload = await request('/assistant', { method: 'POST' });
@@ -438,27 +523,54 @@
         } catch (error) {
             showNotice(error.message);
         } finally {
+            startingAssistantConversation = false;
             emptySend.disabled = false;
+            if (emptySendLabel) emptySendLabel.textContent = 'Gửi';
         }
     });
 
     composer.addEventListener('submit', async (event) => {
         event.preventDefault();
+        if (sendingMessage) return;
         const body = input.value.trim();
-        if (!body) { showNotice('Vui lòng nhập nội dung tin nhắn.'); return; }
+        const image = imageInput?.files?.[0] || null;
+        if (!body && !image) { showNotice('Nhập tin nhắn hoặc chọn ảnh trước khi gửi.'); return; }
         if (!current) return;
+        sendingMessage = true;
         send.disabled = true;
+        if (imageInput) imageInput.disabled = true;
+        if (imageRemove) imageRemove.disabled = true;
+        const sendLabel = send.querySelector('span');
+        if (sendLabel) sendLabel.textContent = 'Đang gửi…';
         showNotice('');
         try {
-            await postMessage(body);
+            await postMessage(body, image);
             input.value = '';
+            clearImagePreview();
         } catch (error) {
             showNotice(error.message);
         } finally {
+            sendingMessage = false;
             send.disabled = false;
+            if (imageInput) imageInput.disabled = false;
+            if (imageRemove) imageRemove.disabled = false;
+            if (sendLabel) sendLabel.textContent = 'Gửi';
             input.focus();
         }
     });
+
+    imageInput?.addEventListener('change', () => {
+        const image = imageInput.files?.[0];
+        if (image && image.size > 5 * 1024 * 1024) {
+            clearImagePreview();
+            showNotice('Ảnh phải nhỏ hơn 5 MB.');
+            return;
+        }
+        showNotice('');
+        if (image) showImagePreview(image);
+        else clearImagePreview();
+    });
+    imageRemove?.addEventListener('click', clearImagePreview);
 
     const sendOnEnter = (textarea, form) => textarea?.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;

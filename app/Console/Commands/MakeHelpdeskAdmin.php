@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Models\ActivityLog;
 use Illuminate\Console\Command;
 
 class MakeHelpdeskAdmin extends Command
@@ -22,7 +23,12 @@ class MakeHelpdeskAdmin extends Command
             return self::FAILURE;
         }
 
+        $previousRole = $user->role;
         $user->update(['role' => 'admin']);
+        ActivityLog::record(null, 'user.role_updated', $user, 'Changed a user role from the console.', [
+            'old_values' => ['role' => $previousRole],
+            'new_values' => ['role' => $user->role, 'source' => 'artisan'],
+        ]);
         $this->info("{$user->email} đã được cấp vai trò admin.");
         return self::SUCCESS;
     }

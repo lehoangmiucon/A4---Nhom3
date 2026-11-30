@@ -69,7 +69,7 @@ Chi tiết khu nhà · Helpdesk trường học
                                     <td>{{ $room->name }}</td>
                                     <td>{{ $room->floor ?? "—" }}</td>
                                     <td>{{ $room->equipment->count() }}</td>
-                                    <td>{{ $room->tickets->whereNotIn('status', ['closed'])->count() }}</td>
+                                    <td>{{ $room->tickets->whereNotIn('status', ['closed', 'rejected'])->count() }}</td>
                                     <td><a class="button button-secondary room-detail-link" href="room-detail?room={{ $room->id }}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Xem chi tiết</a></td>
                                 </tr>
                                 @empty

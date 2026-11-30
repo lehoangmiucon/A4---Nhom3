@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Models\ActivityLog;
 use Illuminate\Support\Facades\DB;
 
 class PurgeExpiredUnverifiedAccounts
@@ -17,10 +18,20 @@ class PurgeExpiredUnverifiedAccounts
                 ->whereNull('email_verified_at')
                 ->where('created_at', '<=', $cutoff)
                 ->lockForUpdate()
-                ->get(['id', 'email']);
+                ->get(['id', 'email', 'role']);
 
             if ($users->isEmpty()) {
                 return 0;
+            }
+
+            foreach ($users as $user) {
+                ActivityLog::record(null, 'user.expired_deleted', $user, 'Deleted an expired unverified account.', [
+                    'old_values' => [
+                        'email' => $user->email,
+                        'role' => $user->role,
+                        'reason' => 'unverified_account_expired',
+                    ],
+                ]);
             }
 
             $ids = $users->modelKeys();

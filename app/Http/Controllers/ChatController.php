@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 class ChatController extends Controller
@@ -175,19 +177,54 @@ class ChatController extends Controller
         return response()->json(['data' => $messages]);
     }
 
+    public function messageImage(Request $request, ChatMessage $message)
+    {
+        $conversation = $message->conversation;
+        $this->authorizeParticipant($request, $conversation);
+        $path = (string) ($message->metadata['image_path'] ?? '');
+        abort_if($path === '' || ! Storage::disk('local')->exists($path), 404, 'Không tìm thấy ảnh đính kèm.');
+
+        return response()->file(Storage::disk('local')->path($path), [
+            'Cache-Control' => 'private, max-age=3600',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function sendMessage(Request $request, Conversation $conversation, ChatAssistant $assistant): JsonResponse
     {
         $this->authorizeParticipant($request, $conversation);
-        $data = $request->validate(['body' => ['required', 'string', 'max:5000']]);
-        $body = trim($data['body']);
-        if ($body === '') {
-            throw ValidationException::withMessages(['body' => 'Nội dung tin nhắn không được để trống.']);
+        $data = $request->validate([
+            'body' => ['nullable', 'string', 'max:5000'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+        $body = trim((string) ($data['body'] ?? ''));
+        $image = $request->file('image');
+        if ($body === '' && ! $image) {
+            throw ValidationException::withMessages(['body' => 'Nhập tin nhắn hoặc chọn ảnh trước khi gửi.']);
         }
+        if ($conversation->type === 'assistant') {
+            $limitKey = 'helpdesk-ai-user:'.$request->user()->id;
+            if (RateLimiter::tooManyAttempts($limitKey, 12)) {
+                abort(429, 'Bạn đã gửi nhiều câu hỏi trong thời gian ngắn. Vui lòng chờ một phút rồi thử lại.');
+            }
+            RateLimiter::hit($limitKey, 60);
+        }
+
+        $history = $conversation->messages()
+            ->whereIn('sender_type', ['user', 'assistant'])
+            ->latest('id')->limit(8)->get()->reverse()
+            ->map(fn (ChatMessage $item) => [
+                'role' => $item->sender_type === 'assistant' ? 'assistant' : 'user',
+                'content' => $item->body,
+            ])->values()->all();
+        $metadata = [];
+        if ($image) $metadata['image_path'] = $image->store('chat/'.$conversation->id, 'local');
 
         $message = $conversation->messages()->create([
             'user_id' => $request->user()->id,
             'sender_type' => 'user',
-            'body' => $body,
+            'body' => $body !== '' ? $body : 'Đã gửi ảnh đính kèm.',
+            'metadata' => $metadata ?: null,
         ]);
         $conversation->touch();
         $result = ['data' => $this->messageData($message->load('sender:id,name,role'))];
@@ -211,11 +248,13 @@ class ChatController extends Controller
         }
 
         if ($conversation->type === 'assistant') {
-            $reply = trim($assistant->reply($request->user(), $conversation, $body));
+            $aiResult = $assistant->reply($request->user(), $conversation, $body, $history, $image);
+            $reply = trim((string) ($aiResult['body'] ?? ''));
             if ($reply !== '') {
                 $assistantMessage = $conversation->messages()->create([
                     'sender_type' => 'assistant',
                     'body' => $reply,
+                    'metadata' => $aiResult['metadata'] ?? null,
                 ]);
                 $conversation->touch();
                 $result['assistant'] = $this->messageData($assistantMessage);
@@ -299,15 +338,33 @@ class ChatController extends Controller
 
     private function messageData(ChatMessage $message): array
     {
+        $metadata = $message->metadata ?? [];
+        $body = $message->body;
+        if ($message->sender_type === 'assistant' && $this->claimsTicketCreated($body)) {
+            $body = 'Trợ lý chưa gửi phiếu. Người báo sự cố cần xác nhận gửi trên biểu mẫu; quản lý có thể kiểm tra phiếu trong danh sách sau khi được gửi.';
+        }
+        if (! empty($metadata['image_path'])) {
+            unset($metadata['image_path']);
+            $metadata['image_url'] = url('/api/chat/messages/'.$message->id.'/image');
+        }
+
         return [
             'id' => $message->id,
             'conversation_id' => $message->conversation_id,
             'user_id' => $message->user_id,
             'sender_type' => $message->sender_type,
             'sender' => $message->sender?->only('id', 'name', 'role'),
-            'body' => $message->body,
-            'metadata' => $message->metadata,
+            'body' => $body,
+            'metadata' => $metadata,
             'created_at' => $message->created_at,
         ];
+    }
+
+    private function claimsTicketCreated(string $body): bool
+    {
+        return (bool) preg_match(
+            '/(?:\b(?:đã|vừa)\s+(?:được\s+)?(?:gửi|tạo|lập|ghi nhận|tiếp nhận|phân công|chuyển|báo)\b.{0,35}\b(?:phiếu|ticket|sự cố|yêu cầu)\b|\b(?:phiếu|ticket|sự cố|yêu cầu)\b.{0,40}\b(?:đã|vừa)\s+(?:được\s+)?(?:gửi|tạo|lập|ghi nhận|tiếp nhận|phân công|chuyển|báo)\b)/iu',
+            $body,
+        );
     }
 }

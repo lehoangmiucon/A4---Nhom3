@@ -1,0 +1,248 @@
+/* Messenger-inspired, high-contrast incoming and outgoing bubbles. */
+.chat-thread,
+.chat-widget .chat-thread {
+    background: #18191b;
+}
+
+.chat-thread-header,
+.chat-widget .chat-thread-header {
+    color: #f3f4f6;
+    background: #242526;
+    border-color: #343638;
+}
+
+.chat-thread-title strong,
+.chat-widget .chat-thread-title strong {
+    color: #f3f4f6;
+}
+
+.chat-thread-title small,
+.chat-widget .chat-thread-title small {
+    color: #aeb2b8;
+}
+
+.chat-ticket-context,
+.chat-widget .chat-ticket-context {
+    color: #d4d7dc;
+    background: #242526;
+    border-color: #343638;
+}
+
+.chat-messages,
+.chat-widget .chat-messages {
+    background: #18191b;
+}
+
+.chat-message:not(.mine):not(.system),
+.chat-widget .chat-message:not(.mine):not(.system) {
+    color: #f1f2f4;
+    background: #303236;
+    border-color: #303236;
+    border-radius: 18px 18px 18px 5px;
+    box-shadow: none;
+}
+
+.chat-message.mine,
+.chat-widget .chat-message.mine {
+    color: #fff;
+    background: linear-gradient(135deg, #7427ff 0%, #0866ff 100%);
+    border-color: transparent;
+    border-radius: 18px 18px 5px 18px;
+    box-shadow: 0 4px 12px #0866ff30;
+}
+
+.chat-message.assistant:not(.mine),
+.chat-widget .chat-message.assistant:not(.mine) {
+    background: #292a31;
+    border-color: #3c3d47;
+}
+
+.chat-message-author,
+.chat-widget .chat-message-author,
+.chat-message.sender-staff:not(.mine) .chat-message-author,
+.chat-message.sender-admin:not(.mine) .chat-message-author,
+.chat-message.sender-teacher:not(.mine) .chat-message-author,
+.chat-widget .chat-message.sender-staff:not(.mine) .chat-message-author,
+.chat-widget .chat-message.sender-admin:not(.mine) .chat-message-author,
+.chat-widget .chat-message.sender-teacher:not(.mine) .chat-message-author {
+    color: #c1c5cb;
+}
+
+.chat-message.mine .chat-message-author,
+.chat-widget .chat-message.mine .chat-message-author {
+    color: #fff;
+}
+
+.chat-message time,
+.chat-widget .chat-message time {
+    color: #c6c8cd;
+}
+
+.chat-message.mine time,
+.chat-widget .chat-message.mine time {
+    color: #ffffffc9;
+}
+
+.chat-date-separator,
+.chat-widget .chat-date-separator {
+    color: #b2b5ba;
+}
+
+.chat-date-separator span,
+.chat-widget .chat-date-separator span {
+    background: transparent;
+}
+
+.chat-date-separator::before,
+.chat-date-separator::after {
+    background: #3a3c40;
+}
+
+.chat-composer,
+.chat-widget .chat-composer {
+    background: #242526;
+    border-color: #343638;
+}
+
+.chat-composer textarea,
+.chat-widget .chat-composer textarea {
+    color: #f1f2f4;
+    background: #3a3b3c;
+    border-color: #3a3b3c;
+}
+
+.chat-composer textarea::placeholder,
+.chat-widget .chat-composer textarea::placeholder {
+    color: #b0b3b8;
+}
+
+.chat-composer textarea:focus,
+.chat-widget .chat-composer textarea:focus {
+    background: #404144;
+    border-color: #6a5cff;
+    box-shadow: 0 0 0 3px #6a5cff30;
+}
+
+.chat-composer button,
+.chat-widget .chat-composer button {
+    background: linear-gradient(135deg, #7427ff, #0866ff);
+    border-color: transparent;
+}
+
+.chat-widget .chat-attach-button {
+    color: #c5c7cc;
+    background: #3a3b3c;
+    border-color: #484a4e;
+}
+
+.chat-message-image,
+.chat-widget .chat-message-image {
+    background: #242526;
+}
+
+/* Web chat stays light; the app follows the saved light/dark preference. */
+.chat-thread,
+.chat-widget .chat-thread,
+.chat-messages,
+.chat-widget .chat-messages {
+    background: #fff;
+}
+
+.chat-thread-header,
+.chat-widget .chat-thread-header {
+    color: #263a52;
+    background: #fff;
+    border-color: #e7edf4;
+}
+
+.chat-thread-title strong,
+.chat-widget .chat-thread-title strong {
+    color: #263a52;
+}
+
+.chat-thread-title small,
+.chat-widget .chat-thread-title small {
+    color: #718096;
+}
+
+.chat-ticket-context,
+.chat-widget .chat-ticket-context {
+    color: #52677d;
+    background: #f6f8fb;
+    border-color: #e7edf4;
+}
+
+.chat-message:not(.mine):not(.system),
+.chat-widget .chat-message:not(.mine):not(.system) {
+    color: #303744;
+    background: #f0f2f5;
+    border-color: #f0f2f5;
+}
+
+.chat-message.assistant:not(.mine),
+.chat-widget .chat-message.assistant:not(.mine) {
+    background: #f2efff;
+    border-color: #e5defc;
+}
+
+.chat-message-author,
+.chat-widget .chat-message-author,
+.chat-message.sender-staff:not(.mine) .chat-message-author,
+.chat-message.sender-admin:not(.mine) .chat-message-author,
+.chat-message.sender-teacher:not(.mine) .chat-message-author,
+.chat-widget .chat-message.sender-staff:not(.mine) .chat-message-author,
+.chat-widget .chat-message.sender-admin:not(.mine) .chat-message-author,
+.chat-widget .chat-message.sender-teacher:not(.mine) .chat-message-author {
+    color: #687586;
+}
+
+.chat-message time,
+.chat-widget .chat-message time {
+    color: #8a94a2;
+}
+
+.chat-date-separator,
+.chat-widget .chat-date-separator {
+    color: #8292a4;
+}
+
+.chat-date-separator::before,
+.chat-date-separator::after {
+    background: #e7edf4;
+}
+
+.chat-composer,
+.chat-widget .chat-composer {
+    background: #fff;
+    border-color: #e7edf4;
+}
+
+.chat-composer textarea,
+.chat-widget .chat-composer textarea {
+    color: #263a52;
+    background: #f3f6f9;
+    border-color: #e5ebf1;
+}
+
+.chat-composer textarea::placeholder,
+.chat-widget .chat-composer textarea::placeholder {
+    color: #8192a5;
+}
+
+.chat-composer textarea:focus,
+.chat-widget .chat-composer textarea:focus {
+    background: #fff;
+    border-color: #1686df;
+    box-shadow: 0 0 0 3px #1686df1c;
+}
+
+.chat-widget .chat-attach-button {
+    color: #718096;
+    background: #f3f6f9;
+    border-color: #dce6ef;
+}
+
+.chat-message-image,
+.chat-widget .chat-message-image {
+    background: #f3f6f9;
+}

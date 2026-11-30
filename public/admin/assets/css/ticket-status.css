@@ -6,6 +6,7 @@
     --ticket-status-resolved-color: #087f85;
     --ticket-status-closed-color: #16835d;
     --ticket-status-reopened-color: #ad4d24;
+    --ticket-status-rejected-color: #b42318;
 }
 
 .ticket-status-new {
@@ -42,6 +43,12 @@
     --ticket-status-color: var(--ticket-status-reopened-color);
     --ticket-status-background: #fff0e8;
     --ticket-status-border: #f4cfbd;
+}
+
+.ticket-status-rejected {
+    --ticket-status-color: var(--ticket-status-rejected-color);
+    --ticket-status-background: #fff0ef;
+    --ticket-status-border: #f2c7c3;
 }
 
 .ticket-status-cancelled {

@@ -46,6 +46,13 @@
                 <div><span class="role-kicker">QUY TRÌNH XỬ LÝ</span><p>Gửi sự cố → tiếp nhận → xử lý → xác nhận → đóng</p></div>
                 <span class="role-badge ticket-status ticket-status-{{ str_replace('_', '-', $displayStatus) }}">● {{ $statusLabel }}</span>
             </div>
+            @if($ticket->status === 'rejected')
+            @php($rejectionLabels = ['spam' => 'Spam/quảng cáo', 'false_report' => 'Thông tin không có thật', 'duplicate' => 'Báo cáo trùng lặp', 'other' => 'Lý do khác'])
+            <aside class="ticket-rejection-notice" role="status" style="margin-top:1rem;padding:1rem 1.1rem;border:1px solid #fecaca;border-radius:12px;background:#fff7f7;color:#7f1d1d">
+                <strong>Phiếu đã bị quản lí từ chối</strong>
+                <p style="margin:.45rem 0 0">{{ $rejectionLabels[$ticket->rejection_reason] ?? 'Lý do khác' }}: {{ $ticket->rejection_note ?: 'Vui lòng liên hệ bộ phận hỗ trợ nếu cần làm rõ.' }}</p>
+            </aside>
+            @else
             <ol class="ticket-progress-steps">
                 @foreach(['new' => ['Gửi sự cố', 'Báo cáo được tạo', '▣'], 'assigned' => ['Tiếp nhận & phân công', 'Quản lý giao nhân viên', '♙'], 'in_progress' => ['Đang xử lý', 'Nhân viên kiểm tra, sửa chữa', '⚒'], 'resolved' => ['Chờ xác nhận', 'Quản lý kiểm tra kết quả', '☑'], 'closed' => ['Đã đóng', 'Hoàn tất phiếu sự cố', '●']] as $stage => [$label, $description, $icon])
                     @php($index = $loop->index)
@@ -57,6 +64,7 @@
                     </li>
                 @endforeach
             </ol>
+            @endif
         </section>
 
         <div class="ticket-detail-layout">

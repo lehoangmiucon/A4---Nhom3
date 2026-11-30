@@ -38,7 +38,8 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/chat/conversations', [ChatController::class, 'startDirect'])->middleware('throttle:30,1');
     Route::post('/chat/assistant', [ChatController::class, 'startAssistant']);
     Route::get('/chat/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereNumber('conversation');
-    Route::post('/chat/conversations/{conversation}/messages', [ChatController::class, 'sendMessage'])->whereNumber('conversation')->middleware('throttle:60,1');
+    Route::get('/chat/messages/{message}/image', [ChatController::class, 'messageImage'])->whereNumber('message');
+    Route::post('/chat/conversations/{conversation}/messages', [ChatController::class, 'sendMessage'])->whereNumber('conversation')->middleware('throttle:30,1');
 
     Route::get('/me', [AccountController::class, 'profile']);
     Route::get('/account/profile', [AccountController::class, 'profile']);
@@ -100,6 +101,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign']);
         Route::post('/schedules/{schedule}/cancel', [TicketController::class, 'cancelSchedule']);
         Route::post('/tickets/{ticket}/close', [TicketController::class, 'close']);
+        Route::post('/tickets/{ticket}/reject', [TicketController::class, 'reject']);
         Route::post('/tickets/{ticket}/reopen', [TicketController::class, 'reopen']);
     });
 

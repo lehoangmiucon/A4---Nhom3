@@ -17,6 +17,7 @@ Phiếu sự cố · Helpdesk trường học
                     <div class="summary-tile"><span>Chờ xử lý</span><strong style="color:var(--ticket-status-new-color)">{{ $incidentCounts['pending'] }}</strong></div>
                     <div class="summary-tile"><span>Đang xử lý</span><strong style="color:var(--ticket-status-in-progress-color)">{{ $incidentCounts['in_progress'] }}</strong></div>
                     <div class="summary-tile"><span>Hoàn thành tháng này</span><strong style="color:var(--ticket-status-closed-color)">{{ $incidentCounts['completed_month'] }}</strong></div>
+                    <div class="summary-tile"><span>Bị từ chối</span><strong style="color:var(--ticket-status-rejected-color)">{{ $incidentCounts['rejected'] }}</strong></div>
                 </section>
                 @if($incidentFocus)
                 <div class="callout incident-focus-callout"><span class="incident-focus-icon"><i class="fa-solid fa-filter" aria-hidden="true"></i></span><div><strong>{{ $incidentFocusLabel }}</strong><small>Danh sách đã được lọc theo mục bạn chọn từ trang tổng quan.</small></div><a href="{{ url('/admin/pages/incidents').'?'.http_build_query(['period' => $incidentPeriod]) }}">Xem tất cả phiếu <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>

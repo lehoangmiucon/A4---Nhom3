@@ -20,7 +20,7 @@ class OpenApiDocument
         '10 - Admin - Địa điểm',
         '11 - Thông báo',
     ];
-    private const STATUSES = ['new', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened'];
+    private const STATUSES = ['new', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'rejected'];
     private const ROLES = ['student', 'teacher', 'staff', 'admin'];
 
     public function build(Request $request): array
@@ -208,6 +208,7 @@ class OpenApiDocument
             'TicketController@assign' => 'Bắt buộc chọn nhân viên, ngày giờ xử lý và nhập ghi chú phân công. Nhân viên phải có chuyên môn phù hợp. scheduled_at phải ở tương lai; gửi schedule_id khi sửa lịch. Lịch ngày đã qua chỉ được xem.',
             'TicketController@staffUpdate' => 'Cần xác nhận lịch trước. Trạng thái resolved cần ảnh minh chứng; dùng POST multipart để gửi ảnh.',
             'TicketController@close' => 'Chỉ duyệt phiếu resolved có ảnh sửa chữa và lịch đã được nhân viên xác nhận.',
+            'TicketController@reject' => 'Từ chối phiếu spam/không hợp lệ chưa bắt đầu xử lý; bắt buộc có reason và note.',
             'TicketController@reopen' => 'Chỉ phiếu resolved/closed. Bắt buộc ghi lý do; ảnh sửa chữa cũ sẽ được xóa để gửi kết quả mới.',
             'ApiScheduleController@index' => 'Mặc định ẩn lịch hủy. Staff luôn chỉ xem lịch của mình; from/to dùng YYYY-MM-DD.',
             'CategoryController@destroy' => 'Danh mục có liên kết phiếu, thiết bị hoặc chuyên môn nhân viên trả 422.',

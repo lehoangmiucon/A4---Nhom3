@@ -42,7 +42,7 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
             </div>
             <div>
                 <dt>Sự cố đang mở</dt>
-                <dd>{{ $room->tickets->whereNotIn('status', ['closed'])->count() }}</dd>
+                <dd>{{ $room->tickets->whereNotIn('status', ['closed', 'rejected'])->count() }}</dd>
             </div>
         </dl>
     </article>

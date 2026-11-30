@@ -134,7 +134,7 @@
 
         <footer class="report-footer">Helpdesk trường học <span>·</span> Hỗ trợ thiết bị và cơ sở vật chất</footer>
     </main>
-    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261105-building-room2') }}"></script>
+    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261127-ai1') }}"></script>
     <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261104-preview1') }}"></script>
     <script src="{{ url('/admin/assets/js/api-client.js?v=20261113-duplicate-red1') }}"></script>
 </body>

@@ -1,4 +1,5 @@
-<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261127-widget14') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261127-role-messages1') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/chat-two-tone.css?v=20261128-two-tone1') }}">
 <div class="chat-widget" id="helpdesk-chat-widget">
     <button class="chat-widget-launcher" type="button" data-open-chat-widget aria-label="Mở khung tin nhắn">
         <svg class="chat-widget-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg><span>Tin nhắn</span>
@@ -52,7 +53,7 @@
                     </header>
                     <div class="chat-ticket-context" id="chat-ticket-context" hidden></div>
                     <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
-                    <form class="chat-composer" id="chat-composer"><textarea id="chat-message-input" rows="1" maxlength="5000" placeholder="Nhập tin nhắn..." aria-label="Tin nhắn"></textarea><button type="submit" id="chat-send" aria-label="Gửi tin nhắn"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Gửi</span></button></form>
+                    <form class="chat-composer" id="chat-composer"><div class="chat-image-preview" id="chat-image-preview" hidden><img id="chat-image-preview-thumbnail" alt="Ảnh xem trước"><span class="chat-image-preview-copy"><strong>Ảnh đính kèm</strong><small id="chat-image-preview-name"></small></span><button type="button" class="chat-image-preview-remove" id="chat-image-remove" aria-label="Bỏ ảnh đã chọn">×</button></div><label class="chat-attach-button" title="Đính kèm ảnh">＋<input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><textarea id="chat-message-input" rows="1" maxlength="5000" placeholder="Nhập tin nhắn..." aria-label="Tin nhắn"></textarea><button type="submit" id="chat-send" aria-label="Gửi tin nhắn"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Gửi</span></button></form>
                 </div>
             </section>
             <p class="chat-notice" id="chat-notice" aria-live="polite" aria-atomic="true" hidden></p>
@@ -69,4 +70,4 @@
     };
 </script>
 <script src="{{ url('/shared/js/validation-vi.js?v=20261127-validation1') }}" defer></script>
-<script src="{{ url('/shared/js/chat.js?v=20261127-widget14') }}" defer></script>
+<script src="{{ url('/shared/js/chat.js?v=20261127-role-messages1') }}" defer></script>

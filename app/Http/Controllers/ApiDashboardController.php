@@ -21,6 +21,7 @@ class ApiDashboardController extends Controller
         'resolved' => 'Chờ xác nhận',
         'closed' => 'Đã đóng',
         'reopened' => 'Mở lại',
+        'rejected' => 'Bị từ chối',
     ];
 
     private function tickets(Request $request, string $role): array
@@ -80,7 +81,7 @@ class ApiDashboardController extends Controller
         ) ?? 0) / 60, 1);
         $data['buildings'] = Building::withCount('rooms')->with(['rooms' => fn ($rooms) =>
             $rooms->withCount(['tickets as open_tickets_count' => fn ($tickets) =>
-                $tickets->whereBetween('created_at', PeriodRange::bounds($period))->where('status', '!=', 'closed')
+                $tickets->whereBetween('created_at', PeriodRange::bounds($period))->whereNotIn('status', ['closed', 'rejected'])
             ])
         ])->orderBy('code')->get()->map(fn ($building) => [
             'id' => $building->id, 'code' => $building->code, 'name' => $building->name,

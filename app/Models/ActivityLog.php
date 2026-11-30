@@ -36,7 +36,7 @@ class ActivityLog extends Model
     }
 
     public static function record(
-        Request $request,
+        ?Request $request,
         string $action,
         ?Model $subject = null,
         ?string $description = null,
@@ -45,14 +45,14 @@ class ActivityLog extends Model
         if (!Schema::hasTable('activity_logs')) return;
 
         static::create([
-            'user_id' => $request->user()?->id,
+            'user_id' => $request?->user()?->id,
             'action' => $action,
             'subject_type' => $subject ? $subject::class : null,
             'subject_id' => $subject?->getKey(),
             'description' => $description,
             'properties' => $properties ?: null,
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent(),
         ]);
     }
 }

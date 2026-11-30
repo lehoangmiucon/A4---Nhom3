@@ -106,4 +106,26 @@ class ChatConversationService
 
         return $conversation;
     }
+
+    public function syncAutomaticTicketAssignment(Ticket $ticket, User $staff, int $reviewMinutes): void
+    {
+        $student = User::query()->find($ticket->reporter_id);
+        if (! $student) return;
+
+        $conversation = $this->supportForStudent($student, [$staff->id]);
+        ChatMessage::create([
+            'conversation_id' => $conversation->id,
+            'sender_type' => 'system',
+            'body' => "Phiếu khẩn cấp {$ticket->ticket_number} đã được hệ thống rà soát và phân công cho {$staff->name} sau {$reviewMinutes} phút chưa được tiếp nhận.",
+            'metadata' => [
+                'event' => 'ticket_auto_assigned',
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'ticket_title' => $ticket->title,
+                'staff_id' => $staff->id,
+                'staff_name' => $staff->name,
+            ],
+        ]);
+        $conversation->touch();
+    }
 }

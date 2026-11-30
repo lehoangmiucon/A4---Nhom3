@@ -56,6 +56,7 @@ class UiController extends Controller
                 'resolved' => 'Chờ xác nhận',
                 'closed' => 'Đã đóng',
                 'reopened' => 'Mở lại',
+                'rejected' => 'Bị từ chối',
             ],
         ];
         if ($section === 'customer') {
@@ -192,6 +193,7 @@ class UiController extends Controller
                 'all' => Ticket::count(),
                 'pending' => Ticket::pendingAssignment()->count(),
                 'in_progress' => Ticket::where('status', 'in_progress')->count(),
+                'rejected' => Ticket::where('status', 'rejected')->count(),
                 'completed_month' => Ticket::whereIn('status', ['resolved', 'closed'])
                     ->whereMonth('resolved_at', now()->month)->whereYear('resolved_at', now()->year)->count(),
             ];
@@ -288,6 +290,8 @@ class UiController extends Controller
                 ->whereIn('status', ['assigned', 'in_progress'])->count();
             $data['reportedTicketsResolved'] = Ticket::where('reporter_id', $data['student']->id)
                 ->whereIn('status', ['resolved', 'closed'])->count();
+            $data['reportedTicketsRejected'] = Ticket::where('reporter_id', $data['student']->id)
+                ->where('status', 'rejected')->count();
         }
         if ($section === 'admin' && $path === 'pages/team-detail') {
             $data['teamMember'] = User::whereIn('role', ['admin', 'staff'])

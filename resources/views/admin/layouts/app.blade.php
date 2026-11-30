@@ -20,7 +20,7 @@
     @endif
     <link rel="stylesheet" href="{{ url('/admin/assets/css/ticket-status.css?v=20261104-status2') }}">
     @if(($pagePath ?? '') === 'pages/notifications')
-        <link rel="stylesheet" href="{{ url('/admin/assets/css/notifications.css?v=20261110-read-all1') }}">
+        <link rel="stylesheet" href="{{ url('/admin/assets/css/notifications.css?v=20261127-category1') }}">
     @endif
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
     @stack('styles')

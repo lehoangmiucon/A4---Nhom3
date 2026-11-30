@@ -98,7 +98,6 @@ class UserController extends Controller
             'email_verified_at' => now(),
         ]);
         $user->categories()->sync($data['category_ids']);
-        ActivityLog::record($request, 'user.created', $user, 'Created a staff account.', ['role' => $user->role]);
         return response()->json(['message' => 'Đã tạo tài khoản nhân viên.', 'data' => $user->only('id', 'name', 'email', 'role')], 201);
     }
 
@@ -130,8 +129,6 @@ class UserController extends Controller
         if ($user->role === 'staff') {
             $user->categories()->sync($data['category_ids']);
         }
-        ActivityLog::record($request, 'user.created', $user, 'Created a team account.', ['role' => $user->role]);
-
         return response()->json([
             'message' => $data['role'] === 'admin' ? 'Đã tạo tài khoản quản lý.' : 'Đã tạo tài khoản nhân viên.',
             'data' => $user->only('id', 'name', 'email', 'role'),
@@ -150,6 +147,7 @@ class UserController extends Controller
             'category_ids.*' => ['required', 'integer', 'distinct', 'exists:categories,id'],
         ]);
 
+        $previousCategoryIds = $user->categories()->pluck('categories.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         if (! empty($data['password'])) {
             PasswordPolicy::ensureDifferent($data['password'], $user->password);
         }
@@ -162,11 +160,14 @@ class UserController extends Controller
         }
         $user->save();
         $user->categories()->sync($data['category_ids']);
-
-        ActivityLog::record($request, 'staff.updated', $user, 'Updated staff account and issue categories.', [
-            'category_ids' => array_map('intval', $data['category_ids']),
-            'password_changed' => ! empty($data['password']),
-        ]);
+        $newCategoryIds = array_map('intval', $data['category_ids']);
+        sort($newCategoryIds);
+        if ($previousCategoryIds !== $newCategoryIds) {
+            ActivityLog::record($request, 'staff.categories_updated', $user, 'Updated staff issue categories.', [
+                'old_values' => ['category_ids' => $previousCategoryIds],
+                'new_values' => ['category_ids' => $newCategoryIds],
+            ]);
+        }
 
         return response()->json([
             'message' => 'Đã cập nhật thông tin, mật khẩu và danh mục xử lý của nhân viên.',
@@ -178,20 +179,16 @@ class UserController extends Controller
     {
         abort_if($user->is($request->user()), 422, 'Không thể tự đổi vai trò tài khoản đang đăng nhập.');
         $data = $request->validate(['role' => ['required', Rule::in(['admin', 'staff', 'student', 'teacher'])]]);
-        $previousRole = $user->role;
         DB::transaction(function () use ($user, $data): void {
             $user->update(['role' => $data['role']]);
 
             if ($data['role'] === 'teacher') {
                 $user->reportedTickets()
                     ->whereIn('priority', ['low', 'normal'])
-                    ->update(['priority' => 'high']);
+                    ->get()
+                    ->each(fn ($ticket) => $ticket->update(['priority' => 'high']));
             }
         });
-        ActivityLog::record($request, 'user.role_updated', $user, 'Changed a user role.', [
-            'from_role' => $previousRole,
-            'to_role' => $user->role,
-        ]);
         return response()->json(['message' => 'Đã cập nhật vai trò.', 'data' => $user->only('id', 'name', 'email', 'role')]);
     }
 
@@ -211,14 +208,6 @@ class UserController extends Controller
                 DB::table('sessions')->where('user_id', $user->id)->delete();
             }
         }
-
-        ActivityLog::record(
-            $request,
-            $user->is_deleted ? 'user.locked' : 'user.unlocked',
-            $user,
-            $user->is_deleted ? 'Locked a user account.' : 'Unlocked a user account.',
-            ['is_deleted' => (int) $user->is_deleted],
-        );
 
         return response()->json([
             'message' => $user->is_deleted ? 'Da khoa tai khoan.' : 'Da mo khoa tai khoan.',

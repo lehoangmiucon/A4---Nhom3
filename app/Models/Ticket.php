@@ -29,6 +29,8 @@ class Ticket extends Model
         'resolution_note',
         'resolved_at',
         'closed_at',
+        'rejection_reason',
+        'rejection_note',
     ];
 
     protected function casts(): array
@@ -94,5 +96,10 @@ class Ticket extends Model
     public function schedules(): HasMany
     {
         return $this->hasMany(TicketSchedule::class);
+    }
+
+    public function aiReview(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(TicketAiReview::class);
     }
 }

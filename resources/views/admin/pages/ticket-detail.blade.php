@@ -15,7 +15,7 @@ $workflowEvents->push((object) [
 'note' => null,
 ]);
 }
-$workflowStatusClasses = ['new' => 'wait', 'assigned' => 'received', 'in_progress' => 'progress', 'resolved' => 'review', 'closed' => 'done', 'reopened' => 'reopened'];
+$workflowStatusClasses = ['new' => 'wait', 'assigned' => 'received', 'in_progress' => 'progress', 'resolved' => 'review', 'closed' => 'done', 'reopened' => 'reopened', 'rejected' => 'rejected'];
 $workflowSteps = [
 ['status' => 'new', 'title' => 'Gửi sự cố', 'description' => 'Báo cáo được tạo', 'icon' => 'fa-inbox'],
 ['status' => 'assigned', 'title' => 'Tiếp nhận & phân công', 'description' => 'Quản lý giao nhân viên', 'icon' => 'fa-user-check'],
@@ -52,6 +52,12 @@ $currentSchedule = $ticket->schedules
     </div>
     <div class="title-actions">
         <a class="button button-secondary" href="incidents"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Danh sách phiếu</a>
+        @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true))
+        <a class="button button-danger" href="#reject-ticket-panel"><i class="fa-solid fa-ban" aria-hidden="true"></i> Từ chối phiếu</a>
+        @endif
+        @if($ticket->status === 'rejected')
+        <a class="button button-primary" href="#reopen-rejected-ticket"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Khôi phục phiếu</a>
+        @endif
         @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true))
         <a class="button button-primary" href="schedule"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Tiếp nhận &amp; phân công</a>
         @elseif($ticket->status === 'resolved')
@@ -109,6 +115,9 @@ $currentSchedule = $ticket->schedules
 
         <span class="workflow-current workflow-current-{{ $workflowCurrentClass }} ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}"><i class="fa-solid fa-circle" aria-hidden="true"></i>{{ $workflowCurrentLabel }}</span>
     </div>
+    @if($ticket->status === 'rejected')
+    <p class="assignment-no-staff">Phiếu này đã bị từ chối. Quản lí có thể xem lý do bên dưới hoặc khôi phục nếu từ chối nhầm.</p>
+    @else
     <ol class="workflow-process-steps">
         @foreach($workflowSteps as $index => $step)
         @php
@@ -123,6 +132,7 @@ $currentSchedule = $ticket->schedules
             </li>
             @endforeach
     </ol>
+    @endif
 </section>
 
 @php
@@ -134,6 +144,13 @@ $currentSchedule = $ticket->schedules
 'reopened' => ['fa-rotate-left', 'Phiếu đã được mở lại', 'Cần tiếp tục phân công nhân viên để xử lý phần chưa đạt.', 'reopened'],
 default => ['fa-clock', 'Phiếu đang chờ tiếp nhận', 'Quản lý cần tiếp nhận và phân công nhân viên kỹ thuật.', 'new'],
 };
+if ($ticket->status === 'rejected') {
+$stateIcon = 'fa-ban';
+$stateTitle = 'Phiếu đã bị từ chối';
+$reasonLabel = ['spam' => 'Spam/quảng cáo', 'false_report' => 'Thông tin không có thật', 'duplicate' => 'Báo cáo trùng lặp', 'other' => 'Lý do khác'][$ticket->rejection_reason] ?? 'Không xác định';
+$stateMessage = 'Lý do: '.$reasonLabel.'. '.($ticket->rejection_note ?? '');
+$stateStyle = 'rejected';
+}
 if ($ticket->status === 'assigned') {
 $stateTitle = $ticket->assignee
 ? ($currentSchedule ? 'Đã tiếp nhận và xếp lịch' : 'Đã tiếp nhận · Chưa xếp lịch')
@@ -218,6 +235,31 @@ $stateMessage = $ticket->assignee
 
     <div>
 
+
+        @if(in_array($ticket->status, ['new', 'assigned', 'reopened'], true))
+        <article class="panel detail-panel ticket-review-actions" id="reject-ticket-panel">
+            <p class="eyebrow">QUẢN LÍ PHIẾU KHÔNG HỢP LỆ</p>
+            <h2 class="section-heading">Từ chối phiếu spam hoặc phiếu ảo</h2>
+            <p>Phiếu sẽ được đóng, gỡ phân công và lưu lý do vào nhật ký. Người gửi sẽ nhận được thông báo. Chỉ từ chối khi nhân viên chưa xác nhận lịch xử lý.</p>
+            <form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{{ $ticket->id }}/reject" data-confirm="Bạn có chắc muốn từ chối và đóng phiếu này? Người gửi sẽ nhận được lý do." data-success-message="Đã từ chối phiếu và lưu vào nhật ký thao tác." data-reload-on-success="true">
+                <label class="form-item"><span>Lý do từ chối <b>*</b></span><select name="reason" required><option value="">Chọn lý do</option><option value="spam">Spam/quảng cáo</option><option value="false_report">Phiếu ảo / thông tin không có thật</option><option value="duplicate">Báo cáo trùng lặp</option><option value="other">Lý do khác</option></select></label>
+                <label class="form-item"><span>Ghi chú gửi người báo <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Nêu ngắn gọn căn cứ từ chối để người gửi hiểu rõ"></textarea></label>
+                <button class="button button-danger full-button" type="submit"><i class="fa-solid fa-ban" aria-hidden="true"></i> Từ chối và đóng phiếu</button>
+                <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
+            </form>
+        </article>
+        @elseif($ticket->status === 'rejected')
+        <article class="panel detail-panel ticket-review-actions" id="reopen-rejected-ticket">
+            <p class="eyebrow">KHÔI PHỤC PHIẾU</p>
+            <h2 class="section-heading">Mở lại để tiếp tục xử lý</h2>
+            <p>Lý do từ chối được giữ trong nhật ký. Phiếu sẽ quay về trạng thái chờ tiếp nhận và người báo nhận được thông báo.</p>
+            <form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{{ $ticket->id }}/reopen" data-confirm="Khôi phục phiếu này để tiếp tục xử lý?" data-success-message="Đã khôi phục phiếu." data-reload-on-success="true">
+                <label class="form-item"><span>Lý do khôi phục <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Ví dụ: Đã xác minh đây là sự cố có thật"></textarea></label>
+                <button class="button button-primary full-button" type="submit"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Khôi phục phiếu</button>
+                <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
+            </form>
+        </article>
+        @endif
 
         @if($ticket->status === 'resolved')
         <article class="panel detail-panel ticket-review-actions" id="ticket-rework-panel">

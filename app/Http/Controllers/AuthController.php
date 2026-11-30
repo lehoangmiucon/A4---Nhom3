@@ -42,6 +42,13 @@ class AuthController extends Controller
             $user = DB::transaction(function () use ($data) {
                 $user = User::create([...$data, 'role' => 'student']);
                 $this->sendEmailOtp($user);
+                ActivityLog::record(request(), 'user.registered', $user, 'Người dùng đăng ký tài khoản.', [
+                    'new_values' => [
+                        'name' => $user->name,
+                        'email' => $user->email,
+                        'role' => $user->role,
+                    ],
+                ]);
                 return $user;
             });
         } catch (TransportExceptionInterface $exception) {
