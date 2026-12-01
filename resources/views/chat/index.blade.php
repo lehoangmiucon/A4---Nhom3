@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Tin nhắn · Helpdesk</title>
-    <link rel="stylesheet" href="{{ url('/shared/css/chat.css?v=20261127-role-messages1') }}">
+    <link rel="stylesheet" href="{{ url('/shared/css/chat.css?v=20261201-title-left1') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/chat-two-tone.css?v=20261128-two-tone1') }}">
+    <link rel="stylesheet" href="{{ url('/shared/css/chat-actions.css?v=20261201-remove1') }}">
 </head>
 <body>
     <header class="chat-topbar">
@@ -84,6 +85,8 @@
             currentUserRole: @json(auth()->user()->role)
         };
     </script>
-    <script src="{{ url('/shared/js/chat.js?v=20261201-ai-single-entry1') }}" defer></script>
+    <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
+    <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
+    <script src="{{ url('/shared/js/chat.js?v=20261201-campus-permissions-viewer-remove1') }}" defer></script>
 </body>
 </html>

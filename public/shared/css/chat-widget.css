@@ -66,7 +66,7 @@
 .chat-widget .chat-empty-composer button{width:48px}
 .chat-widget .chat-empty-composer button span{display:none}
 .chat-widget .chat-support-button{margin-top:8px}
-.chat-widget .chat-thread-title{text-align:center}
+.chat-widget .chat-thread-title{text-align:left}
 .chat-widget .chat-ticket-link{display:inline-flex;align-items:center;margin-top:8px;padding:6px 10px;border:1px solid #d2e7f7;border-radius:8px;background:#fff;color:#1278bd;font-size:10px;font-weight:700;text-decoration:none}
 .chat-widget .chat-ticket-link:hover{background:#eef7fd}
 .chat-widget .chat-sidebar-heading h2{font-size:22px}.chat-widget .chat-count{font-size:12px}
