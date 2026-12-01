@@ -12,6 +12,7 @@ import 'package:printing/printing.dart';
 
 import 'services/api_client.dart';
 import 'services/app_state.dart';
+import 'widgets/chat_image_viewer.dart';
 
 String roleLabel(dynamic role) => switch (role?.toString()) {
   'student' => 'Sinh viên',
@@ -1590,7 +1591,18 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                       padding: const EdgeInsets.only(top: 8),
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(12),
-                                        child: Image.network(
+                                        child: InkWell(
+                                          onTap: () {
+                                            final photos = messages.where((item) => asMap(item['metadata'])['image_url'] != null).toList();
+                                            final position = photos.indexWhere((item) => item['id'] == message['id']);
+                                            if (position < 0) return;
+                                            Navigator.push<void>(context, MaterialPageRoute(builder: (_) => ChatImageViewer(
+                                              urls: photos.map((item) => api.resolveServerUrl(asMap(item['metadata'])['image_url'].toString())).toList(),
+                                              headers: api.authenticatedHeaders,
+                                              initialIndex: position,
+                                            )));
+                                          },
+                                          child: Semantics(button: true, label: 'Mở ảnh đính kèm', child: Image.network(
                                           api.resolveServerUrl(
                                             metadata['image_url'].toString(),
                                           ),
@@ -1601,7 +1613,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                               const Text(
                                                 'Không tải được ảnh đính kèm.',
                                               ),
-                                        ),
+                                        ))),
                                       ),
                                     ),
                                   if (metadata['ticket_draft'] is Map &&
@@ -1638,7 +1650,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                       ),
                                     ),
                               if (metadata['ticket_id'] != null)
-                                TextButton.icon(
+                                OutlinedButton.icon(
                                   onPressed: () => Navigator.push<void>(
                                     context,
                                     MaterialPageRoute<void>(
@@ -1659,12 +1671,14 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                   label: Text(
                                     'Mở phiếu ${metadata['ticket_number'] ?? metadata['ticket_id']}',
                                   ),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: foreground,
-                                    visualDensity: VisualDensity.compact,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: colors.primary,
+                                    backgroundColor: colors.surface,
+                                    side: BorderSide(color: colors.primary.withValues(alpha: .45)),
+                                    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    minimumSize: const Size(0, 44),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                   ),
                                 ),
                               const SizedBox(height: 4),
