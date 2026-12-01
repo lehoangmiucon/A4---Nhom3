@@ -68,7 +68,7 @@
     const value = initialFilters.get(key);
     if (select && value && [...select.options].some((option) => option.value === value)) {
       select.value = value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+
     }
   });
 

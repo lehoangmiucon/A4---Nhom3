@@ -283,7 +283,7 @@ thead th{font-size:12px}tbody td,.table-panel tbody td{font-size:14px}.status-ba
 .location-building-heading{display:flex;align-items:center;gap:12px}
 .location-building-heading .building-icon{width:44px;height:44px;flex:none;border:1px solid color-mix(in srgb,var(--building-accent,#1686df) 22%,white);border-radius:12px;background:color-mix(in srgb,var(--building-accent,#1686df) 9%,white);color:var(--building-accent,#1686df);font-size:17px}
 .location-building-code{display:block;margin-bottom:3px;color:var(--building-accent,#1686df);font-size:10px;font-weight:700;letter-spacing:.65px}
-.location-building-heading h3{margin:0;color:#203d5b;font-size:16px;line-height:1.4;font-weight:700}
+.location-building-heading h3{margin:0;color:#203d5b;font-size:16px;line-height:1.4;font-weight:700}.location-building-campus{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:5px 9px;border:1px solid color-mix(in srgb,var(--building-accent,#1686df) 22%,white);border-radius:999px;background:color-mix(in srgb,var(--building-accent,#1686df) 8%,white);color:var(--building-accent,#1686df);font-size:10px;font-weight:700;line-height:1.2}.location-building-campus i{font-size:10px}
 .location-building-description{min-height:38px;margin:15px 0 13px;color:#75879b;font-size:12px;line-height:1.6}
 .location-building-stats{display:flex;flex-wrap:wrap;gap:8px}
 .location-building-stats span{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0 10px;border:1px solid #e5edf4;border-radius:8px;background:#f7fafd;color:#526d87;font-size:11px;font-weight:600}
@@ -902,3 +902,6 @@ html,body{max-width:100%;overflow-x:clip}
 .status-badge.priority-normal{border-color:#dce7f0;background:#f4f8fb;color:#587087}
 .status-badge.priority-high{border-color:#f0ddaf;background:#fff6e4;color:#a2670a}
 .status-badge.priority-urgent{border-color:#f1d1ce;background:#fff1ef;color:#b4473d}
+
+#manager-role-picker [data-role-audience][hidden],
+[data-admin-role-picker] [data-role-audience][hidden]{display:none!important}

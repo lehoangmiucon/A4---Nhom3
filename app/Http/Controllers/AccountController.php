@@ -17,7 +17,7 @@ class AccountController extends Controller
 {
     public function profile(Request $request): JsonResponse
     {
-        return response()->json(['data' => $request->user()->load('categories:id,name,color')]);
+        return response()->json(['data' => $request->user()->load('categories:id,name,color', 'accessRoles:id,name'), 'management_permissions' => $request->user()->managementPermissionSlugs()]);
     }
 
     public function updateProfile(Request $request): RedirectResponse|JsonResponse

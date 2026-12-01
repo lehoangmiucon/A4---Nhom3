@@ -15,7 +15,7 @@
     const title = document.getElementById('chat-title');
     const subtitle = document.getElementById('chat-subtitle');
     const avatar = document.getElementById('chat-avatar');
-    const ticketContext = document.getElementById('chat-ticket-context');
+
     const messages = document.getElementById('chat-messages');
     const composer = document.getElementById('chat-composer');
     const input = document.getElementById('chat-message-input');
@@ -147,7 +147,9 @@
         renderConversationAvatar(avatar, current);
         subtitle.textContent = current.type === 'assistant'
             ? 'Hỏi về quy trình và cách sử dụng Helpdesk'
-            : (current.participants || []).map((person) => roleLabel(person.role)).filter(Boolean).join(' · ');
+            : current.type === 'support'
+                ? 'Trao đổi hỗ trợ Helpdesk'
+                : (current.participants || []).map((person) => roleLabel(person.role)).filter(Boolean).join(' · ');
     };
 
     const messageDateInfo = (value) => {
@@ -179,12 +181,13 @@
     };
     const renderConversations = () => {
         const query = !config.canSearchContacts ? (search?.value || '').trim().toLocaleLowerCase('vi') : '';
-        const visibleConversations = query ? conversations.filter((conversation) => {
+        const listedConversations = conversations.filter((conversation) => conversation.type !== 'assistant');
+        const visibleConversations = query ? listedConversations.filter((conversation) => {
             const searchable = [conversation.title, conversation.last_message?.body, conversation.ticket?.title,
                 conversation.ticket?.ticket_number, ...(conversation.participants || []).map((person) => `${person.name || ''} ${person.email || ''}`)]
                 .filter(Boolean).join(' ').toLocaleLowerCase('vi');
             return searchable.includes(query);
-        }) : conversations;
+        }) : listedConversations;
         const unreadTotal = visibleConversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0);
         count.textContent = unreadTotal > 99 ? '99+' : String(unreadTotal);
         count.hidden = unreadTotal === 0;
@@ -339,12 +342,6 @@
         active.hidden = false;
         frame.classList.add('thread-open');
         renderConversationHeader();
-        if (conversation.ticket) {
-            ticketContext.textContent = `${conversation.ticket.ticket_number} · ${conversation.ticket.title}`;
-            ticketContext.hidden = false;
-        } else {
-            ticketContext.hidden = true;
-        }
         renderConversations();
         showNotice('');
         if (pollTimer) window.clearInterval(pollTimer);

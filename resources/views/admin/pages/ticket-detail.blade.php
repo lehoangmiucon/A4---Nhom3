@@ -85,7 +85,7 @@ $currentSchedule = $ticket->schedules
             </div>
             @endif
 
-            @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true))
+            @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true) && $currentUser->canAccessPermission('ticket.assign'))
             <form class="role-form assignment-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/assign" data-require-complete-assignment data-current-staff-id="{{ $ticket->assigned_to_id ?? '' }}" data-current-staff-name="{{ $ticket->assignee?->name ?? '' }}" data-ticket-number="{{ $ticket->ticket_number }}">
                 <input type="hidden" name="schedule_id" value="{{ $currentSchedule?->id }}">
                 <p class="assignment-form-title">{{ $ticket->assignee ? 'Cập nhật phân công hoặc lịch xử lý' : 'Chọn nhân viên và lịch xử lý' }}</p>
@@ -236,7 +236,7 @@ $stateMessage = $ticket->assignee
     <div>
 
 
-        @if(in_array($ticket->status, ['new', 'assigned', 'reopened'], true))
+        @if(in_array($ticket->status, ['new', 'assigned', 'reopened'], true) && $currentUser->canAccessPermission('ticket.reject'))
         <article class="panel detail-panel ticket-review-actions" id="reject-ticket-panel">
             <p class="eyebrow">QUẢN LÍ PHIẾU KHÔNG HỢP LỆ</p>
             <h2 class="section-heading">Từ chối phiếu spam hoặc phiếu ảo</h2>
@@ -248,7 +248,7 @@ $stateMessage = $ticket->assignee
                 <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
             </form>
         </article>
-        @elseif($ticket->status === 'rejected')
+        @elseif($ticket->status === 'rejected' && $currentUser->canAccessPermission('ticket.reopen'))
         <article class="panel detail-panel ticket-review-actions" id="reopen-rejected-ticket">
             <p class="eyebrow">KHÔI PHỤC PHIẾU</p>
             <h2 class="section-heading">Mở lại để tiếp tục xử lý</h2>
@@ -267,16 +267,20 @@ $stateMessage = $ticket->assignee
             <h2 class="section-heading">Kết quả sửa chữa</h2>
             @if($ticket->repairAttachments->isNotEmpty())
             <p>Kiểm tra ảnh minh chứng của nhân viên. Xác nhận để đóng phiếu, hoặc ghi rõ nội dung cần làm lại bên dưới.</p>
-            <form class="ticket-close-inline-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
+            @if($currentUser->canAccessPermission('ticket.close'))
+<form class="ticket-close-inline-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
                 <button class="button button-primary" type="submit"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Xác nhận hoàn thành</button>
                 <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
             </form>
-            <form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
+            @endif
+            @if($currentUser->canAccessPermission('ticket.reopen'))
+<form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
                 <p class="assignment-help">Ghi rõ phần chưa đạt. Lý do này sẽ lưu vào lịch sử phiếu và gửi cho nhân viên được phân công.</p>
                 <label class="form-item"><span>Yêu cầu nhân viên làm lại</span><textarea name="note" maxlength="2000" placeholder="Mô tả phần chưa đạt để nhân viên tiếp tục xử lý" aria-describedby="rework-note-error"></textarea><small class="field-validation-error" id="rework-note-error" role="alert" hidden><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Vui lòng ghi rõ lý do yêu cầu xử lý lại.</small></label>
                 <button class="button button-danger full-button" type="submit"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Yêu cầu xử lý lại</button>
                 <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
             </form>
+            @endif
             @else
             <p class="assignment-no-staff">Chưa thể xác nhận: nhân viên chưa gửi ảnh minh chứng sửa chữa.</p>
             @endif

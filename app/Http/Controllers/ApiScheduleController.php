@@ -20,6 +20,7 @@ class ApiScheduleController extends Controller
             'status' => ['nullable', Rule::in(['scheduled', 'acknowledged', 'cancelled'])],
             'include_cancelled' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'campus_id' => ['nullable', 'integer', 'exists:campuses,id'],
         ]);
         $query = TicketSchedule::with(['ticket.room.building', 'ticket.category', 'staff:id,name']);
         if ($request->user()->role !== 'admin') {
@@ -31,6 +32,9 @@ class ApiScheduleController extends Controller
         elseif (!$request->boolean('include_cancelled')) $query->where('status', '!=', 'cancelled');
         if (!empty($filters['from'])) $query->where('starts_at', '>=', $filters['from'].' 00:00:00');
         if (!empty($filters['to'])) $query->where('starts_at', '<=', $filters['to'].' 23:59:59');
+        if (!empty($filters['campus_id'])) {
+            $query->whereHas('ticket', fn ($ticket) => $ticket->where('campus_id', $filters['campus_id']));
+        }
         if (!empty($filters['category_id'])) {
             $query->whereHas('ticket', fn ($ticket) => $ticket->where('category_id', $filters['category_id']));
         }

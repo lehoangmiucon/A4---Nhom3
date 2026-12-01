@@ -12,13 +12,14 @@ class FcmChannel
     public function send(object $notifiable, Notification $notification): void
     {
         $data = $notification->toArray($notifiable);
+        $notificationTitle = $data['notification_title'] ?? (($data['status'] ?? null) === 'new'
+            ? 'CÃ³ phiáº¿u sá»± cá»‘ má»›i'
+            : 'Cáº­p nháº­t phiáº¿u sá»± cá»‘');
         $this->push->sendToUser(
             $notifiable->id,
-            ($data['status'] ?? null) === 'new'
-                ? 'Có phiếu sự cố mới'
-                : 'Cập nhật phiếu sự cố',
+            $notificationTitle,
             (string) ($data['message'] ?? 'Bạn có cập nhật mới về phiếu hỗ trợ.'),
-            ['type' => 'ticket', 'ticket_id' => (string) ($data['ticket_id'] ?? '')],
+            ['type' => 'ticket', 'ticket_id' => (string) ($data['ticket_id'] ?? ''), 'campus_id' => (string) ($data['campus_id'] ?? ''), 'campus_name' => (string) ($data['campus_name'] ?? '')],
         );
     }
 }

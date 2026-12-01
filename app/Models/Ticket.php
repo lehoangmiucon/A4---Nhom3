@@ -6,12 +6,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\Concerns\ScopesToAccessibleCampuses;
 
 class Ticket extends Model
 {
+    use ScopesToAccessibleCampuses;
+
     protected $fillable = [
         'ticket_number',
         'reporter_id',
+        'campus_id',
         'reporter_name',
         'reporter_email',
         'reporter_phone',
@@ -51,6 +55,11 @@ class Ticket extends Model
             'urgent' => 'Khẩn cấp',
             default => 'Bình thường',
         };
+    }
+
+    public function campus(): BelongsTo
+    {
+        return $this->belongsTo(Campus::class);
     }
 
     public function reporter(): BelongsTo

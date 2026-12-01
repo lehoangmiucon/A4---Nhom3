@@ -16,6 +16,8 @@
   const assignmentTime = modal.querySelector('#modal-assignment-time');
   const assignmentNote = modal.querySelector('#modal-assignment-note');
   const assignmentFeedback = modal.querySelector('[data-modal-feedback]');
+  const canAssign = modal.dataset.canAssign === '1';
+  const canCancel = modal.dataset.canCancel === '1';
   const addAssignmentButton = modal.querySelector('[data-modal-add]');
   const openAssignmentButton = document.querySelector('[data-open-assignment]');
   const ticketSelect = modal.querySelector('#modal-ticket');
@@ -88,7 +90,7 @@
   }
 
   function updateSaveButton() {
-    saveAssignmentButton.disabled = assignmentSaving || assignmentLocked || assignmentPanel.hidden
+    saveAssignmentButton.disabled = !canAssign || assignmentSaving || assignmentLocked || assignmentPanel.hidden
       || !selectedDate || isPastDate(selectedDate);
   }
 
@@ -100,18 +102,22 @@
   function filterTechnicians() {
     const hasSelectedTicket = Boolean(ticketSelect.value);
     const categoryId = ticketSelect.selectedOptions[0]?.dataset.categoryId || '';
+    const campusId = ticketSelect.selectedOptions[0]?.dataset.campusId || '';
     let eligibleCount = 0;
     [...technicianSelect.options].slice(1).forEach((option) => {
       let categoryIds = [];
+      let campusIds = [];
       try { categoryIds = JSON.parse(option.dataset.categoryIds || '[]').map(String); } catch (_) { /* Hide invalid category data. */ }
-      const eligible = hasSelectedTicket && Boolean(categoryId) && categoryIds.includes(String(categoryId));
+      try { campusIds = JSON.parse(option.dataset.campusIds || '[]').map(String); } catch (_) { /* Hide invalid campus data. */ }
+      const eligible = hasSelectedTicket && Boolean(campusId) && campusIds.includes(String(campusId))
+        && Boolean(categoryId) && categoryIds.includes(String(categoryId));
       option.hidden = !eligible;
       option.disabled = !eligible;
       if (eligible) eligibleCount += 1;
     });
     technicianSelect.options[0].textContent = eligibleCount
-      ? 'Chọn nhân viên phù hợp với danh mục'
-      : 'Chưa có nhân viên phù hợp với danh mục này';
+      ? 'Chọn nhân viên đúng cơ sở và chuyên môn'
+      : 'Chưa có nhân viên phù hợp tại cơ sở này';
     if (technicianSelect.selectedOptions[0]?.disabled) technicianSelect.value = '';
     technicianSelect.disabled = !hasSelectedTicket || eligibleCount === 0 || assignmentLocked;
     const technicianTrigger = modal.querySelector('.modal-custom-select-technician .modal-select-trigger');
@@ -373,7 +379,7 @@
       if (dateKey(date) === dateKey(todayDate)) number.classList.add('today-number');
 
       cell.append(number);
-      if (!isPastDate(cell.dataset.date) && viewMode !== 'day') {
+      if (canAssign && !isPastDate(cell.dataset.date) && viewMode !== 'day') {
         const addButton = document.createElement('button');
         addButton.className = 'day-schedule-add';
         addButton.type = 'button';
@@ -575,13 +581,13 @@
     assignmentActions.hidden = true;
     eventList.hidden = false;
     emptyState.hidden = dayHasEvents;
-    if (addAssignmentButton) addAssignmentButton.hidden = isPastDate(selectedDate);
+    if (addAssignmentButton) addAssignmentButton.hidden = !canAssign || isPastDate(selectedDate);
     if (isPastDate(selectedDate) && !dayHasEvents) emptyState.textContent = 'Ngày này không có lịch xử lý.';
     updateSaveButton();
   }
 
   function openAssignment(eventInfo = {}) {
-    if (!selectedDate || isPastDate(selectedDate)) {
+    if ((!canAssign && (!canCancel || !eventInfo.scheduleId)) || !selectedDate || isPastDate(selectedDate)) {
       resetModalView();
       return;
     }
@@ -591,14 +597,14 @@
       .forEach((option) => option.remove());
     selectedScheduleId = eventInfo.scheduleId || '';
     selectedScheduleStatus = eventInfo.scheduleStatus || '';
-    cancelScheduleButton.hidden = !selectedScheduleId;
+    cancelScheduleButton.hidden = !canCancel || !selectedScheduleId;
     const scheduleLocked = selectedScheduleStatus === 'acknowledged';
-    assignmentLocked = scheduleLocked;
-    ticketSelect.disabled = scheduleLocked;
-    technicianSelect.disabled = scheduleLocked;
-    assignmentTime.disabled = scheduleLocked;
-    modal.querySelector('#modal-assignment-note').disabled = scheduleLocked;
-    modal.querySelectorAll('.modal-select-trigger').forEach((trigger) => { trigger.disabled = scheduleLocked; });
+    assignmentLocked = scheduleLocked || !canAssign;
+    ticketSelect.disabled = assignmentLocked;
+    technicianSelect.disabled = assignmentLocked;
+    assignmentTime.disabled = assignmentLocked;
+    modal.querySelector('#modal-assignment-note').disabled = assignmentLocked;
+    modal.querySelectorAll('.modal-select-trigger').forEach((trigger) => { trigger.disabled = assignmentLocked; });
     eventList.hidden = false;
     eventList.querySelectorAll('.modal-event.is-selected').forEach((row) => row.classList.remove('is-selected'));
     eventInfo.sourceRow?.classList.add('is-selected');
@@ -697,7 +703,7 @@
         : `${appBase}/admin/pages/incidents`;
       detailLink.addEventListener('click', (clickEvent) => clickEvent.stopPropagation());
       row.addEventListener('click', () => {
-        if (isPastDate(selectedDate)) {
+        if (isPastDate(selectedDate) || (!canAssign && !canCancel)) {
           window.location.assign(detailLink.href);
           return;
         }
@@ -781,7 +787,7 @@
   modal.querySelector('[data-modal-add]')?.addEventListener('click', () => openAssignment());
   modal.querySelector('[data-modal-cancel]')?.addEventListener('click', resetModalView);
   cancelScheduleButton?.addEventListener('click', async () => {
-    if (!selectedScheduleId || isPastDate(selectedDate)) return;
+    if (!canCancel || !selectedScheduleId || isPastDate(selectedDate)) return;
     const warning = selectedScheduleStatus === 'acknowledged'
       ? 'Nhân viên đã xác nhận và đang trên đường. Hủy lịch này? Nhân viên và người báo sự cố sẽ được thông báo.'
       : 'Hủy lịch xử lý này? Nhân viên và người báo sự cố sẽ được thông báo.';
@@ -824,7 +830,7 @@
   });
   modal.querySelector('[data-modal-save]')?.addEventListener('click', async () => {
     let saved = false;
-    if (assignmentSaving) return;
+    if (!canAssign || assignmentSaving) return;
     if (assignmentLocked || !selectedDate || isPastDate(selectedDate)) {
       resetModalView();
       return;

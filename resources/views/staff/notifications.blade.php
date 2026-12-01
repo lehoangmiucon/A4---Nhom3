@@ -71,7 +71,7 @@
                             <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
                         </span>
                         <span class="sn-notification-copy">
-                            <span class="sn-notification-title">{{ $notice['title'] ?? 'Cập nhật Helpdesk' }} @if($group['unread_count'])<span class="sn-unread-label">Mới</span>@endif</span>
+                            <span class="sn-notification-title">{{ $notice['notification_title'] ?? $notice['title'] ?? 'Cập nhật Helpdesk' }} @if($group['unread_count'])<span class="sn-unread-label">Mới</span>@endif</span>
                             <span class="sn-notification-message">{{ $notice['message'] ?? 'Có cập nhật mới cho công việc của bạn.' }}</span>
                             @if($group['ticket_id'] && !$canOpenTicket)
                                 <small>Phiếu không còn trong danh sách công việc của bạn.</small>

@@ -59,7 +59,7 @@
                         <div class="chat-thread-title"><strong id="chat-title"></strong><small id="chat-subtitle"></small></div>
                         <span class="chat-live-dot" aria-label="Trò chuyện trực tuyến"></span>
                     </header>
-                    <div class="chat-ticket-context" id="chat-ticket-context" hidden></div>
+
                     <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
                     <form class="chat-composer" id="chat-composer">
                         <div class="chat-image-preview" id="chat-image-preview" hidden>
@@ -84,6 +84,6 @@
             currentUserRole: @json(auth()->user()->role)
         };
     </script>
-    <script src="{{ url('/shared/js/chat.js?v=20261127-role-messages1') }}" defer></script>
+    <script src="{{ url('/shared/js/chat.js?v=20261201-ai-single-entry1') }}" defer></script>
 </body>
 </html>

@@ -23,7 +23,7 @@ Phiếu sự cố · Helpdesk trường học
                 <div class="callout incident-focus-callout"><span class="incident-focus-icon"><i class="fa-solid fa-filter" aria-hidden="true"></i></span><div><strong>{{ $incidentFocusLabel }}</strong><small>Danh sách đã được lọc theo mục bạn chọn từ trang tổng quan.</small></div><a href="{{ url('/admin/pages/incidents').'?'.http_build_query(['period' => $incidentPeriod]) }}">Xem tất cả phiếu <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>
                 @endif
                 <section class="filter-bar incident-filter-bar"><input class="search-field" type="search" placeholder="Tìm phiếu, phòng hoặc người báo…" aria-label="Tìm phiếu sự cố"><select class="select-field" aria-label="Lọc trạng thái">
-                        <option value="">Tất cả trạng thái</option>@foreach($statusLabels as $status => $label)<option value="{{ $status }}">{{ $label }}</option>@endforeach
+                        <option value="">Tất cả trạng thái</option><option value="pending_assignment" @selected(request('status') === 'pending_assignment')>Chờ tiếp nhận / phân công</option>@foreach($statusLabels as $status => $label)<option value="{{ $status }}">{{ $label }}</option>@endforeach
                     </select><select class="select-field" id="incident-category-filter" aria-label="L&#7885;c danh m&#7909;c l&#7895;i">
                         <option value="">T&#7845;t c&#7843; danh m&#7909;c</option>@foreach($incidentEquipmentLabels as $label)<option value="{{ $label }}">{{ $label }}</option>@endforeach
                     </select><select class="select-field" aria-label="Lọc khu vực">
@@ -95,5 +95,5 @@ Phiếu sự cố · Helpdesk trường học
 @endsection
 
 @section('scripts')
-<script src="{{ url('/admin/assets/js/incidents.js?v=20261114-default-month1') }}"></script>
+<script src="{{ url('/admin/assets/js/incidents.js?v=20261202-pending-link1') }}"></script>
 @endsection

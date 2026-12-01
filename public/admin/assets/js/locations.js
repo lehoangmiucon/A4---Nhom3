@@ -54,7 +54,7 @@
     });
     document.querySelectorAll('[data-building-field]').forEach((field) => {
       field.hidden = !isBuilding;
-      field.querySelectorAll('input').forEach((input) => { input.disabled = !isBuilding; });
+      field.querySelectorAll('input,select').forEach((input) => { input.disabled = !isBuilding; });
     });
     document.querySelectorAll('[data-room-field]').forEach((field) => {
       field.hidden = isBuilding;
@@ -72,8 +72,9 @@
   }));
   document.querySelectorAll('[data-location-mode]').forEach((button) => button.addEventListener('click', () => setMode(button.dataset.locationMode)));
   [roomBuilding, roomCode, document.querySelector('#new-room-name')].forEach((input) => input?.addEventListener('input', () => {
-    const code = roomCode?.value.trim() || '';
-    document.querySelector('#room-qr-link').textContent = code ? `${window.location.origin}${appPath(`/r/${encodeURIComponent(code)}`)}` : 'Chọn khu nhà và nhập mã phòng';
+    document.querySelector('#room-qr-link').textContent = roomCode?.value.trim()
+      ? 'Mã QR riêng cho phòng sẽ được tạo tự động sau khi lưu.'
+      : 'Chọn khu nhà và nhập mã phòng';
   }));
   document.querySelectorAll('[data-close-location]').forEach((button) => button.addEventListener('click', () => dialog.close()));
 
@@ -103,6 +104,7 @@
           name: document.querySelector('#new-building-name').value.trim(),
           code: document.querySelector('#new-building-code').value.trim().toUpperCase(),
           description: document.querySelector('#new-building-address').value.trim(),
+          campus_id: document.querySelector('#new-building-campus').value,
         }
       : {
           code: document.querySelector('#new-room-code').value.trim(),

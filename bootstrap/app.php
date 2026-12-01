@@ -27,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureRole::class,
             'account.active' => EnsureAccountActive::class,
+            'access' => \App\Http\Middleware\EnsureAccessPermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

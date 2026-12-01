@@ -11,7 +11,9 @@
                         <h1>Địa điểm &amp; thiết bị</h1>
                         <p>Quản lý khu nhà và phòng học trong toàn trường.</p>
                     </div>
+                    @if($currentUser->canAccessPermission('location.add'))
                     <div class="title-actions"><button class="button button-primary" type="button" data-open-location="building"><i class="fa-solid fa-plus" aria-hidden="true"></i> Thêm khu nhà</button></div>
+                    @endif
                 </section>
                 <section class="summary-strip location-summary-strip" aria-label="Tổng quan địa điểm">
                     <div class="summary-tile"><span><i class="fa-solid fa-building" aria-hidden="true"></i> Khu nhà</span><strong id="building-count">{{ $buildings->count() }}</strong></div>
@@ -24,20 +26,21 @@
                 <div class="info-grid location-building-grid" id="building-grid">
                     @php($buildingColors = ['#1686DF', '#806CE0', '#159B83', '#D98B2B', '#D66A72', '#5273C7'])
                     @forelse($buildings as $buildingIndex => $buildingItem)
-                    <article class="info-card location-building-card" style="--building-accent: {{ $buildingColors[$buildingIndex % count($buildingColors)] }}" data-building-card data-search="{{ $buildingItem->name }} {{ $buildingItem->code }} {{ $buildingItem->description }}">
+                    <article class="info-card location-building-card" style="--building-accent: {{ $buildingColors[$buildingIndex % count($buildingColors)] }}" data-building-card data-search="{{ $buildingItem->name }} {{ $buildingItem->code }} {{ $buildingItem->description }} {{ $buildingItem->campus?->name }}">
                         <div class="location-building-heading">
                             <span class="building-icon"><i class="fa-solid fa-building" aria-hidden="true"></i></span>
-                            <div><span class="location-building-code">KHU NHÀ · {{ $buildingItem->code }}</span><h3>{{ $buildingItem->name }}</h3></div>
+                            <div><span class="location-building-code">KHU NHÀ · {{ $buildingItem->code }}</span><h3>{{ $buildingItem->name }}</h3><span class="location-building-campus"><i class="fa-solid fa-location-dot" aria-hidden="true"></i>{{ $buildingItem->campus?->name ?? 'Chưa gán cơ sở' }}</span></div>
                         </div>
                         <p class="location-building-description">{{ $buildingItem->description ?: 'Chưa có mô tả cho khu nhà này.' }}</p>
                         <div class="location-building-stats"><span><i class="fa-solid fa-door-open" aria-hidden="true"></i>{{ $buildingItem->rooms_count }} phòng</span><span><i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>{{ $buildingItem->rooms->sum(fn ($room) => $room->tickets->whereNotIn('status', ['closed', 'rejected'])->count()) }} phiếu đang mở</span></div>
                         <div class="location-building-footer"><span>Danh sách phòng và mã QR</span><a class="location-detail-link" href="building-detail?code={{ urlencode($buildingItem->code) }}">Xem chi tiết <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></div>
                     </article>
                     @empty
-                    <div class="location-empty-state"><span><i class="fa-solid fa-building-circle-exclamation" aria-hidden="true"></i></span><div><h2>Chưa có khu nhà</h2><p>Tạo khu nhà đầu tiên để bắt đầu thêm phòng và mã QR báo sự cố.</p><button class="button button-primary" type="button" data-open-location="building"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo khu nhà</button></div></div>
+                    <div class="location-empty-state"><span><i class="fa-solid fa-building-circle-exclamation" aria-hidden="true"></i></span><div><h2>Chưa có khu nhà</h2><p>Tạo khu nhà đầu tiên để bắt đầu thêm phòng và mã QR báo sự cố.</p>@if($currentUser->canAccessPermission('location.add'))<button class="button button-primary" type="button" data-open-location="building"><i class="fa-solid fa-plus" aria-hidden="true"></i> Tạo khu nhà</button>@endif</div></div>
                     @endforelse
                     <div class="location-empty-state location-search-empty" data-building-search-empty hidden><span><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i></span><div><h2>Không tìm thấy khu nhà</h2><p>Thử tìm bằng tên hoặc mã khu nhà khác.</p><button class="button button-secondary" type="button" data-clear-building-search>Đặt lại tìm kiếm</button></div></div>
                 </div>
+                @if($currentUser->canAccessPermission('location.add'))
                 <dialog class="location-dialog" id="location-dialog" aria-labelledby="location-dialog-title">
                     <form id="location-form">
                         <header class="location-dialog-header"><span class="location-dialog-icon"><i class="fa-solid fa-building-circle-check" aria-hidden="true"></i></span><button class="icon-button" type="button" data-close-location aria-label="Đóng"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>
@@ -48,7 +51,19 @@
                         <div class="form-grid location-form-grid">
                             <div class="form-item" data-building-field><label for="new-building-name">Tên khu nhà <b>*</b></label><input id="new-building-name" placeholder="Ví dụ: Khu giảng đường C" required></div>
                             <div class="form-item" data-building-field><label for="new-building-code">Mã khu nhà <b>*</b></label><input id="new-building-code" placeholder="Ví dụ: C" required></div>
-                            <div class="form-item full" data-building-field><label for="new-building-address">Địa chỉ / cơ sở</label><input id="new-building-address" placeholder="Ví dụ: Cơ sở chính"></div>
+                            <div class="form-item" data-building-field><label for="new-building-campus">Cơ sở <b>*</b></label>
+                                @if($selectedCampusId)
+                                    <input type="hidden" id="new-building-campus" value="{{ $selectedCampusId }}">
+                                    <input type="text" value="{{ $selectedCampus?->name ?? '' }}" readonly aria-readonly="true">
+                                @else
+                                    <select id="new-building-campus" required>
+                                        @foreach($campuses as $campusOption)
+                                        <option value="{{ $campusOption->id }}" @selected($loop->first)>{{ $campusOption->name }}</option>
+                                        @endforeach
+                                    </select>
+                                @endif
+                            </div>
+                            <div class="form-item full" data-building-field><label for="new-building-address">Địa chỉ / cơ sở</label><input id="new-building-address" placeholder="Ví dụ: Khu A, cơ sở Quận 7"></div>
                             <div class="form-item" data-room-field hidden><label for="new-room-building">Thuộc khu nhà <b>*</b></label><select id="new-room-building" required>
                                     <option value="">Chọn khu nhà</option>
                                     @foreach($buildings as $buildingOption)
@@ -65,8 +80,9 @@
                         <footer class="location-dialog-actions"><button class="button button-secondary" type="button" data-close-location>Hủy</button><button class="button button-primary" type="submit" id="location-submit">Tạo khu nhà</button></footer>
                     </form>
                 </dialog>
+                @endif
 @endsection
 
 @section('scripts')
-<script src="../assets/js/locations.js?v=20261110-room-floor-removed1"></script>
+<script src="../assets/js/locations.js?v=20261203-access-roles1"></script>
 @endsection

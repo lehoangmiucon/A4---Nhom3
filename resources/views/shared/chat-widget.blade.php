@@ -51,7 +51,7 @@
                         <div class="chat-avatar" id="chat-avatar">H</div>
                         <div class="chat-thread-title"><strong id="chat-title"></strong><small id="chat-subtitle"></small></div>
                     </header>
-                    <div class="chat-ticket-context" id="chat-ticket-context" hidden></div>
+
                     <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
                     <form class="chat-composer" id="chat-composer"><div class="chat-image-preview" id="chat-image-preview" hidden><img id="chat-image-preview-thumbnail" alt="Ảnh xem trước"><span class="chat-image-preview-copy"><strong>Ảnh đính kèm</strong><small id="chat-image-preview-name"></small></span><button type="button" class="chat-image-preview-remove" id="chat-image-remove" aria-label="Bỏ ảnh đã chọn">×</button></div><label class="chat-attach-button" title="Đính kèm ảnh">＋<input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><textarea id="chat-message-input" rows="1" maxlength="5000" placeholder="Nhập tin nhắn..." aria-label="Tin nhắn"></textarea><button type="submit" id="chat-send" aria-label="Gửi tin nhắn"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Gửi</span></button></form>
                 </div>
@@ -70,4 +70,4 @@
     };
 </script>
 <script src="{{ url('/shared/js/validation-vi.js?v=20261127-validation1') }}" defer></script>
-<script src="{{ url('/shared/js/chat.js?v=20261127-role-messages1') }}" defer></script>
+<script src="{{ url('/shared/js/chat.js?v=20261201-ai-single-entry1') }}" defer></script>

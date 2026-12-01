@@ -19,7 +19,7 @@
                     @php($ticketId = $group['ticket_id'])
                     <a class="notification-popover-item {{ $group['unread_count'] ? 'is-unread' : '' }}" href="{{ $ticketId ? url('/admin/pages/ticket-detail?ticket='.$ticketId) : url('/admin/pages/notifications') }}" data-notification-read-url="{{ $group['read_url'] }}" data-notification-unread="{{ $group['unread_count'] }}">
                         <span class="notification-popover-icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
-                        <span class="notification-popover-copy"><strong>{{ $notice['title'] ?? 'Cập nhật Helpdesk' }}</strong><small>{{ $notice['message'] ?? '' }}</small><time>{{ $notification->created_at->format('d/m/Y H:i') }} · {{ $group['count_label'] }}</time></span>
+                        <span class="notification-popover-copy"><strong>{{ $notice['notification_title'] ?? $notice['title'] ?? 'Cập nhật Helpdesk' }}</strong><small>{{ $notice['message'] ?? '' }}</small><time>{{ $notification->created_at->format('d/m/Y H:i') }} · {{ $group['count_label'] }}</time></span>
                     </a>
                 @empty
                     <p class="notification-popover-empty">Chưa có thông báo.</p>

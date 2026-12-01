@@ -7,12 +7,15 @@
   const feedback = form?.querySelector('[data-team-form-feedback]');
   const roleSelect = form?.querySelector('#team-account-role');
   const categoryPicker = form?.querySelector('[data-staff-category-picker]');
+  const campusPicker = form?.querySelector('[data-campus-picker]');
+  const adminRolePicker = form?.querySelector('[data-admin-role-picker]');
   const modalDescription = document.querySelector('#team-modal-description');
   const passwordInput = form?.elements.password;
   const emailInput = form?.elements.email;
   const phoneInput = form?.elements.phone;
   const emailLabel = form?.querySelector('#team-email-label');
-  let editingStaffId = null;
+  let editingUserId = null;
+  let editingRole = null;
 
   if (!modal || !form) return;
 
@@ -26,12 +29,19 @@
   function updateRoleFields() {
     const isStaff = roleSelect.value === 'staff';
     categoryPicker.hidden = !isStaff;
+    if (adminRolePicker) {
+      adminRolePicker.hidden = Boolean(editingUserId);
+      adminRolePicker.querySelectorAll('[data-role-audience]').forEach((label) => {
+        label.hidden = label.dataset.roleAudience !== roleSelect.value;
+        label.querySelector('input').disabled = label.hidden;
+      });
+    }
     categoryPicker.disabled = !isStaff;
     categoryPicker.querySelectorAll('input[type="checkbox"]').forEach((input) => {
       input.disabled = !isStaff;
       if (!isStaff) input.checked = false;
     });
-    if (!editingStaffId && modalDescription) {
+    if (!editingUserId && modalDescription) {
       modalDescription.textContent = isStaff
         ? 'Nhân viên cần được gán ít nhất một danh mục sự cố phù hợp với chuyên môn.'
         : 'Tài khoản quản lý không cần gán danh mục công việc.';
@@ -39,7 +49,8 @@
   }
 
   function openCreate() {
-    editingStaffId = null;
+    editingUserId = null;
+    editingRole = null;
     form.reset();
     feedback.hidden = true;
     roleSelect.disabled = false;
@@ -48,6 +59,10 @@
     emailLabel.textContent = 'Email';
     passwordInput.required = true;
     passwordInput.value = '';
+    const preferredCampus = String(config.campusId || campusPicker.querySelector('input[type="checkbox"]')?.value || '');
+    campusPicker.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+      input.checked = input.value === preferredCampus;
+    });
     form.querySelector('#team-password-label').textContent = 'Mật khẩu khởi tạo';
     document.querySelector('#team-modal-title').textContent = 'Tạo tài khoản quản lý hoặc nhân viên';
     document.querySelector('#team-modal-description').textContent = 'Nhân viên cần được gán ít nhất một danh mục sự cố phù hợp.';
@@ -57,10 +72,11 @@
   }
 
   function openEdit(button) {
-    editingStaffId = button.dataset.userId;
+    editingUserId = button.dataset.userId;
+    editingRole = button.dataset.userRole || 'staff';
     form.reset();
     feedback.hidden = true;
-    roleSelect.value = 'staff';
+    roleSelect.value = editingRole;
     roleSelect.disabled = true;
     form.querySelectorAll('[data-create-only]').forEach((field) => { field.hidden = true; });
     form.elements.name.value = button.dataset.userName || '';
@@ -71,12 +87,17 @@
     passwordInput.required = false;
     passwordInput.value = '';
     form.querySelector('#team-password-label').textContent = 'Mật khẩu mới (không bắt buộc)';
-    document.querySelector('#team-modal-title').textContent = 'Chỉnh sửa nhân viên';
-    document.querySelector('#team-modal-description').textContent = 'Để trống mật khẩu nếu không muốn đổi mật khẩu.';
+    document.querySelector('#team-modal-title').textContent = editingRole === 'admin' ? 'Chỉnh sửa quản lý' : 'Chỉnh sửa nhân viên';
+    document.querySelector('#team-modal-description').textContent = 'Chọn các cơ sở tài khoản được phép hoạt động.';
     form.querySelector('[type="submit"]').textContent = 'Lưu thay đổi';
 
     let categoryIds = [];
     try { categoryIds = JSON.parse(button.dataset.userCategories || '[]').map(String); } catch (_) { /* Keep no category selected. */ }
+    let campusIds = [];
+    try { campusIds = JSON.parse(button.dataset.userCampusIds || '[]').map(String); } catch (_) { /* Keep no campus selected. */ }
+    campusPicker.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+      input.checked = campusIds.includes(input.value);
+    });
     categoryPicker.querySelectorAll('input[type="checkbox"]').forEach((input) => {
       input.checked = categoryIds.includes(input.value);
     });
@@ -86,7 +107,7 @@
 
   document.querySelector('[data-open-team-create]')?.addEventListener('click', openCreate);
   document.querySelectorAll('[data-close-team-modal]').forEach((button) => button.addEventListener('click', () => modal.close()));
-  document.querySelectorAll('[data-edit-staff]').forEach((button) => button.addEventListener('click', () => openEdit(button)));
+  document.querySelectorAll('[data-edit-team]').forEach((button) => button.addEventListener('click', () => openEdit(button)));
   roleSelect.addEventListener('change', updateRoleFields);
 
   form.addEventListener('submit', async (event) => {
@@ -107,7 +128,18 @@
       phone: phoneInput.value.trim() || null,
       password: passwordInput.value || null,
     };
-    const isEditing = Boolean(editingStaffId);
+    const isEditing = Boolean(editingUserId);
+    const campusIds = [...campusPicker.querySelectorAll('input:checked')].map((input) => Number(input.value));
+    if (!campusIds.length) {
+      showFeedback(feedback, 'Hãy chọn ít nhất một cơ sở được phép hoạt động.');
+      return;
+    }
+    payload.campus_ids = campusIds;
+    if (!isEditing && adminRolePicker) {
+      const roleIds = [...adminRolePicker.querySelectorAll('input:checked:not(:disabled)')].map((input) => Number(input.value));
+      if (!roleIds.length) { showFeedback(feedback, 'Chọn ít nhất một vai trò quản lý.'); return; }
+      payload.access_role_ids = roleIds;
+    }
     if (isEditing || role === 'staff') payload.category_ids = categoryIds;
     if (!isEditing) {
       payload.email = emailInput.value.trim();
@@ -118,7 +150,7 @@
     submitButton.disabled = true;
     feedback.hidden = true;
     try {
-      const endpoint = isEditing ? `/admin/staff/${encodeURIComponent(editingStaffId)}` : '/admin/team';
+      const endpoint = isEditing ? `/admin/team/${encodeURIComponent(editingUserId)}` : '/admin/team';
       const response = await fetch(api(endpoint), {
         method: isEditing ? 'PUT' : 'POST',
         credentials: 'same-origin',
@@ -167,6 +199,48 @@
       button.disabled = false;
     }
   }));
+
+  const permissionsModal = document.querySelector('#manager-permissions-modal');
+  const managerRoleForm = document.querySelector('#manager-role-form');
+  const managerRoleFeedback = managerRoleForm?.querySelector('[data-permissions-feedback]');
+  let permissionsUserId = null;
+  document.querySelectorAll('[data-close-permissions]').forEach((button) => button.addEventListener('click', () => permissionsModal.close()));
+  document.querySelectorAll('[data-edit-permissions]').forEach((button) => button.addEventListener('click', () => {
+    permissionsUserId = button.dataset.userId;
+    document.querySelector('#manager-permissions-name').textContent = button.dataset.userName;
+    document.querySelector('#manager-permissions-title').textContent = button.dataset.userType === 'staff' ? 'Gán vai trò nhân viên' : 'Gán vai trò quản lý';
+    managerRoleForm.querySelectorAll('[data-role-audience]').forEach((label) => {
+      label.hidden = label.dataset.roleAudience !== (button.dataset.userType || 'admin');
+      label.querySelector('input').disabled = label.hidden;
+    });
+    const roleIds = (button.dataset.userRoleIds || '').split(',').filter(Boolean);
+    managerRoleForm.querySelectorAll('[name="access_role_ids"]').forEach((input) => {
+      input.checked = roleIds.includes(input.value);
+    });
+    managerRoleFeedback.hidden = true;
+    permissionsModal.showModal();
+  }));
+  managerRoleForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = managerRoleForm.querySelector('[type="submit"]');
+    const roleIds = [...managerRoleForm.querySelectorAll('[name="access_role_ids"]:checked:not(:disabled)')].map((input) => Number(input.value));
+    if (!roleIds.length) { showFeedback(managerRoleFeedback, 'Chọn ít nhất một vai trò.'); return; }
+    submit.disabled = true;
+    managerRoleFeedback.hidden = true;
+    try {
+      const response = await fetch(api(`/admin/team/${encodeURIComponent(permissionsUserId)}/access-roles`), {
+        method: 'PATCH', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+        body: JSON.stringify({ role_ids: roleIds }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || 'Không thể lưu vai trò.');
+      window.location.reload();
+    } catch (error) {
+      showFeedback(managerRoleFeedback, error.message || 'Không thể lưu vai trò.');
+      submit.disabled = false;
+    }
+  });
 
   updateRoleFields();
 

@@ -24,6 +24,8 @@ class ChatController extends Controller
         $user = $request->user();
         $conversations = Conversation::query()
             ->whereHas('participants', fn ($query) => $query->whereKey($user->id))
+            ->whereNull('ticket_id')
+            ->where('type', '!=', 'ticket')
             ->with([
                 'participants:id,name,email,phone,role,avatar_path',
                 'creator:id,name,role',
@@ -51,11 +53,23 @@ class ChatController extends Controller
         $validated = $request->validate(['q' => ['required', 'string', 'min:2', 'max:120']]);
         $query = trim($validated['q']);
         $phoneQuery = str_replace([' ', '-', '+', '(', ')'], '', $query);
+        $accessibleCampusIds = $request->user()->accessibleCampusIds()->map(fn ($id) => (int) $id)->all();
 
         $contacts = User::query()
             ->where('id', '!=', $request->user()->id)
             ->where('is_deleted', false)
             ->whereNotNull('email_verified_at')
+            ->where(function ($scope) use ($accessibleCampusIds): void {
+                $scope->whereNotIn('role', ['admin', 'staff']);
+                if ($accessibleCampusIds !== []) {
+                    $scope->orWhere(function ($managers) use ($accessibleCampusIds): void {
+                        $managers->whereIn('role', ['admin', 'staff'])
+                            ->whereHas('campuses', fn ($campuses) => $campuses
+                                ->where('campuses.is_active', true)
+                                ->whereIn('campuses.id', $accessibleCampusIds));
+                    });
+                }
+            })
             ->where(function ($builder) use ($query, $phoneQuery): void {
                 $builder->where('name', 'like', '%'.$query.'%')
                     ->orWhereRaw('LOWER(email) LIKE ?', ['%'.mb_strtolower($query).'%']);
@@ -73,7 +87,7 @@ class ChatController extends Controller
         return response()->json(['data' => $contacts]);
     }
 
-    public function startDirect(Request $request): JsonResponse
+    public function startDirect(Request $request, ChatConversationService $conversations): JsonResponse
     {
         abort_unless(in_array($request->user()->role, ['admin', 'staff'], true), 403, 'Bạn không có quyền bắt đầu cuộc trò chuyện riêng.');
         $data = $request->validate([
@@ -89,26 +103,20 @@ class ChatController extends Controller
             throw ValidationException::withMessages(['user_id' => 'Chọn một người khác để bắt đầu trò chuyện.']);
         }
 
-        $conversation = DB::transaction(function () use ($user, $other): Conversation {
-            $existing = Conversation::query()
-                ->where('type', 'direct')
-                ->whereNull('ticket_id')
-                ->whereHas('participants', fn ($query) => $query->whereKey($user->id))
-                ->whereHas('participants', fn ($query) => $query->whereKey($other->id))
-                ->first();
+        if (in_array($other->role, ['admin', 'staff'], true)) {
+            abort_unless(
+                $other->campuses()
+                    ->where('campuses.is_active', true)
+                    ->whereIn('campuses.id', $user->accessibleCampusIds())
+                    ->exists(),
+                403,
+                'Bạn chỉ có thể tìm nhân viên đang hoạt động tại cơ sở mình được cấp quyền.',
+            );
+        }
 
-            if ($existing) {
-                return $existing;
-            }
-
-            $conversation = Conversation::create([
-                'type' => 'direct',
-                'created_by_id' => $user->id,
-            ]);
-            $conversation->participants()->attach([$user->id, $other->id]);
-
-            return $conversation;
-        });
+        $conversation = in_array($other->role, ['student', 'teacher'], true)
+            ? $conversations->supportForStudent($other, [$user->id])
+            : $conversations->directBetween($user, $other);
 
         return response()->json([
             'message' => 'Cuộc trò chuyện đã sẵn sàng.',
@@ -266,6 +274,7 @@ class ChatController extends Controller
 
     private function authorizeParticipant(Request $request, Conversation $conversation): void
     {
+        abort_unless($conversation->ticket_id === null && $conversation->type !== 'ticket', 404, 'Cuộc trò chuyện gắn với phiếu không khả dụng trong Tin nhắn.');
         abort_unless(
             $conversation->participants()->whereKey($request->user()->id)->exists(),
             403,

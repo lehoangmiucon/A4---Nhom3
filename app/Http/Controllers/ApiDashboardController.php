@@ -26,9 +26,13 @@ class ApiDashboardController extends Controller
 
     private function tickets(Request $request, string $role): array
     {
-        $filters = $request->validate(['period' => ['nullable', Rule::in(array_keys(PeriodRange::OPTIONS))]]);
+        $filters = $request->validate([
+            'period' => ['nullable', Rule::in(array_keys(PeriodRange::OPTIONS))],
+            'campus_id' => ['nullable', 'integer', 'exists:campuses,id'],
+        ]);
         $period = $filters['period'] ?? ($role === 'admin' ? 'month' : null);
         $query = Ticket::query();
+        if (!empty($filters['campus_id'])) $query->where('campus_id', $filters['campus_id']);
         if ($role === 'customer') $query->where('reporter_id', $request->user()->id);
         if ($role === 'staff' && $request->user()->role !== 'admin') {
             $query->where('assigned_to_id', $request->user()->id);
@@ -70,16 +74,20 @@ class ApiDashboardController extends Controller
         $data['in_progress'] = $data['counts']['in_progress'];
         $data['teacher_reports'] = (clone $query)
             ->whereHas('reporter', fn ($reporter) => $reporter->where('role', 'teacher'))->count();
+        $campusId = $request->integer('campus_id') ?: null;
         $data['categories'] = Category::whereHas('tickets', fn ($tickets) =>
             $tickets->whereBetween('created_at', PeriodRange::bounds($period))
+                ->when($campusId, fn ($query) => $query->where('campus_id', $campusId))
         )->withCount(['tickets' => fn ($tickets) =>
             $tickets->whereBetween('created_at', PeriodRange::bounds($period))
+                ->when($campusId, fn ($query) => $query->where('campus_id', $campusId))
         ])->orderByDesc('tickets_count')->limit(5)->get();
         $resolved = (clone $query)->whereNotNull('resolved_at')->get(['created_at', 'resolved_at']);
         $data['average_resolution_hours'] = round(($resolved->avg(
             fn ($ticket) => $ticket->created_at->diffInMinutes($ticket->resolved_at)
         ) ?? 0) / 60, 1);
-        $data['buildings'] = Building::withCount('rooms')->with(['rooms' => fn ($rooms) =>
+        $buildings = Building::query()->when($campusId, fn ($query) => $query->where('campus_id', $campusId));
+        $data['buildings'] = $buildings->withCount('rooms')->with(['rooms' => fn ($rooms) =>
             $rooms->withCount(['tickets as open_tickets_count' => fn ($tickets) =>
                 $tickets->whereBetween('created_at', PeriodRange::bounds($period))->whereNotIn('status', ['closed', 'rejected'])
             ])

@@ -54,18 +54,22 @@
     <h2 class="section-heading">Kết quả kiểm tra</h2>
     @if($ticket->status === 'resolved' && $ticket->repairAttachments->isNotEmpty())
     <p>Đối chiếu ảnh sinh viên gửi với ảnh sau sửa chữa. Nếu đã khắc phục, xác nhận đóng phiếu; nếu chưa đạt, ghi rõ nội dung cần làm lại.</p>
-    <form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
+    @if($currentUser->canAccessPermission('ticket.close'))
+<form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
         <label class="form-item"><span>Ghi chú xác nhận (không bắt buộc)</span><textarea name="note" maxlength="2000" placeholder="Ghi nhận kết quả kiểm tra"></textarea></label>
         <button class="button button-primary" type="submit">Xác nhận hoàn thành</button>
         <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
     </form>
+    @endif
     <hr>
-    <form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
+    @if($currentUser->canAccessPermission('ticket.reopen'))
+<form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
         <p class="assignment-help">Ghi rõ phần chưa đạt. Lý do này sẽ lưu vào lịch sử phiếu và gửi cho nhân viên được phân công.</p>
         <label class="form-item"><span>Yêu cầu làm lại <b>*</b></span><textarea name="note" required maxlength="2000" placeholder="Mô tả phần chưa đạt để nhân viên tiếp tục xử lý"></textarea></label>
         <button class="button button-danger" type="submit">Yêu cầu xử lý lại</button>
         <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
     </form>
+    @endif
     @elseif($ticket->status === 'closed')
     <p>Phiếu này đã được quản lý xác nhận hoàn thành và đóng.</p>
     @else

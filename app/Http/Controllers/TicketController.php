@@ -27,12 +27,14 @@ class TicketController extends Controller
 {
     public function rooms(): JsonResponse
     {
-        return response()->json(['data' => Room::with('building:id,code,name')->orderBy('code')->get()]);
+        return response()->json(['data' => Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name'])->orderBy('code')->get()]);
     }
 
     public function room(string $code): JsonResponse
     {
-        $room = Room::with(['building:id,code,name', 'equipment'])->where('qr_code', $code)->orWhere('code', $code)->firstOrFail();
+        $room = Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name', 'equipment'])
+            ->where(fn ($query) => $query->where('qr_code', $code)->orWhere('code', $code))
+            ->firstOrFail();
         return response()->json(['data' => $room]);
     }
 
@@ -46,6 +48,7 @@ class TicketController extends Controller
             'room_code' => ['required', 'string', 'max:80'],
             'room_id' => ['nullable', 'integer', Rule::exists('rooms', 'id')],
             'building_code' => ['nullable', 'string', Rule::exists('buildings', 'code')],
+            'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')],
             'title' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:5000'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
@@ -61,6 +64,9 @@ class TicketController extends Controller
         }
         $room = $roomQuery->first();
         if (!$room) throw ValidationException::withMessages(['room_code' => 'Mã QR không gắn với phòng học hợp lệ.']);
+        if (isset($data['campus_id']) && (int) $data['campus_id'] !== (int) $room->building?->campus_id) {
+            throw ValidationException::withMessages(['campus_id' => 'Cơ sở không khớp với phòng được nhận diện từ mã QR.']);
+        }
 
         $category = \App\Models\Category::findOrFail($data['category_id']);
         $reportResult = DB::transaction(function () use ($request, $data, $room, $category) {
@@ -83,6 +89,7 @@ class TicketController extends Controller
                 'reporter_email' => $request->user()->email,
                 'reporter_phone' => $data['phone'] ?? null,
                 'room_id' => $room->id,
+                'campus_id' => $room->building?->campus_id,
                 'room_label' => $room->name,
                 'building_label' => $room->building?->name,
                 'category_id' => $category->id,
@@ -109,21 +116,39 @@ class TicketController extends Controller
         }
         $ticket = $reportResult['ticket'];
         app(ChatConversationService::class)->notifyTicketCreated($ticket);
+        $campusName = $ticket->campus?->name ?? 'cơ sở';
+
         $payload = [
             'ticket_id' => $ticket->id,
             'ticket_number' => $ticket->ticket_number,
+            'campus_id' => $ticket->campus_id,
+            'campus_name' => $campusName,
+            'notification_title' => 'Cơ sở ' . $campusName . ' · Có báo cáo mới',
             'title' => $ticket->title,
             'status' => 'new',
-            'message' => $request->user()->role === 'teacher'
-                ? 'Có báo cáo ưu tiên cao từ giáo viên cần được tiếp nhận.'
-                : 'Có phiếu sự cố mới cần tiếp nhận.',
+            'message' => ($request->user()->role === 'teacher' ? 'Báo cáo ưu tiên cao' : 'Báo cáo mới') . ' tại cơ sở ' . $campusName . ' cần tiếp nhận · ' . $ticket->ticket_number . ' · ' . $ticket->title,
         ];
-        Notification::send(User::where('role', 'admin')->get(), new TicketActivity($payload));
-        return response()->json(['message' => 'Đã gửi báo cáo. Phiếu đang chờ quản lý tiếp nhận.', 'data' => $ticket], 201);
+        $managers = User::query()
+            ->where('role', 'admin')
+            ->where('is_deleted', false)
+            ->where(function ($query) use ($ticket): void {
+                $query->whereHas('campuses', fn ($campuses) => $campuses
+                    ->where('campuses.is_active', true)
+                    ->where('campuses.id', $ticket->campus_id))
+                    ->orWhereDoesntHave('campuses');
+            })
+            ->get();
+        Notification::send($managers, new TicketActivity($payload));
+        return response()->json([
+            'message' => 'Đã gửi báo cáo. Phiếu đang chờ quản lý tiếp nhận.',
+            'data' => $ticket->load(['campus:id,code,name', 'room.building.campus:id,code,name']),
+        ], 201);
     }
 
     public function index(Request $request): JsonResponse
     {
+        if ($request->user()->role === 'admin') abort_unless($request->user()->canAccessPermission('ticket.view'), 403);
+        if ($request->user()->role === 'staff') abort_unless($request->user()->canAccessPermission('work.ticket.view'), 403);
         $query = Ticket::with(['room.building:id,code,name', 'assignee:id,name', 'category:id,name,color'])
             ->latest('updated_at')->orderByDesc('id');
         $this->scopeTickets($query, $request->user());
@@ -182,24 +207,32 @@ class TicketController extends Controller
         }
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:200'],
-            'status' => ['nullable', Rule::in(['new', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'rejected'])],
+            'status' => ['nullable', Rule::in(['new', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'rejected', 'pending_assignment'])],
             'category' => ['nullable', 'string', 'max:180'],
             'building' => ['nullable', 'string', Rule::exists('buildings', 'code')],
             'reporter_role' => ['nullable', Rule::in(['student', 'teacher', 'staff', 'admin'])],
             'period' => ['nullable', Rule::in(['day', 'week', 'month', 'year'])],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            'campus_id' => ['nullable', 'integer', 'exists:campuses,id'],
             'priority' => ['nullable', Rule::in(['low', 'normal', 'high', 'urgent'])],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
+        if (!empty($filters['campus_id'])) $query->where('campus_id', $filters['campus_id']);
         foreach (['category_id', 'room_id', 'priority'] as $field) {
             if (!empty($filters[$field])) $query->where($field, $filters[$field]);
         }
         if (!empty($filters['from'])) $query->where('created_at', '>=', $filters['from'].' 00:00:00');
         if (!empty($filters['to'])) $query->where('created_at', '<=', $filters['to'].' 23:59:59');
-        if (!empty($filters['status'])) $query->where('status', $filters['status']);
+        if (!empty($filters['status'])) {
+            if ($filters['status'] === 'pending_assignment') {
+                $query->pendingAssignment();
+            } else {
+                $query->where('status', $filters['status']);
+            }
+        }
         if (!empty($filters['category'])) $query->where('equipment_label', $filters['category']);
         if (!empty($filters['reporter_role'])) {
             $query->whereHas('reporter', fn($reporter) => $reporter->where('role', $filters['reporter_role']));
@@ -241,8 +274,12 @@ class TicketController extends Controller
             'staff' => ['nullable', 'string', 'max:120'],
             'category' => ['nullable', 'integer'],
             'status' => ['nullable', Rule::in(['assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'new', 'rejected'])],
+            'campus_id' => ['nullable', 'integer', 'exists:campuses,id'],
         ]);
         $query = TicketSchedule::query()->where('status', '!=', 'cancelled');
+        if (!empty($filters['campus_id'])) {
+            $query->whereHas('ticket', fn ($ticket) => $ticket->where('campus_id', $filters['campus_id']));
+        }
         if (!empty($filters['staff'])) $query->whereHas('staff', fn($staff) => $staff->where('name', $filters['staff']));
         if (!empty($filters['category'])) $query->whereHas('ticket', fn($ticket) => $ticket->where('category_id', $filters['category']));
         if (!empty($filters['status'])) $query->whereHas('ticket', fn($ticket) => $ticket->where('status', $filters['status']));
@@ -282,6 +319,7 @@ class TicketController extends Controller
             'room_code' => ['required', 'string', 'max:80'],
             'room_id' => ['required', 'integer', Rule::exists('rooms', 'id')],
             'building_code' => ['required', 'string', Rule::exists('buildings', 'code')],
+            'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')],
             'title' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:5000'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
@@ -296,6 +334,9 @@ class TicketController extends Controller
             ->whereHas('building', fn($query) => $query->where('code', $data['building_code']))
             ->first();
         if (! $room) throw ValidationException::withMessages(['room_code' => 'Phòng học không khớp với tòa nhà đã chọn.']);
+        if (isset($data['campus_id']) && (int) $data['campus_id'] !== (int) $room->building?->campus_id) {
+            throw ValidationException::withMessages(['campus_id' => 'Cơ sở không khớp với phòng đã chọn.']);
+        }
         $category = \App\Models\Category::findOrFail($data['category_id']);
 
         $replacedPaths = [];
@@ -307,6 +348,7 @@ class TicketController extends Controller
             $lockedTicket->update([
                 'reporter_phone' => $data['phone'] ?? null,
                 'room_id' => $room->id,
+                'campus_id' => $room->building?->campus_id,
                 'room_label' => $room->name,
                 'building_label' => $room->building?->name,
                 'category_id' => $category->id,
@@ -368,6 +410,11 @@ class TicketController extends Controller
         }
         if ($request->user()->role === 'admin') {
             $data['eligible_staff'] = User::with('categories:id,name,color')->where('role', 'staff')->where('is_deleted', false)
+                ->whereHas('campuses', fn ($campuses) => $campuses->whereKey($ticket->campus_id))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.ticket.view'))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.ticket.update'))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.schedule.view'))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.schedule.acknowledge'))
                 ->when($ticket->category_id, fn ($staff) => $staff->whereHas('categories', fn ($categories) =>
                     $categories->whereKey($ticket->category_id)
                 ))->orderBy('name')->get(['id', 'name', 'email', 'phone', 'avatar_path']);
@@ -403,7 +450,20 @@ class TicketController extends Controller
             'scheduled_at.required' => 'Vui lòng chọn ngày và giờ xử lý.',
             'note.required' => 'Vui lòng nhập ghi chú phân công.',
         ]);
-        if ($ticket->category_id && ! User::findOrFail($data['staff_id'])->categories()->whereKey($ticket->category_id)->exists()) {
+        $assignedStaff = User::findOrFail($data['staff_id']);
+        foreach (['work.ticket.view', 'work.ticket.update', 'work.schedule.view', 'work.schedule.acknowledge'] as $permission) {
+            if (! $assignedStaff->canAccessPermission($permission)) {
+                throw ValidationException::withMessages([
+                    'staff_id' => 'Nhân viên chưa được cấp đủ quyền xem phiếu, xử lý và xác nhận lịch.',
+                ]);
+            }
+        }
+        if (! $assignedStaff->campuses()->whereKey($ticket->campus_id)->exists()) {
+            throw ValidationException::withMessages([
+                'staff_id' => 'Nhân viên chưa được cấp quyền làm việc tại cơ sở của phiếu này.',
+            ]);
+        }
+        if ($ticket->category_id && ! $assignedStaff->categories()->whereKey($ticket->category_id)->exists()) {
             throw ValidationException::withMessages([
                 'staff_id' => 'Nhân viên này chưa được gán danh mục sự cố phù hợp với phiếu.',
             ]);
@@ -469,6 +529,7 @@ class TicketController extends Controller
 
     public function acknowledgeSchedule(Request $request, TicketSchedule $schedule): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('work.schedule.acknowledge'), 403);
         abort_unless($request->user()->role === 'staff' && (int) $schedule->staff_id === (int) $request->user()->id, 403);
         abort_unless($schedule->status !== 'cancelled', 422, 'Lịch này đã bị quản lý hủy.');
         $ticket = $schedule->ticket;
@@ -561,6 +622,7 @@ class TicketController extends Controller
     public function staffUpdate(Request $request, Ticket $ticket): JsonResponse
     {
         abort_unless($request->user()->role === 'admin' || $ticket->assigned_to_id === $request->user()->id, 403);
+        abort_unless($request->user()->canAccessPermission($request->user()->role === 'admin' ? 'ticket.assign' : 'work.ticket.update'), 403);
         $data = $request->validate([
             'status' => ['required', Rule::in(['in_progress', 'resolved'])],
             'note' => ['required', 'string', 'max:3000'],
@@ -794,7 +856,9 @@ class TicketController extends Controller
 
     private function canView(?User $user, Ticket $ticket): bool
     {
-        return $user && ($user->role === 'admin' || ($user->role === 'staff' && $ticket->assigned_to_id === $user->id) || $ticket->reporter_id === $user->id);
+        return $user && (($user->role === 'admin' && $user->canAccessPermission('ticket.view'))
+            || ($user->role === 'staff' && $user->canAccessPermission('work.ticket.view') && $ticket->assigned_to_id === $user->id)
+            || $ticket->reporter_id === $user->id);
     }
 
     private function priority(string $label): string

@@ -3,50 +3,76 @@
 namespace App\Http\Controllers;
 
 use App\Models\Building;
+use App\Models\Campus;
 use App\Models\Room;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 
 class LocationController extends Controller
 {
-    public function buildings(): JsonResponse
+    public function buildings(Request $request): JsonResponse
     {
-        return response()->json(['data' => Building::with(['rooms' => fn ($rooms) =>
+        $filters = $request->validate(['campus_id' => ['nullable', 'integer', 'exists:campuses,id']]);
+        $query = Building::with(['campus:id,code,name', 'rooms' => fn ($rooms) =>
             $rooms->withCount('tickets')
-        ])->withCount('rooms')->orderBy('code')->get()]);
+        ])->withCount('rooms');
+        if (!empty($filters['campus_id'])) $query->where('campus_id', $filters['campus_id']);
+        return response()->json(['data' => $query->orderBy('code')->get()]);
     }
 
     public function createBuilding(Request $request): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('location.add'), 403);
         $data = $request->validate([
             'code' => ['required', 'string', 'max:40', 'unique:buildings,code'],
             'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:500'],
+            'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')->where('is_active', true)],
         ]);
+        $selectedCampusId = $request->session()->get('admin_campus_id');
+        if ($selectedCampusId) {
+            abort_unless($request->user()->accessibleCampusIds()->contains((int) $selectedCampusId), 403);
+            abort_if(isset($data['campus_id']) && (int) $data['campus_id'] !== (int) $selectedCampusId, 422, 'Cơ sở gửi lên không khớp với cơ sở đang chọn.');
+            $data['campus_id'] = (int) $selectedCampusId;
+        } else {
+            $data['campus_id'] = $data['campus_id'] ?? $request->user()->accessibleCampusIds()->first();
+        }
+        abort_unless($data['campus_id'] && $request->user()->accessibleCampusIds()->contains((int) $data['campus_id']), 403);
         $building = Building::create($data);
-        return response()->json(['message' => 'Đã tạo tòa nhà.', 'data' => $building], 201);
+        return response()->json(['message' => 'Đã tạo tòa nhà.', 'data' => $building->load('campus')], 201);
     }
 
     public function updateBuilding(Request $request, Building $building): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('location.edit'), 403);
         $data = $request->validate([
             'code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('buildings', 'code')->ignore($building->id)],
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:500'],
+            'campus_id' => ['sometimes', 'required', 'integer', Rule::exists('campuses', 'id')->where('is_active', true)],
         ]);
+        if (isset($data['campus_id'])) {
+            abort_unless($request->user()->accessibleCampusIds()->contains((int) $data['campus_id']), 403);
+            if ((int) $data['campus_id'] !== (int) $building->campus_id && $building->rooms()->whereHas('tickets')->exists()) {
+                abort(422, 'Không thể chuyển cơ sở cho tòa nhà đã có phiếu sự cố; hãy giữ nguyên lịch sử xử lý.');
+            }
+        }
         $building->update($data);
-        return response()->json(['message' => 'Đã cập nhật tòa nhà.', 'data' => $building]);
+        return response()->json(['message' => 'Đã cập nhật tòa nhà.', 'data' => $building->load('campus')]);
     }
 
     public function deleteBuilding(Request $request, Building $building): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('location.delete'), 403);
         $building->delete();
         return response()->json(['message' => 'Đã xóa tòa nhà và các phòng thuộc tòa nhà.']);
     }
 
     public function createRoom(Request $request, Building $building): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('location.add'), 403);
         $data = $request->validate([
             'code' => ['required', 'string', 'max:40', Rule::unique('rooms', 'code')->where('building_id', $building->id)],
             'name' => ['required', 'string', 'max:120'],
@@ -56,21 +82,21 @@ class LocationController extends Controller
             'code' => $data['code'],
             'name' => $data['name'],
             'floor' => $data['floor'] ?? $this->floorFromRoomCode($data['code']),
-            'qr_code' => $data['code'],
+            'qr_code' => (string) Str::uuid(),
         ]);
-        return response()->json(['message' => 'Đã tạo phòng và mã QR.', 'data' => $room], 201);
+        return response()->json(['message' => 'Đã tạo phòng và mã QR riêng.', 'data' => $room->load('building.campus')], 201);
     }
 
     public function updateRoom(Request $request, Room $room): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('location.edit'), 403);
         $data = $request->validate([
             'code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('rooms', 'code')->where('building_id', $room->building_id)->ignore($room->id)],
             'name' => ['sometimes', 'required', 'string', 'max:120'],
             'floor' => ['nullable', 'integer', 'min:0', 'max:99'],
         ]);
-        if (isset($data['code'])) $data['qr_code'] = $data['code'];
         $room->update($data);
-        return response()->json(['message' => 'Đã cập nhật phòng.', 'data' => $room]);
+        return response()->json(['message' => 'Đã cập nhật phòng.', 'data' => $room->load('building.campus')]);
     }
 
     private function floorFromRoomCode(string $code): ?int
@@ -86,6 +112,7 @@ class LocationController extends Controller
 
     public function deleteRoom(Request $request, Room $room): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('location.delete'), 403);
         $room->delete();
         return response()->json(['message' => 'Đã xóa phòng.']);
     }

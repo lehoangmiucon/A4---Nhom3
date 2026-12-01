@@ -103,7 +103,7 @@
                         <strong>{{ $mySchedule ? 'Hãy xác nhận lịch trước khi bắt đầu' : 'Phiếu chưa có lịch xử lý' }}</strong>
                         <p>{{ $mySchedule ? 'Sau khi bấm “Xác nhận lịch — tôi đang đến”, bạn mới có thể bắt đầu xử lý và gửi kết quả.' : 'Quản lý cần xếp lịch cho phiếu này trước khi bạn bắt đầu xử lý.' }}</p>
                     </section>
-                @elseif(in_array($ticket->status, ['assigned', 'reopened', 'in_progress'], true))
+                @elseif(in_array($ticket->status, ['assigned', 'reopened', 'in_progress'], true) && $currentUser->canAccessPermission('work.ticket.update'))
                     <section class="role-card staff-ticket-card staff-ticket-update-card">
                         <div class="staff-ticket-section-heading">
                             <div><span class="role-kicker">CẬP NHẬT CÔNG VIỆC</span><h2>{{ $ticket->status === 'in_progress' ? 'Ghi nhận kết quả xử lý' : 'Bắt đầu xử lý sự cố' }}</h2></div>
@@ -139,7 +139,7 @@
                     <div class="staff-ticket-section-heading"><div><span class="role-kicker">LỊCH CÔNG VIỆC</span><h2>Lịch xử lý</h2></div></div>
                     @if($mySchedule)
                         <div class="staff-ticket-schedule-info"><span class="staff-ticket-detail-icon">▦</span><div><strong>{{ $mySchedule->starts_at->format('d/m/Y · H:i') }}</strong><small>{{ $mySchedule->status === 'acknowledged' ? 'Bạn đã xác nhận lịch và đang di chuyển.' : 'Bạn chưa xác nhận lịch này.' }}</small></div></div>
-                        @if($mySchedule->status === 'scheduled')
+                        @if($mySchedule->status === 'scheduled' && $currentUser->canAccessPermission('work.schedule.acknowledge'))
                             <button class="role-button schedule-acknowledge-button" type="button" data-acknowledge-schedule="{{ $mySchedule->id }}" data-acknowledge-url="{{ url('/api/staff/schedules/'.$mySchedule->id.'/acknowledge') }}">✓ Xác nhận lịch — tôi đang đến</button>
                         @endif
                         <p class="api-feedback" data-schedule-ack-feedback role="status" aria-live="polite" hidden></p>

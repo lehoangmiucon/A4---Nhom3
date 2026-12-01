@@ -70,10 +70,11 @@
                             <select id="building" name="building" required disabled>
                                 <option value="">Đang tải danh sách tòa nhà…</option>
                                 @foreach($buildings as $building)
-                                    <option value="{{ $building->code }}">{{ $building->name }}</option>
+                                    <option value="{{ $building->id }}" data-code="{{ $building->code }}" data-campus-id="{{ $building->campus_id }}">{{ $building->campus?->name ? $building->campus->name . ' · ' : '' }}{{ $building->name }}</option>
                                 @endforeach
                             </select>
                             <input type="hidden" id="building-code" name="building_code">
+                            <input type="hidden" id="campus-id" name="campus_id">
                         </div>
                         <div class="report-field">
                             <label for="room">Phòng học <b>*</b></label>

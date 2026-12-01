@@ -10,7 +10,7 @@
         <h1>Đội ngũ &amp; tài khoản</h1>
         <p>Quản lý tài khoản quản lý và nhân viên kỹ thuật. Sinh viên tự đăng ký.</p>
     </div>
-    <div class="title-actions"><a class="button button-secondary" href="schedule">Lịch phân công</a><button class="button button-primary" type="button" data-open-team-create><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Tạo tài khoản</button></div>
+    <div class="title-actions">@if($currentUser->canAccessPermission('schedule.view'))<a class="button button-secondary" href="schedule">Lịch phân công</a>@endif @if($currentUser->canAccessPermission('staff.add') || $currentUser->canAccessPermission('manager.edit'))<button class="button button-primary" type="button" data-open-team-create><i class="fa-solid fa-user-plus" aria-hidden="true"></i> Tạo tài khoản</button>@endif</div>
 </section>
 <p class="api-feedback" id="team-feedback" role="status" aria-live="polite" hidden></p>
 
@@ -25,7 +25,7 @@
     <label class="team-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input type="search" id="team-search" placeholder="Tìm theo tên, email hoặc số điện thoại" autocomplete="off"></label>
     <label><span>Vai trò</span><select id="team-role-filter">
             <option value="">Tất cả vai trò</option>
-            <option value="admin">Quản lý</option>
+            @if($currentUser->canAccessPermission('manager.edit'))<option value="admin">Quản lý</option>@endif
             <option value="staff">Nhân viên kỹ thuật</option>
         </select></label>
     <label><span>Trạng thái</span><select id="team-status-filter">
@@ -151,16 +151,22 @@
             <tbody>
                 @forelse($managementUsers as $teamUser)
                 <tr data-team-row data-team-role="admin" data-team-status="{{ $teamUser->is_deleted ? 'locked' : ($teamUser->email_verified_at ? 'active' : 'unverified') }}" data-team-categories="" data-team-phone="{{ $teamUser->phone }}" data-team-search="{{ $teamUser->name }} {{ $teamUser->email }} {{ $teamUser->phone }}">
-                    <td><b>{{ $teamUser->name }}</b><br><small>{{ $teamUser->email }}</small><br><small>{{ $teamUser->phone ?: 'Chưa có số điện thoại' }}</small></td>
-                    <td>Quản lý</td>
+                    <td><b>{{ $teamUser->name }}</b><br><small>{{ $teamUser->email }}</small><br><small>{{ $teamUser->phone ?: 'Chưa có số điện thoại' }}</small><br><small>Cơ sở được cấp: {{ $teamUser->campuses->pluck('name')->join(', ') }}</small></td>
+                    <td>{{ $teamUser->accessRoles->pluck("name")->join(", ") ?: "Quản lý" }} @if($teamUser->is_system_admin)<br><small>Quản trị hệ thống</small>@else<br><small>{{ collect(['Cơ sở' => $teamUser->can_manage_campuses, 'Tòa/phòng' => $teamUser->can_manage_locations, 'Tài khoản quản lý' => $teamUser->can_manage_manager_accounts])->filter()->keys()->join(' · ') ?: 'Quyền theo vai trò' }}</small>@endif</td>
                     <td>{{ $teamUser->assigned_tickets_count }}</td>
                     <td><span class="status-badge {{ $teamUser->is_deleted ? 'status-locked' : 'status-done' }}">{{ $teamUser->is_deleted ? 'Đã khóa' : ($teamUser->email_verified_at ? 'Đang hoạt động' : 'Chưa xác thực') }}</span></td>
                     <td>
                         <div class="staff-row-actions">
                             <a class="button button-secondary team-detail-button" href="{{ url('/admin/pages/team-detail?user='.$teamUser->id) }}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Chi tiết</a>
+                            @if(!$teamUser->is($currentUser) && $currentUser->canAccessPermission('manager.edit') && $teamUser->campuses->pluck('id')->diff($accessibleCampusIds)->isEmpty())
+                            <button class="button button-secondary" type="button" data-edit-team data-user-id="{{ $teamUser->id }}" data-user-role="admin" data-user-name="{{ $teamUser->name }}" data-user-email="{{ $teamUser->email }}" data-user-phone="{{ $teamUser->phone }}" data-user-campus-ids='@json($teamUser->campuses->pluck("id"))'><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa cơ sở</button>
+                            @endif
+                            @if(($currentUser->is_system_admin || $currentUser->canAccessPermission('access.assign')) && ! $teamUser->isProtectedSystemAccount() && ($currentUser->is_system_admin || (! $teamUser->is($currentUser) && ! $teamUser->can_manage_campuses && ! $teamUser->can_manage_locations && ! $teamUser->can_manage_manager_accounts && ! $teamUser->accessRoles->contains(fn ($role) => $role->permissions()->whereIn('slug', ['access.manage', 'access.assign'])->exists()))) && $currentUser->canManageCampusMember($teamUser))
+                            <button class="button button-secondary" type="button" data-edit-permissions data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-user-type="admin" data-user-role-ids="{{ $teamUser->accessRoles->pluck('id')->implode(',') }}"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Cấp quyền</button>
+                            @endif
                             @if($teamUser->is($currentUser))
                             <button class="button button-secondary management-lock-button" type="button" disabled title="Không thể khóa tài khoản đang đăng nhập"><i class="fa-solid fa-lock" aria-hidden="true"></i> Tài khoản của bạn</button>
-                            @else
+                            @elseif($currentUser->canAccessPermission('manager.status') && !$teamUser->isProtectedSystemAccount() && $currentUser->canManageCampusMember($teamUser))
                             <button class="button {{ $teamUser->is_deleted ? 'button-secondary' : 'button-danger' }} management-lock-button" type="button" data-toggle-account data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-locked="{{ (int) $teamUser->is_deleted }}"><i class="fa-solid {{ $teamUser->is_deleted ? 'fa-lock-open' : 'fa-lock' }}" aria-hidden="true"></i> {{ $teamUser->is_deleted ? 'Mở khóa' : 'Khóa tài khoản' }}</button>
                             @endif
                         </div>
@@ -196,8 +202,8 @@
             <tbody>
                 @forelse($staffUsers as $teamUser)
                 <tr data-team-row data-team-role="staff" data-team-status="{{ $teamUser->is_deleted ? 'locked' : ($teamUser->email_verified_at ? 'active' : 'unverified') }}" data-team-categories="{{ $teamUser->categories->pluck('id')->implode(',') }}" data-team-phone="{{ $teamUser->phone }}" data-team-search="{{ $teamUser->name }} {{ $teamUser->email }} {{ $teamUser->phone }}">
-                    <td><b>{{ $teamUser->name }}</b><br><small>{{ $teamUser->email }}</small><br><small>{{ $teamUser->phone ?: 'Chưa có số điện thoại' }}</small></td>
-                    <td>Nhân viên</td>
+                    <td><b>{{ $teamUser->name }}</b><br><small>{{ $teamUser->email }}</small><br><small>{{ $teamUser->phone ?: 'Chưa có số điện thoại' }}</small><br><small>Cơ sở được cấp: {{ $teamUser->campuses->pluck('name')->join(', ') }}</small></td>
+                    <td>{{ $teamUser->accessRoles->pluck('name')->join(', ') ?: 'Nhân viên kỹ thuật' }}</td>
                     <td>
                         <div class="staff-category-tags">@forelse($teamUser->categories as $category)<span style="--staff-category-color:{{ $category->color ?? '#64748B' }}">{{ $category->name }}</span>@empty<span class="staff-category-empty">Chưa gán danh mục</span>@endforelse</div>
                     </td>
@@ -206,8 +212,15 @@
                     <td>
                         <div class="staff-row-actions">
                             <a class="button button-secondary team-detail-button" href="{{ url('/admin/pages/team-detail?user='.$teamUser->id) }}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Chi tiết</a>
-                            <button class="button button-secondary staff-edit-button" type="button" data-edit-staff data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-user-email="{{ $teamUser->email }}" data-user-phone="{{ $teamUser->phone }}" data-user-categories='@json($teamUser->categories->pluck("id"))'><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa</button>
+                            @if($currentUser->canAccessPermission('staff.edit'))
+                            <button class="button button-secondary staff-edit-button" type="button" data-edit-team data-user-id="{{ $teamUser->id }}" data-user-role="staff" data-user-name="{{ $teamUser->name }}" data-user-email="{{ $teamUser->email }}" data-user-phone="{{ $teamUser->phone }}" data-user-categories='@json($teamUser->categories->pluck("id"))' data-user-campus-ids='@json($teamUser->campuses->pluck("id"))'><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa</button>
+                            @endif
+                            @if($currentUser->is_system_admin && ! $teamUser->is($currentUser) && $currentUser->canManageCampusMember($teamUser))
+                            <button class="button button-secondary" type="button" data-edit-permissions data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-user-type="staff" data-user-role-ids="{{ $teamUser->accessRoles->pluck('id')->implode(',') }}"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Cấp quyền</button>
+                            @endif
+                            @if($currentUser->canAccessPermission('staff.status'))
                             <button class="button {{ $teamUser->is_deleted ? 'button-secondary' : 'button-danger' }} staff-lock-button" type="button" data-toggle-account data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-locked="{{ (int) $teamUser->is_deleted }}"><i class="fa-solid {{ $teamUser->is_deleted ? 'fa-lock-open' : 'fa-lock' }}" aria-hidden="true"></i> {{ $teamUser->is_deleted ? 'Mở khóa' : 'Khóa' }}</button>
+                            @endif
                         </div>
                     </td>
                 </tr>
@@ -225,13 +238,25 @@
     <p id="team-modal-description">Admin tạo tài khoản quản lý và nhân viên kỹ thuật.</p>
     <form id="team-account-form" class="role-form">
         <label class="form-item" data-create-only><span>Vai trò</span><select name="role" id="team-account-role" required>
-                <option value="staff">Nhân viên</option>
-                <option value="admin">Quản lý</option>
+                @if($currentUser->canAccessPermission('staff.add'))<option value="staff">Nhân viên</option>@endif
+                @if($currentUser->canAccessPermission('manager.edit'))<option value="admin">Quản lý</option>@endif
             </select></label>
         <label class="form-item"><span>Họ và tên</span><input name="name" maxlength="120" required></label>
         <label class="form-item"><span id="team-email-label">Email</span><input type="email" name="email" maxlength="255" required></label>
         <label class="form-item"><span>Số điện thoại</span><input type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="Ví dụ: 0901 234 567"></label>
         <label class="form-item"><span id="team-password-label">Mật khẩu khởi tạo</span><input type="password" name="password" minlength="8" autocomplete="new-password"></label>
+        <fieldset class="staff-category-picker team-campus-picker" data-campus-picker>
+            <legend>Cơ sở được phép <b>*</b></legend>
+            <p>Chọn một hoặc nhiều cơ sở. Nhân viên có thể được phân công phiếu ở các cơ sở đã chọn.</p>
+            <div class="staff-category-options">
+                @forelse($campuses as $campus)
+                <label><input type="checkbox" name="campus_ids" value="{{ $campus->id }}"><span>{{ $campus->name }}</span></label>
+                @empty<p>Chưa có cơ sở đang hoạt động.</p>@endforelse
+            </div>
+        </fieldset>
+        @if($currentUser->is_system_admin)
+        <fieldset class="staff-category-picker" data-admin-role-picker hidden><legend>Vai trò truy cập</legend><p>Chọn một hoặc nhiều vai trò để cấp quyền ngay khi tạo tài khoản.</p><div class="staff-category-options">@foreach($accessRoles as $role)<label data-role-audience="{{ $role->audience }}"><input type="checkbox" name="access_role_ids" value="{{ $role->id }}" @checked(in_array($role->name, ['Quản lý', 'Nhân viên kỹ thuật']))><span>{{ $role->name }}</span></label>@endforeach</div></fieldset>
+        @endif
         <fieldset class="staff-category-picker" data-staff-category-picker>
             <legend>Danh mục sự cố có thể xử lý <b>*</b></legend>
             <p>Chọn một hoặc nhiều nhóm phù hợp với chuyên môn nhân viên.</p>
@@ -245,8 +270,26 @@
         <footer class="calendar-modal-footer"><button class="button button-secondary" type="button" data-close-team-modal>Hủy</button><button class="button button-primary" type="submit">Lưu tài khoản</button></footer>
     </form>
 </dialog>
+<dialog class="calendar-modal team-account-modal" id="manager-permissions-modal" aria-labelledby="manager-permissions-title">
+    <header class="modal-head"><span class="modal-calendar-icon"><i class="fa-solid fa-user-shield" aria-hidden="true"></i></span><button class="modal-close" type="button" data-close-permissions aria-label="Đóng">×</button></header>
+    <h2 id="manager-permissions-title">Gán vai trò</h2>
+    <p id="manager-permissions-name"></p>
+    <form id="manager-role-form" class="role-form">
+        <fieldset class="staff-category-picker"><legend>Vai trò được gán</legend>
+            <p>Chọn một hoặc nhiều vai trò. Quyền của các vai trò được cộng lại trong phạm vi cơ sở đã cấp.</p>
+            <div class="staff-category-options" id="manager-role-picker">
+                @foreach($accessRoles as $role)
+                    <label data-role-audience="{{ $role->audience }}"><input type="checkbox" value="{{ $role->id }}" name="access_role_ids"><span>{{ $role->name }}</span></label>
+                @endforeach
+            </div>
+        </fieldset>
+        <p class="api-feedback" data-permissions-feedback role="status" aria-live="polite" hidden></p>
+        @if($currentUser->is_system_admin)<p><a href="{{ url('/admin/pages/access-roles') }}">Xem và chỉnh sửa quyền của từng vai trò</a></p>@endif
+        <footer class="calendar-modal-footer"><button class="button button-secondary" type="button" data-close-permissions>Hủy</button><button class="button button-primary" type="submit">Lưu vai trò</button></footer>
+    </form>
+</dialog>
 @endsection
 
 @section('scripts')
-<script src="../assets/js/team.js?v=20261106-fast-actions1"></script>
+<script src="../assets/js/team.js?v=20261201-staff-roles1"></script>
 @endsection
