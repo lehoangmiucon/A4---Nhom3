@@ -24,19 +24,32 @@ class ApiClient {
   static const _baseKey = 'api_base_url';
   static const _tokenKey = 'access_token';
   static const _appearanceKey = 'appearance_mode';
+  static const _campusKey = 'selected_campus_id';
   static const defaultBaseUrl =
       'http://10.0.2.2:8888/Laravelpro/helpdesk/public/api';
 
   String _baseUrl = defaultBaseUrl;
   String? _token;
+  String? _campusId;
 
   String get baseUrl => _baseUrl;
   String? get token => _token;
+  String? get campusId => _campusId;
   Map<String, String> get authenticatedHeaders => _headers();
 
   Future<void> initialize() async {
     _baseUrl = _normalize(await _storage.read(key: _baseKey) ?? defaultBaseUrl);
     _token = await _storage.read(key: _tokenKey);
+    _campusId = await _storage.read(key: _campusKey);
+  }
+
+  Future<void> setCampusId(String? campusId) async {
+    _campusId = campusId;
+    if (campusId == null || campusId.isEmpty) {
+      await _storage.delete(key: _campusKey);
+    } else {
+      await _storage.write(key: _campusKey, value: campusId);
+    }
   }
 
   Future<void> setBaseUrl(String value) async {
@@ -112,12 +125,21 @@ class ApiClient {
   Uri _uri(String path, [Map<String, dynamic>? query]) {
     final cleanPath = path.replaceFirst(RegExp(r'^/+'), '');
     final uri = Uri.parse('$_baseUrl/$cleanPath');
-    if (query == null || query.isEmpty) return uri;
+    final parameters = <String, String>{
+      ...?query?.map((key, value) => MapEntry(key, value.toString())),
+    };
+    final isAdminCampusList = cleanPath == 'admin/campuses' ||
+        cleanPath.startsWith('admin/campuses/');
+    if (_campusId != null &&
+        !isAdminCampusList &&
+        (cleanPath.startsWith('admin/') ||
+            cleanPath.startsWith('staff/') ||
+            cleanPath == 'buildings')) {
+      parameters.putIfAbsent('campus_id', () => _campusId!);
+    }
+    if (parameters.isEmpty) return uri;
     return uri.replace(
-      queryParameters: {
-        ...uri.queryParameters,
-        ...query.map((key, value) => MapEntry(key, value.toString())),
-      },
+      queryParameters: {...uri.queryParameters, ...parameters},
     );
   }
 

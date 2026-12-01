@@ -805,9 +805,11 @@ class _ChatPageState extends State<ChatPage> {
   String subtitle(Map<String, dynamic> conversation) {
     final ticket = asMap(conversation['ticket']);
     if (ticket.isNotEmpty) return 'Phiếu ${ticket['ticket_number'] ?? ''}';
-    return conversation['type'] == 'assistant'
-        ? 'Trợ lý AI'
-        : 'Trò chuyện riêng';
+    return switch (conversation['type']) {
+      'assistant' => 'Trợ lý AI',
+      'support' => 'Hỗ trợ Helpdesk',
+      _ => 'Trò chuyện riêng',
+    };
   }
 
   @override
@@ -1822,18 +1824,22 @@ class _AppShellState extends State<AppShell> {
   List<_NavItem> get items {
     if (widget.state.role == 'admin')
       return [
-        _NavItem('Tổng quan', Icons.dashboard_outlined, const DashboardPage()),
-        _NavItem(
+        if (widget.state.canAccessPermission('dashboard.view'))
+          _NavItem('Tổng quan', Icons.dashboard_outlined, const DashboardPage()),
+        if (widget.state.canAccessPermission('ticket.view')) _NavItem(
           'Phiếu',
           Icons.confirmation_number_outlined,
           const TicketListPage(mode: TicketMode.admin),
         ),
-        _NavItem(
+        if (widget.state.canAccessPermission('schedule.view')) _NavItem(
           'Lịch',
           Icons.calendar_month_outlined,
           const SchedulePage(isAdmin: true),
         ),
-        _NavItem(
+        if ([
+          'category.view', 'user.view', 'team.view', 'location.view',
+          'campus.view', 'report.view', 'activity.view',
+        ].any(widget.state.canAccessPermission)) _NavItem(
           'Quản lý',
           Icons.manage_accounts_outlined,
           const AdminManagePage(),
@@ -1846,13 +1852,14 @@ class _AppShellState extends State<AppShell> {
       ];
     if (widget.state.role == 'staff')
       return [
-        _NavItem('Tổng quan', Icons.dashboard_outlined, const DashboardPage()),
-        _NavItem(
+        if (widget.state.canAccessPermission('work.dashboard.view'))
+          _NavItem('Tổng quan', Icons.dashboard_outlined, const DashboardPage()),
+        if (widget.state.canAccessPermission('work.ticket.view')) _NavItem(
           'Công việc',
           Icons.build_outlined,
           const TicketListPage(mode: TicketMode.assigned),
         ),
-        _NavItem(
+        if (widget.state.canAccessPermission('work.schedule.view')) _NavItem(
           'Lịch',
           Icons.calendar_month_outlined,
           const SchedulePage(isAdmin: false),
@@ -1915,6 +1922,141 @@ class _AppShellState extends State<AppShell> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
+          if ((widget.state.role == 'admin' || widget.state.role == 'staff') &&
+              widget.state.campuses.isNotEmpty)
+            PopupMenuButton<String>(
+              tooltip: 'Chuyển cơ sở',
+              color: Colors.white,
+              surfaceTintColor: Colors.transparent,
+              elevation: 18,
+              constraints: const BoxConstraints(minWidth: 256, maxWidth: 300),
+              menuPadding: const EdgeInsets.all(8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE3EAF3)),
+              ),
+              onSelected: (value) => widget.state.selectCampus(
+                value == '__all__' ? null : value,
+              ),
+              itemBuilder: (context) {
+                final options = <Map<String, String>>[
+                  {'id': '__all__', 'name': 'Tất cả cơ sở'},
+                  ...widget.state.campuses.map(
+                    (campus) => {
+                      'id': campus['id'].toString(),
+                      'name': campus['name']?.toString() ?? 'Cơ sở',
+                    },
+                  ),
+                ];
+                final selectedId =
+                    widget.state.selectedCampusId ?? '__all__';
+                return [
+                  const PopupMenuItem<String>(
+                    enabled: false,
+                    height: 38,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'CHỌN CƠ SỞ',
+                          style: TextStyle(
+                            color: Color(0xFF8291A5),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.7,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  ...options.map((option) {
+                    final selected = option['id'] == selectedId;
+                    return PopupMenuItem<String>(
+                      value: option['id'],
+                      height: 50,
+                      padding: EdgeInsets.zero,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? const Color(0xFFEAF4FF)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? const Color(0xFFD5EAFE)
+                                    : const Color(0xFFF1F4F8),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                option['id'] == '__all__'
+                                    ? Icons.apartment_rounded
+                                    : Icons.location_city_rounded,
+                                size: 17,
+                                color: selected
+                                    ? const Color(0xFF1478C8)
+                                    : const Color(0xFF74849A),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                option['name']!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: selected
+                                      ? const Color(0xFF126CB2)
+                                      : const Color(0xFF26384E),
+                                  fontSize: 14,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (selected)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 18,
+                                color: Color(0xFF1682D4),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ];
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.apartment_rounded),
+                    const SizedBox(width: 5),
+                    if (MediaQuery.sizeOf(context).width >= 500)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 120),
+                        child: Text(
+                          widget.state.selectedCampus?['name']?.toString() ??
+                              'Tất cả cơ sở',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    const Icon(Icons.arrow_drop_down_rounded),
+                  ],
+                ),
+              ),
+            ),
           IconButton.filledTonal(
             tooltip: 'Tin nhắn',
             onPressed: () => Navigator.push(
@@ -1938,11 +2080,14 @@ class _AppShellState extends State<AppShell> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: selectedIndex,
-        children: pageCache
-            .map((page) => page ?? const SizedBox.shrink())
-            .toList(),
+      body: KeyedSubtree(
+        key: ValueKey(widget.state.selectedCampusId ?? 'all-campuses'),
+        child: IndexedStack(
+          index: selectedIndex,
+          children: pageCache
+              .map((page) => page ?? const SizedBox.shrink())
+              .toList(),
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: selectedIndex,
@@ -2215,30 +2360,49 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ),
           const SizedBox(height: 17),
-          DropdownButtonFormField<String>(
-            initialValue: period,
+          InputDecorator(
             decoration: const InputDecoration(
               labelText: 'K\u{1ef3} th\u{1ed1}ng k\u{00ea}',
               prefixIcon: Icon(Icons.date_range_rounded),
             ),
-            items: const [
-              DropdownMenuItem(value: 'day', child: Text('H\u{00f4}m nay')),
-              DropdownMenuItem(
-                value: 'week',
-                child: Text('Tu\u{1ea7}n n\u{00e0}y'),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: period,
+                isExpanded: true,
+                isDense: true,
+                itemHeight: 52,
+                menuWidth: (MediaQuery.sizeOf(context).width - 56)
+                    .clamp(240.0, 360.0)
+                    .toDouble(),
+                menuMaxHeight: 280,
+                borderRadius: BorderRadius.circular(16),
+                dropdownColor: colors.surface,
+                items: const [
+                  DropdownMenuItem(
+                    value: 'day',
+                    child: Text('H\u{00f4}m nay'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'week',
+                    child: Text('Tu\u{1ea7}n n\u{00e0}y'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'month',
+                    child: Text('Th\u{00e1}ng n\u{00e0}y'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'year',
+                    child: Text('N\u{0103}m nay'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => period = value);
+                    load();
+                  }
+                },
               ),
-              DropdownMenuItem(
-                value: 'month',
-                child: Text('Th\u{00e1}ng n\u{00e0}y'),
-              ),
-              DropdownMenuItem(value: 'year', child: Text('N\u{0103}m nay')),
-            ],
-            onChanged: (value) {
-              if (value != null) {
-                setState(() => period = value);
-                load();
-              }
-            },
+            ),
           ),
           if (loading)
             const Padding(
@@ -3343,6 +3507,13 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
         roomId = room['id']?.toString();
         buildingCode = building['code']?.toString() ?? buildingCode;
       });
+      final campus = asMap(building['campus']);
+      toast(
+        context,
+        'Đã nhận diện: ${campus['name'] ?? 'Chưa gán cơ sở'} · '
+        '${building['name'] ?? 'Tòa nhà'} · '
+        '${room['name'] ?? room['code'] ?? ''}',
+      );
     } catch (error) {
       if (mounted) toast(context, readableError(error));
     }
@@ -3621,11 +3792,10 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                     .map(
                       (building) => DropdownMenuItem(
                         value: building['code']?.toString(),
-                        child: Text(
-                          building['name']?.toString() ??
-                              building['code']?.toString() ??
-                              '',
-                        ),
+                        child: Text([
+                          asMap(building['campus'])['name'],
+                          building['name'] ?? building['code'],
+                        ].where((part) => part != null).join(' · ')),
                       ),
                     )
                     .toList(),
@@ -3782,7 +3952,9 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
               _ReviewRow(
                 label: 'Địa điểm',
                 value:
-                    '${building?['name'] ?? ''} · ${room?['name'] ?? roomCode ?? ''}',
+                    '${asMap(building?['campus'])['name'] ?? 'Chưa gán cơ sở'} · '
+                    '${building?['name'] ?? ''} · '
+                    '${room?['name'] ?? roomCode ?? ''}',
               ),
               _ReviewRow(
                 label: 'Danh mục',
@@ -4996,7 +5168,9 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                               ' · ' +
                               (s['status']?.toString() ?? ''),
                         ),
-                        trailing: role == 'staff' && s['status'] == 'scheduled'
+                        trailing: role == 'staff' &&
+                                app.canAccessPermission('work.schedule.acknowledge') &&
+                                s['status'] == 'scheduled'
                             ? IconButton(
                                 onPressed: busy
                                     ? null
@@ -5034,19 +5208,22 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                   ),
                 ],
                 if (role == 'admin') ...[
-                  if (['new', 'reopened', 'assigned'].contains(status))
+                  if (app.canAccessPermission('ticket.assign') &&
+                      ['new', 'reopened', 'assigned'].contains(status))
                     FilledButton.icon(
                       onPressed: busy ? null : assign,
                       icon: const Icon(Icons.assignment_ind),
                       label: const Text('Phân công / đổi lịch'),
                     ),
-                  if (status == 'resolved')
+                  if (app.canAccessPermission('ticket.close') &&
+                      status == 'resolved')
                     FilledButton.icon(
                       onPressed: busy ? null : () => closeOrReopen(false),
                       icon: const Icon(Icons.check),
                       label: const Text('Xác nhận hoàn thành'),
                     ),
-                  if (['resolved', 'closed'].contains(status))
+                  if (app.canAccessPermission('ticket.reopen') &&
+                      ['resolved', 'closed'].contains(status))
                     OutlinedButton.icon(
                       onPressed: busy ? null : () => closeOrReopen(true),
                       icon: const Icon(Icons.replay),
@@ -5054,6 +5231,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     ),
                 ],
                 if (role == 'staff' &&
+                    app.canAccessPermission('work.ticket.update') &&
                     ticket['assigned_to_id']?.toString() ==
                         app.user?['id']?.toString()) ...[
                   if (['assigned', 'reopened'].contains(status))
@@ -5771,39 +5949,322 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 }
 
-class AdminManagePage extends StatelessWidget {
-  const AdminManagePage({super.key});
-  @override
-  Widget build(BuildContext context) => DefaultTabController(
-    length: 6,
-    child: Column(
+Widget _campusScopeMenuOption(String name, IconData icon, bool selected) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    decoration: BoxDecoration(
+      color: selected ? const Color(0xFFEAF4FF) : Colors.transparent,
+      borderRadius: BorderRadius.circular(11),
+    ),
+    child: Row(
       children: [
-        const TabBar(
-          isScrollable: true,
-          tabs: [
-            Tab(text: 'Danh mục'),
-            Tab(text: 'Người dùng'),
-            Tab(text: 'Đội ngũ'),
-            Tab(text: 'Địa điểm'),
-            Tab(text: 'Báo cáo'),
-            Tab(text: 'Nhật ký'),
-          ],
-        ),
-        Expanded(
-          child: TabBarView(
-            children: [
-              _AdminList(kind: 'categories'),
-              _AdminList(kind: 'users'),
-              _AdminList(kind: 'team'),
-              _AdminList(kind: 'buildings'),
-              const AdminReportsPage(),
-              const AdminActivityLogPage(),
-            ],
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: selected
+                ? const Color(0xFFD5EAFE)
+                : const Color(0xFFF1F4F8),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(
+            icon,
+            size: 17,
+            color: selected
+                ? const Color(0xFF1478C8)
+                : const Color(0xFF74849A),
           ),
         ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: selected
+                  ? const Color(0xFF126CB2)
+                  : const Color(0xFF26384E),
+              fontSize: 14,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+        ),
+        if (selected)
+          const Icon(
+            Icons.check_circle_rounded,
+            size: 18,
+            color: Color(0xFF1682D4),
+          ),
       ],
     ),
   );
+}
+
+class AdminManagePage extends StatelessWidget {
+  const AdminManagePage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.stateOf(context);
+    final sections = <(String, Widget)>[
+      if (state.canAccessPermission('category.view'))
+        ('Danh mục', const _AdminList(kind: 'categories')),
+      if (state.canAccessPermission('user.view'))
+        ('Người dùng', const _AdminList(kind: 'users')),
+      if (state.canAccessPermission('team.view'))
+        ('Đội ngũ', const _AdminList(kind: 'team')),
+      if (state.canAccessPermission('location.view'))
+        ('Địa điểm', const _AdminList(kind: 'buildings')),
+      if (state.canAccessPermission('campus.view'))
+        ('Cơ sở', const _CampusManagementPage()),
+      if (state.canAccessPermission('report.view'))
+        ('Báo cáo', const AdminReportsPage()),
+      if (state.canAccessPermission('activity.view'))
+        ('Nhật ký', const AdminActivityLogPage()),
+    ];
+    if (sections.isEmpty) return const Center(child: Text('Chưa có quyền quản lý.'));
+    return DefaultTabController(
+      length: sections.length,
+      child: Column(
+        children: [
+          TabBar(
+            isScrollable: true,
+            tabs: [for (final section in sections) Tab(text: section.$1)],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [for (final section in sections) section.$2],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CampusManagementPage extends StatefulWidget {
+  const _CampusManagementPage();
+
+  @override
+  State<_CampusManagementPage> createState() => _CampusManagementPageState();
+}
+
+class _CampusManagementPageState extends State<_CampusManagementPage> {
+  bool saving = false;
+
+  Future<void> deleteCampus(Map<String, dynamic> campus) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Xóa cơ sở?'),
+        content: Text('Chỉ có thể xóa ${campus['name']} khi cơ sở chưa có tòa nhà, phiếu báo cáo hoặc thành viên khác.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Xóa cơ sở')),
+        ],
+      ),
+    );
+    if (accepted != true) return;
+    try {
+      final state = AppScope.stateOf(context);
+      await state.api.delete('/admin/campuses/${campus['id']}');
+      await state.refreshCampuses();
+      if (mounted) toast(context, 'Đã xóa cơ sở trống.');
+    } catch (error) {
+      if (mounted) toast(context, readableError(error));
+    }
+  }
+
+  Future<void> createCampus() async {
+    final code = TextEditingController();
+    final name = TextEditingController();
+    final description = TextEditingController();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Tạo cơ sở mới'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: code,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(labelText: 'Mã cơ sở'),
+              ),
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(labelText: 'Tên cơ sở'),
+              ),
+              TextField(
+                controller: description,
+                decoration: const InputDecoration(
+                  labelText: 'Địa chỉ hoặc mô tả (tùy chọn)',
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Tạo cơ sở'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true) return;
+    setState(() => saving = true);
+    try {
+      final state = AppScope.stateOf(context);
+      final result = asMap(
+        await state.api.post(
+          '/admin/campuses',
+          body: {
+            'code': code.text.trim().toUpperCase(),
+            'name': name.text.trim(),
+            'description': description.text.trim(),
+          },
+        ),
+      );
+      await state.refreshCampuses();
+      final createdCampusId = asMap(result['data'])['id']?.toString();
+      if (createdCampusId != null) await state.selectCampus(createdCampusId);
+      if (mounted) {
+        setState(() {});
+        toast(context, 'Đã tạo cơ sở mới.');
+      }
+    } catch (error) {
+      if (mounted) toast(context, readableError(error));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.stateOf(context);
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.apartment_rounded),
+            title: const Text('Phạm vi đang xem'),
+            subtitle: Text(
+              state.selectedCampus?['name']?.toString() ?? 'Tất cả cơ sở',
+            ),
+            trailing: const Icon(Icons.swap_horiz_rounded),
+            onTap: () => showMenu<String>(
+              context: context,
+              position: const RelativeRect.fromLTRB(24, 120, 24, 0),
+              color: Colors.white,
+              elevation: 18,
+              menuPadding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(minWidth: 256, maxWidth: 300),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE3EAF3)),
+              ),
+              items: [
+                const PopupMenuItem<String>(
+                  enabled: false,
+                  height: 38,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'CHỌN PHẠM VI',
+                        style: TextStyle(
+                          color: Color(0xFF8291A5),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.7,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  value: '__all__',
+                  height: 50,
+                  padding: EdgeInsets.zero,
+                  child: _campusScopeMenuOption(
+                    'Tất cả cơ sở',
+                    Icons.apartment_rounded,
+                    state.selectedCampusId == null,
+                  ),
+                ),
+                ...state.campuses.map(
+                  (campus) => PopupMenuItem<String>(
+                    value: campus['id'].toString(),
+                    height: 50,
+                    padding: EdgeInsets.zero,
+                    child: _campusScopeMenuOption(
+                      campus['name']?.toString() ?? 'Cơ sở',
+                      Icons.location_city_rounded,
+                      campus['id']?.toString() == state.selectedCampusId,
+                    ),
+                  ),
+                ),
+              ],
+            ).then((value) {
+              if (value != null) {
+                state.selectCampus(value == '__all__' ? null : value);
+              }
+            }),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (state.canAccessPermission('campus.add'))
+          FilledButton.icon(
+            onPressed: saving ? null : createCampus,
+            icon: const Icon(Icons.add_business_rounded),
+            label: const Text('Tạo cơ sở mới'),
+          ),
+        if (saving) const LinearProgressIndicator(),
+        const SizedBox(height: 8),
+        ...state.campuses.map((campus) {
+          final selected = campus['id']?.toString() == state.selectedCampusId;
+          return Card(
+            child: ListTile(
+              leading: Icon(
+                selected
+                    ? Icons.location_on_rounded
+                    : Icons.location_city_rounded,
+                color: selected ? Theme.of(context).colorScheme.primary : null,
+              ),
+              title: Text(campus['name']?.toString() ?? 'Cơ sở'),
+              subtitle: Text(
+                [campus['code'], campus['description']]
+                    .where(
+                      (value) => value != null && value.toString().isNotEmpty,
+                    )
+                    .join(' · '),
+              ),
+              trailing: state.canAccessPermission('campus.delete')
+                  ? PopupMenuButton<String>(
+                      onSelected: (value) {
+                        if (value == 'delete') deleteCampus(campus);
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'delete', child: Text('Xóa cơ sở trống')),
+                      ],
+                    )
+                  : selected ? const Icon(Icons.check_circle_rounded) : null,
+              onTap: () => state.selectCampus(campus['id'].toString()),
+            ),
+          );
+        }),
+      ],
+    );
+  }
 }
 
 class AdminReportsPage extends StatefulWidget {
@@ -6119,17 +6580,20 @@ class _AdminListState extends State<_AdminList> {
   }
 
   Future<void> createTeam() async {
+    final appState = AppScope.stateOf(context);
     final name = TextEditingController();
     final email = TextEditingController();
     final phone = TextEditingController();
     final password = TextEditingController();
-    String role = 'staff';
+    String role = appState.canAccessPermission('staff.add') ? 'staff' : 'admin';
     final selectedCategories = <String>{};
-    final categories = asRows(
-      asMap(
-        await AppScope.stateOf(context).api.get('/admin/categories'),
-      )['data'],
-    );
+    final selectedCampusIds = <String>{};
+    final selectedCampusId = appState.selectedCampusId ??
+        appState.campuses.firstOrNull?['id']?.toString();
+    if (selectedCampusId != null) selectedCampusIds.add(selectedCampusId);
+    final categories = appState.canAccessPermission('staff.add')
+        ? asRows(asMap(await appState.api.get('/admin/categories'))['data'])
+        : <Map<String, dynamic>>[];
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(
@@ -6161,17 +6625,43 @@ class _AdminListState extends State<_AdminList> {
                 DropdownButtonFormField<String>(
                   initialValue: role,
                   decoration: const InputDecoration(labelText: 'Vai trò'),
-                  items: const [
-                    DropdownMenuItem(
+                  items: [
+                    if (appState.canAccessPermission('staff.add'))
+                    const DropdownMenuItem(
                       value: 'staff',
                       child: Text('Kỹ thuật viên'),
                     ),
-                    DropdownMenuItem(
+                    if (appState.canAccessPermission('manager.edit'))
+                    const DropdownMenuItem(
                       value: 'admin',
                       child: Text('Quản trị viên'),
                     ),
                   ],
                   onChanged: (value) => update(() => role = value ?? 'staff'),
+                ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 12, bottom: 4),
+                    child: Text('Các cơ sở được phép hoạt động'),
+                  ),
+                ),
+                Wrap(
+                  spacing: 6,
+                  children: appState.campuses.map((campus) {
+                    final id = campus['id'].toString();
+                    return FilterChip(
+                      label: Text(campus['name']?.toString() ?? 'Cơ sở'),
+                      selected: selectedCampusIds.contains(id),
+                      onSelected: (selected) => update(() {
+                        if (selected) {
+                          selectedCampusIds.add(id);
+                        } else {
+                          selectedCampusIds.remove(id);
+                        }
+                      }),
+                    );
+                  }).toList(),
                 ),
                 if (role == 'staff') ...[
                   const SizedBox(height: 10),
@@ -6218,6 +6708,10 @@ class _AdminListState extends State<_AdminList> {
       toast(context, 'Chọn ít nhất một danh mục chuyên môn.');
       return;
     }
+    if (selectedCampusIds.isEmpty) {
+      toast(context, 'Chọn ít nhất một cơ sở được cấp quyền.');
+      return;
+    }
     try {
       await AppScope.stateOf(context).api.post(
         '/admin/team',
@@ -6227,6 +6721,7 @@ class _AdminListState extends State<_AdminList> {
           'phone': phone.text.trim(),
           'password': password.text,
           'role': role,
+          'campus_ids': selectedCampusIds.toList(),
           if (role == 'staff') 'category_ids': selectedCategories.toList(),
         },
       );
@@ -6237,42 +6732,64 @@ class _AdminListState extends State<_AdminList> {
   }
 
   Future<void> editBuilding([Map<String, dynamic>? row]) async {
+    final appState = AppScope.stateOf(context);
     final code = TextEditingController(text: row?['code']?.toString() ?? '');
     final name = TextEditingController(text: row?['name']?.toString() ?? '');
     final description = TextEditingController(
       text: row?['description']?.toString() ?? '',
     );
+    var campusId = row?['campus_id']?.toString() ??
+        appState.selectedCampusId ??
+        appState.campuses.firstOrNull?['id']?.toString();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(row == null ? 'Thêm tòa nhà' : 'Sửa tòa nhà'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: code,
-              decoration: const InputDecoration(labelText: 'Mã tòa'),
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(row == null ? 'Thêm tòa nhà' : 'Sửa tòa nhà'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: code,
+                  decoration: const InputDecoration(labelText: 'Mã tòa'),
+                ),
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Tên'),
+                ),
+                TextField(
+                  controller: description,
+                  decoration: const InputDecoration(labelText: 'Mô tả'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: campusId,
+                  decoration: const InputDecoration(labelText: 'Cơ sở'),
+                  items: appState.campuses
+                      .map(
+                        (campus) => DropdownMenuItem(
+                          value: campus['id'].toString(),
+                          child: Text(campus['name']?.toString() ?? 'Cơ sở'),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) => update(() => campusId = value),
+                ),
+              ],
             ),
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Tên'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Hủy'),
             ),
-            TextField(
-              controller: description,
-              decoration: const InputDecoration(labelText: 'Mô tả'),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Lưu'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Lưu'),
-          ),
-        ],
       ),
     );
     if (ok != true) return;
@@ -6281,6 +6798,7 @@ class _AdminListState extends State<_AdminList> {
         'code': code.text.trim(),
         'name': name.text.trim(),
         'description': description.text.trim(),
+        if (campusId != null) 'campus_id': campusId,
       };
       if (row == null) {
         await AppScope.stateOf(context).api
@@ -6462,6 +6980,7 @@ class _AdminListState extends State<_AdminList> {
   }
 
   Future<void> editStaff(Map<String, dynamic> staff) async {
+    final appState = AppScope.stateOf(context);
     final name = TextEditingController(text: staff['name']?.toString() ?? '');
     final phone = TextEditingController(text: staff['phone']?.toString() ?? '');
     final password = TextEditingController();
@@ -6472,6 +6991,9 @@ class _AdminListState extends State<_AdminList> {
     );
     final selected = asRows(staff['categories'])
         .map((c) => c['id'].toString())
+        .toSet();
+    final selectedCampusIds = asRows(staff['campuses'])
+        .map((campus) => campus['id'].toString())
         .toSet();
     final accepted = await showDialog<bool>(
       context: context,
@@ -6497,6 +7019,30 @@ class _AdminListState extends State<_AdminList> {
                   decoration: const InputDecoration(
                     labelText: 'Mật khẩu mới (để trống nếu giữ nguyên)',
                   ),
+                ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 12, bottom: 4),
+                    child: Text('Các cơ sở được phép hoạt động'),
+                  ),
+                ),
+                Wrap(
+                  spacing: 6,
+                  children: appState.campuses.map((campus) {
+                    final id = campus['id'].toString();
+                    return FilterChip(
+                      label: Text(campus['name']?.toString() ?? 'Cơ sở'),
+                      selected: selectedCampusIds.contains(id),
+                      onSelected: (value) => update(() {
+                        if (value) {
+                          selectedCampusIds.add(id);
+                        } else {
+                          selectedCampusIds.remove(id);
+                        }
+                      }),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 12),
                 const Text('Danh mục chuyên môn'),
@@ -6534,14 +7080,19 @@ class _AdminListState extends State<_AdminList> {
       ),
     );
     if (accepted != true) return;
+    if (selectedCampusIds.isEmpty) {
+      toast(context, 'Chọn ít nhất một cơ sở được cấp quyền.');
+      return;
+    }
     try {
       await AppScope.stateOf(context).api.put(
-        '/admin/staff/' + staff['id'].toString(),
+        '/admin/team/' + staff['id'].toString(),
         body: {
           'name': name.text.trim(),
           'phone': phone.text.trim(),
           if (password.text.isNotEmpty) 'password': password.text,
           'category_ids': selected.toList(),
+          'campus_ids': selectedCampusIds.toList(),
         },
       );
       await load();
@@ -6606,6 +7157,68 @@ class _AdminListState extends State<_AdminList> {
     }
   }
 
+  Future<void> editManagerRoles(Map<String, dynamic> row) async {
+    try {
+      final state = AppScope.stateOf(context);
+      final audience = row['role'] == 'staff' ? 'staff' : 'admin';
+      final result = asMap(
+        await state.api.get('/admin/access-roles?audience=$audience'),
+      );
+      final roles = asRows(result['data']);
+      final selected = asRows(row['access_roles'])
+          .map((role) => role['id']?.toString())
+          .whereType<String>()
+          .toSet();
+      if (!mounted) return;
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(
+          builder: (dialog, update) => AlertDialog(
+            title: Text('Gán vai trò · ${row['name'] ?? ''}'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final role in roles)
+                    CheckboxListTile(
+                      value: selected.contains(role['id'].toString()),
+                      title: Text(role['name']?.toString() ?? ''),
+                      subtitle: Text('${asRows(role['permissions']).length} quyền'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      onChanged: (checked) => update(() {
+                        if (checked == true) {
+                          selected.add(role['id'].toString());
+                        } else {
+                          selected.remove(role['id'].toString());
+                        }
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
+              FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Lưu vai trò')),
+            ],
+          ),
+        ),
+      );
+      if (accepted != true) return;
+      if (selected.isEmpty) {
+        if (mounted) toast(context, 'Chọn ít nhất một vai trò.');
+        return;
+      }
+      await state.api.patch(
+        '/admin/team/${row['id']}/access-roles',
+        body: {'role_ids': selected.map(int.parse).toList()},
+      );
+      await load();
+      if (mounted) toast(context, 'Đã gán vai trò.');
+    } catch (error) {
+      if (mounted) toast(context, readableError(error));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -6666,21 +7279,25 @@ class _AdminListState extends State<_AdminList> {
                                   ' · Thiết bị: ' +
                                   (row['equipment_count']?.toString() ?? '0'),
                             ),
-                            trailing: PopupMenuButton<String>(
+                            trailing: AppScope.stateOf(context).canAccessPermission('category.edit') ||
+                                    AppScope.stateOf(context).canAccessPermission('category.delete')
+                                ? PopupMenuButton<String>(
                               onSelected: (v) => v == 'edit'
                                   ? editCategory(row)
                                   : deleteCategory(row),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
+                              itemBuilder: (_) => [
+                                if (AppScope.stateOf(context).canAccessPermission('category.edit'))
+                                const PopupMenuItem(
                                   value: 'edit',
                                   child: Text('Sửa'),
                                 ),
-                                PopupMenuItem(
+                                if (AppScope.stateOf(context).canAccessPermission('category.delete'))
+                                const PopupMenuItem(
                                   value: 'delete',
                                   child: Text('Xóa'),
                                 ),
                               ],
-                            ),
+                            ) : null,
                           ),
                         );
                       if (widget.kind == 'users')
@@ -6704,15 +7321,19 @@ class _AdminListState extends State<_AdminList> {
                                 ),
                               ),
                             ),
-                            trailing: PopupMenuButton<String>(
+                            trailing: AppScope.stateOf(context).canAccessPermission('user.edit') ||
+                                    AppScope.stateOf(context).canAccessPermission('user.status')
+                                ? PopupMenuButton<String>(
                               onSelected: (v) => v == 'role'
                                   ? updateUserRole(row)
                                   : toggleUser(row),
                               itemBuilder: (_) => [
+                                if (AppScope.stateOf(context).canAccessPermission('user.edit'))
                                 const PopupMenuItem(
                                   value: 'role',
                                   child: Text('Đổi vai trò'),
                                 ),
+                                if (AppScope.stateOf(context).canAccessPermission('user.status'))
                                 PopupMenuItem(
                                   value: 'status',
                                   child: Text(
@@ -6722,7 +7343,7 @@ class _AdminListState extends State<_AdminList> {
                                   ),
                                 ),
                               ],
-                            ),
+                            ) : null,
                           ),
                         );
                       if (widget.kind == 'team')
@@ -6746,17 +7367,40 @@ class _AdminListState extends State<_AdminList> {
                                 ),
                               ),
                             ),
-                            trailing: PopupMenuButton<String>(
-                              onSelected: (value) => value == 'edit'
-                                  ? editStaff(row)
-                                  : toggleUser(row),
+                            trailing: (row['role'] == 'admin' &&
+                                    (row['id']?.toString() == '1' ||
+                                        row['is_system_admin'] == true ||
+                                        (!AppScope.stateOf(context).canAccessPermission('manager.status') &&
+                                            row['can_assign_roles'] != true))) ||
+                                    (row['role'] == 'staff' &&
+                                        !AppScope.stateOf(context).canAccessPermission('staff.edit') &&
+                                        !AppScope.stateOf(context).canAccessPermission('staff.status') &&
+                                        row['can_assign_roles'] != true)
+                                ? null
+                                : PopupMenuButton<String>(
+                              onSelected: (value) {
+                                if (value == 'edit') editStaff(row);
+                                if (value == 'roles') editManagerRoles(row);
+                                if (value == 'status') toggleUser(row);
+                              },
                               itemBuilder: (_) => [
-                                if (row['role'] == 'staff')
+                                if (row['role'] == 'staff' &&
+                                    AppScope.stateOf(context).canAccessPermission('staff.edit'))
                                   const PopupMenuItem(
                                     value: 'edit',
                                     child: Text('Sửa nhân viên'),
                                   ),
-                                PopupMenuItem(
+                                if (row['can_assign_roles'] == true)
+                                  const PopupMenuItem(
+                                    value: 'roles',
+                                    child: Text('Gán vai trò'),
+                                  ),
+                                if (((row['role'] == 'staff' && AppScope.stateOf(context).canAccessPermission('staff.status')) ||
+                                     (row['role'] == 'admin' && AppScope.stateOf(context).canAccessPermission('manager.status'))) &&
+                                    row['id']?.toString() != '1' &&
+                                    row['is_system_admin'] != true &&
+                                    row['id']?.toString() != AppScope.stateOf(context).user?['id']?.toString())
+                                  PopupMenuItem(
                                   value: 'status',
                                   child: Text(
                                     (row['is_deleted'] == true ||
@@ -6764,7 +7408,7 @@ class _AdminListState extends State<_AdminList> {
                                         ? 'Mở khóa tài khoản'
                                         : 'Khóa tài khoản',
                                   ),
-                                ),
+                                  ),
                               ],
                             ),
                           ),
@@ -6777,24 +7421,31 @@ class _AdminListState extends State<_AdminList> {
                             (row['code']?.toString() ?? '') +
                                 ' · ' +
                                 (row['rooms_count']?.toString() ?? '0') +
-                                ' phòng',
+                                ' phòng' +
+                                (asMap(row['campus'])['name'] == null
+                                    ? ''
+                                    : ' · ${asMap(row['campus'])['name']}'),
                           ),
-                          trailing: PopupMenuButton<String>(
+                          trailing: AppScope.stateOf(context).canAccessPermission('location.edit') ||
+                                  AppScope.stateOf(context).canAccessPermission('location.delete')
+                              ? PopupMenuButton<String>(
                             onSelected: (value) {
                               if (value == 'edit') editBuilding(row);
                               if (value == 'delete') deleteBuilding(row);
                             },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
+                            itemBuilder: (_) => [
+                              if (AppScope.stateOf(context).canAccessPermission('location.edit'))
+                              const PopupMenuItem(
                                 value: 'edit',
                                 child: Text('Sửa tòa nhà'),
                               ),
-                              PopupMenuItem(
+                              if (AppScope.stateOf(context).canAccessPermission('location.delete'))
+                              const PopupMenuItem(
                                 value: 'delete',
                                 child: Text('Xóa tòa nhà'),
                               ),
                             ],
-                          ),
+                          ) : null,
                           children: [
                             ListTile(
                               leading: const Icon(Icons.info_outline),
@@ -6826,29 +7477,34 @@ class _AdminListState extends State<_AdminList> {
                                         AdminRoomDetailPage(room: room),
                                   ),
                                 ),
-                                trailing: PopupMenuButton<String>(
+                                trailing: AppScope.stateOf(context).canAccessPermission('location.edit') ||
+                                        AppScope.stateOf(context).canAccessPermission('location.delete')
+                                    ? PopupMenuButton<String>(
                                   onSelected: (value) {
                                     if (value == 'edit') editRoom(room);
                                     if (value == 'delete') deleteRoom(room);
                                   },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
+                                  itemBuilder: (_) => [
+                                    if (AppScope.stateOf(context).canAccessPermission('location.edit'))
+                                    const PopupMenuItem(
                                       value: 'edit',
                                       child: Text('Sửa phòng'),
                                     ),
-                                    PopupMenuItem(
+                                    if (AppScope.stateOf(context).canAccessPermission('location.delete'))
+                                    const PopupMenuItem(
                                       value: 'delete',
                                       child: Text('Xóa phòng'),
                                     ),
                                   ],
-                                ),
+                                ) : null,
                               ),
                             ),
-                            TextButton.icon(
-                              onPressed: () => addRoom(row),
-                              icon: const Icon(Icons.add),
-                              label: const Text('Thêm phòng'),
-                            ),
+                            if (AppScope.stateOf(context).canAccessPermission('location.add'))
+                              TextButton.icon(
+                                onPressed: () => addRoom(row),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Thêm phòng'),
+                              ),
                           ],
                         ),
                       );
@@ -6868,7 +7524,14 @@ class _AdminListState extends State<_AdminList> {
               ],
             ),
           ),
-    floatingActionButton: widget.kind == 'users'
+    floatingActionButton: widget.kind == 'users' ||
+            (widget.kind == 'buildings' &&
+                !AppScope.stateOf(context).canAccessPermission('location.add')) ||
+            (widget.kind == 'categories' &&
+                !AppScope.stateOf(context).canAccessPermission('category.add')) ||
+            (widget.kind == 'team' &&
+                !AppScope.stateOf(context).canAccessPermission('staff.add') &&
+                !AppScope.stateOf(context).canAccessPermission('manager.edit'))
         ? null
         : FloatingActionButton(onPressed: create, child: const Icon(Icons.add)),
   );
@@ -7061,7 +7724,12 @@ class _AdminRoomDetailPageState extends State<AdminRoomDetailPage> {
         build: (context) => pw.Center(
           child: pw.Column(
             children: [
-              pw.Text('HELPDESK ROOM ' + (room['code']?.toString() ?? '')),
+              pw.Text(
+                'HELPDESK · '
+                '${asMap(asMap(room['building'])['campus'])['name'] ?? 'Cơ sở'} · '
+                '${asMap(room['building'])['name'] ?? 'Tòa nhà'} · '
+                '${room['code']?.toString() ?? ''}',
+              ),
               pw.SizedBox(height: 24),
               pw.BarcodeWidget(
                 barcode: pw.Barcode.qrCode(),
@@ -7130,9 +7798,9 @@ class _AdminRoomDetailPageState extends State<AdminRoomDetailPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            (room['code']?.toString() ?? '') +
-                                ' - ' +
-                                (building['name']?.toString() ?? ''),
+                            '${asMap(building['campus'])['name'] ?? 'Chưa gán cơ sở'} · '
+                            '${building['name'] ?? ''} · '
+                            '${room['code'] ?? ''}',
                           ),
                           if (room['floor'] != null)
                             Text('Floor: ' + room['floor'].toString()),

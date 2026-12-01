@@ -12,6 +12,8 @@ class AppState extends ChangeNotifier {
   final ApiClient api;
   final PushService push;
   Map<String, dynamic>? user;
+  List<String> managementPermissions = [];
+  List<Map<String, dynamic>> campuses = [];
   bool initializing = true;
   int unreadNotificationCount = 0;
   int unreadChatCount = 0;
@@ -20,6 +22,19 @@ class AppState extends ChangeNotifier {
 
   bool get signedIn => user != null;
   String get role => user?['role']?.toString() ?? 'student';
+  bool hasManagementPermission(String key) =>
+      role == 'admin' &&
+      (user?['is_system_admin'] == true || user?[key] == true);
+  bool canAccessPermission(String slug) =>
+      (role == 'admin' || role == 'staff') &&
+      managementPermissions.contains(slug);
+  String? get selectedCampusId => api.campusId;
+  Map<String, dynamic>? get selectedCampus {
+    for (final campus in campuses) {
+      if (campus['id']?.toString() == selectedCampusId) return campus;
+    }
+    return null;
+  }
 
   Future<void> initialize() async {
     await api.initialize();
@@ -30,6 +45,7 @@ class AppState extends ChangeNotifier {
     if (api.token != null) {
       try {
         await refreshProfile();
+        await loadCampuses();
         await push.sync();
         await refreshUnreadNotifications();
         await refreshUnreadChats();
@@ -64,6 +80,7 @@ class AppState extends ChangeNotifier {
     }
     await api.saveToken(token, remember: remember);
     await refreshProfile();
+    await loadCampuses();
     await push.sync();
     await refreshUnreadNotifications();
     await refreshUnreadChats();
@@ -74,7 +91,41 @@ class AppState extends ChangeNotifier {
   Future<void> refreshProfile() async {
     final result = _map(await api.get('/me'));
     user = _map(result['data']);
+    managementPermissions = (result['management_permissions'] as List?)
+            ?.map((value) => value.toString())
+            .toList() ??
+        [];
     notifyListeners();
+  }
+
+  Future<void> loadCampuses() async {
+    if (role != 'admin' && role != 'staff') {
+      campuses = [];
+      await api.setCampusId(null);
+      return;
+    }
+    try {
+      final result = _map(await api.get('/campuses'));
+      campuses = _rows(result['data']);
+      final currentId = api.campusId;
+      if (currentId != null &&
+          !campuses.any((campus) => campus['id']?.toString() == currentId)) {
+        await api.setCampusId(null);
+      }
+      notifyListeners();
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) rethrow;
+      // Campus selection is an optional scope; keep the rest of the app usable.
+    }
+  }
+
+  Future<void> selectCampus(String? campusId) async {
+    await api.setCampusId(campusId);
+    notifyListeners();
+  }
+
+  Future<void> refreshCampuses() async {
+    await loadCampuses();
   }
 
   Future<void> refreshUnreadNotifications() async {
@@ -173,7 +224,9 @@ class AppState extends ChangeNotifier {
       await api.post('/auth/logout');
     } finally {
       await api.clearToken();
+      await api.setCampusId(null);
       user = null;
+      campuses = [];
       unreadNotificationCount = 0;
       unreadChatCount = 0;
       _notificationRefreshTimer?.cancel();
@@ -205,4 +258,7 @@ class AppState extends ChangeNotifier {
 
   static Map<String, dynamic> _map(dynamic value) =>
       value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+  static List<Map<String, dynamic>> _rows(dynamic value) =>
+      value is List ? value.map(_map).toList() : <Map<String, dynamic>>[];
 }
