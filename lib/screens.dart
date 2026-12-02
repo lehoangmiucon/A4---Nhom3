@@ -4632,6 +4632,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
   }
 
   Future<void> assign() async {
+    final appState = AppScope.stateOf(context);
     if (eligibleStaff.isEmpty) {
       toast(context, 'Không có nhân viên phù hợp danh mục phiếu này.');
       return;
@@ -4639,12 +4640,14 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
     String? staffId = ticket['assigned_to_id']?.toString();
     final note = TextEditingController();
     DateTime selected = DateTime.now().add(const Duration(hours: 1));
+    int durationMinutes = 60;
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialog) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
           title: const Text('Phân công xử lý'),
-          content: Column(
+          content: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
@@ -4693,6 +4696,44 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                   );
                 },
               ),
+              if (staffId != null)
+                FutureBuilder<dynamic>(
+                  future: appState.api.get(
+                    '/admin/schedule-availability?date=${selected.toIso8601String().substring(0, 10)}&staff_id=$staffId',
+                  ),
+                  builder: (context, snapshot) {
+                    if (!snapshot.hasData && !snapshot.hasError) {
+                      return const Text('Đang tải lịch nhân viên...');
+                    }
+                    if (snapshot.hasError) return const Text('Không thể tải lịch nhân viên.');
+                    final slots = asRows(asMap(snapshot.data)['data']);
+                    final rows = slots.map((slot) {
+                      String clock(dynamic value) {
+                        final time = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+                        if (time == null) return '--:--';
+                        return '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+                      }
+                      return '${clock(slot['starts_at'])} - ${clock(slot['ends_at'])}';
+                    }).toList();
+                    final summary = rows.isEmpty ? 'Chưa có ca nào trong ngày này.' : rows.join(', ');
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text('Ca đã có trong ngày: $summary'),
+                    );
+                  },
+                ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: durationMinutes,
+                decoration: InputDecoration(labelText: 'Thời lượng dự kiến'),
+                items: [30, 60, 90, 120, 180, 240]
+                    .map((minutes) => DropdownMenuItem(
+                          value: minutes,
+                          child: Text('$minutes phút'),
+                        ))
+                    .toList(),
+                onChanged: (value) => update(() => durationMinutes = value ?? 60),
+              ),
               TextField(
                 controller: note,
                 maxLines: 2,
@@ -4701,6 +4742,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                 ),
               ),
             ],
+            ),
           ),
           actions: [
             TextButton(
@@ -4726,6 +4768,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
         body: {
           'staff_id': staffId,
           'scheduled_at': selected.toIso8601String(),
+          'duration_minutes': durationMinutes,
           'note': note.text.trim(),
         },
       ),
@@ -5319,8 +5362,13 @@ class _SchedulePageState extends State<SchedulePage> {
   bool loading = true;
   String? error;
   List<Map<String, dynamic>> schedules = [];
+  List<Map<String, dynamic>> maintenance = [];
+  List<Map<String, dynamic>> overdueSchedules = [];
+  List<Map<String, dynamic>> overdueMaintenance = [];
+  Timer? _overdueRefreshTimer;
   DateTime anchor = DateTime.now();
   String range = 'month';
+  String planningMode = 'ticket';
   DateTime get rangeStart {
     if (range == 'day') return DateTime(anchor.year, anchor.month, anchor.day);
     if (range == 'week') {
@@ -5345,6 +5393,43 @@ class _SchedulePageState extends State<SchedulePage> {
 
   String dayString(DateTime date) =>
       '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  DateTime? _dateTime(dynamic value) =>
+      DateTime.tryParse(value?.toString() ?? '')?.toLocal();
+
+  DateTime? _ticketScheduleEnd(Map<String, dynamic> schedule) {
+    final explicitEnd = _dateTime(schedule['ends_at']);
+    final start = _dateTime(schedule['starts_at']);
+    return explicitEnd ?? start?.add(const Duration(hours: 1));
+  }
+
+  bool _hasNextWorkAlreadyStarted(
+    String? staffId,
+    DateTime? currentEnd,
+    DateTime now,
+  ) {
+    if (staffId == null || currentEnd == null) return false;
+    final ticketWork = overdueSchedules.any((schedule) {
+      final ticket = asMap(schedule['ticket']);
+      final startsAt = _dateTime(schedule['starts_at']);
+      return schedule['status'] != 'cancelled' &&
+          schedule['staff_id']?.toString() == staffId &&
+          !['closed', 'resolved', 'rejected'].contains(ticket['status']) &&
+          startsAt != null &&
+          !startsAt.isBefore(currentEnd) &&
+          !startsAt.isAfter(now);
+    });
+    if (ticketWork) return true;
+    return overdueMaintenance.any((visit) {
+      final startsAt = _dateTime(visit['starts_at']);
+      return visit['status'] != 'cancelled' &&
+          visit['staff_id']?.toString() == staffId &&
+          startsAt != null &&
+          !startsAt.isBefore(currentEnd) &&
+          !startsAt.isAfter(now);
+    });
+  }
+
   void changeRange(int offset) {
     setState(() {
       if (range == 'day')
@@ -5364,8 +5449,10 @@ class _SchedulePageState extends State<SchedulePage> {
     });
     try {
       final path = widget.isAdmin ? '/admin/schedules' : '/staff/schedules';
-      schedules = asRows(
-        await AppScope.stateOf(context).api.get(
+      final api = AppScope.stateOf(context).api;
+      final today = DateTime.now();
+      final requests = <Future<dynamic>>[
+        api.get(
           path,
           query: {
             'per_page': 100,
@@ -5374,7 +5461,38 @@ class _SchedulePageState extends State<SchedulePage> {
             'to': dayString(rangeEnd),
           },
         ),
-      );
+        api.get(
+          widget.isAdmin ? '/admin/maintenance' : '/staff/maintenance',
+          query: {
+            'per_page': 100,
+            'from': dayString(rangeStart),
+            'to': dayString(rangeEnd),
+          },
+        ),
+      ];
+      if (widget.isAdmin) {
+        final overdueFrom = dayString(today.subtract(const Duration(days: 7)));
+        final todayString = dayString(today);
+        requests.add(api.get(path, query: {
+          'per_page': 100,
+          'from': overdueFrom,
+          'to': todayString,
+        }));
+        requests.add(api.get('/admin/maintenance', query: {
+          'per_page': 100,
+          'from': overdueFrom,
+          'to': todayString,
+        }));
+      }
+      final results = await Future.wait(requests);
+      schedules = asRows(results[0]);
+      maintenance = asRows(results[1]);
+      overdueSchedules = widget.isAdmin && results.length > 2
+          ? asRows(results[2])
+          : [];
+      overdueMaintenance = widget.isAdmin && results.length > 3
+          ? asRows(results[3])
+          : [];
     } catch (e) {
       error = readableError(e);
     } finally {
@@ -5418,14 +5536,257 @@ class _SchedulePageState extends State<SchedulePage> {
     }
   }
 
+  Future<void> createMaintenance() async {
+    final state = AppScope.stateOf(context);
+    try {
+      final options = asMap(asMap(
+        await state.api.get('/admin/maintenance/options'),
+      )['data']);
+      final rooms = asRows(options['rooms']);
+      final staff = asRows(options['staff']);
+      if (rooms.isEmpty || staff.isEmpty) {
+        toast(context, 'Cần có phòng và nhân viên trước khi lên lịch bảo trì.');
+        return;
+      }
+      String? roomId;
+      String? staffId;
+      DateTime selected = DateTime.now().add(const Duration(hours: 1));
+      int durationMinutes = 60;
+      final title = TextEditingController();
+      final instructions = TextEditingController();
+      final save = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => StatefulBuilder(
+          builder: (context, update) {
+            Map<String, dynamic>? selectedRoom;
+            for (final row in rooms) {
+              if (row['id']?.toString() == roomId) selectedRoom = row;
+            }
+            final campus = selectedRoom?['campus_id']?.toString();
+            final availableStaff = staff.where((member) {
+              final ids = member['campus_ids'];
+              return campus == null ||
+                (ids is List && ids.any((id) => id.toString() == campus));
+            }).toList();
+            return AlertDialog(
+              title: const Text('Phân công bảo trì phòng'),
+              content: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  DropdownButtonFormField<String>(
+                    value: roomId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Phòng'),
+                    items: rooms.map((row) => DropdownMenuItem(
+                      value: row['id'].toString(),
+                      child: Text(row['label']?.toString() ?? '', overflow: TextOverflow.ellipsis),
+                    )).toList(),
+                    onChanged: (value) => update(() { roomId = value; staffId = null; }),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('maintenance-staff-' + (roomId ?? 'none')),
+                    value: staffId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Nhân viên'),
+                    items: availableStaff.map((row) => DropdownMenuItem(
+                      value: row['id'].toString(),
+                      child: Text(row['name']?.toString() ?? ''),
+                    )).toList(),
+                    onChanged: (value) => update(() => staffId = value),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Thời gian bắt đầu'),
+                    subtitle: Text(displayDateTime(selected.toIso8601String())),
+                    trailing: const Icon(Icons.calendar_month_outlined),
+                    onTap: () async {
+                      final date = await showDatePicker(
+                        context: dialog,
+                        initialDate: selected,
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (date == null || !dialog.mounted) return;
+                      final time = await showTimePicker(
+                        context: dialog,
+                        initialTime: TimeOfDay.fromDateTime(selected),
+                      );
+                      if (time == null) return;
+                      update(() => selected = DateTime(
+                        date.year, date.month, date.day, time.hour, time.minute,
+                      ));
+                    },
+                  ),
+                  DropdownButtonFormField<int>(
+                    initialValue: durationMinutes,
+                    decoration: const InputDecoration(labelText: 'Thời lượng dự kiến'),
+                    items: [30, 60, 90, 120, 180, 240].map((minutes) =>
+                      DropdownMenuItem(value: minutes, child: Text(minutes.toString() + ' phút'))).toList(),
+                    onChanged: (value) => update(() => durationMinutes = value ?? 60),
+                  ),
+                  if (staffId != null) FutureBuilder<dynamic>(
+                    future: state.api.get('/admin/schedule-availability',
+                      query: {'date': dayString(selected), 'staff_id': staffId}),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Text('Không thể tải lịch của nhân viên.');
+                      }
+                      if (!snapshot.hasData) return const Text('Đang tải ca của nhân viên...');
+                      final slots = asRows(asMap(snapshot.data)['data']);
+                      final periods = slots.map((slot) =>
+                        displayDateTime(slot['starts_at']) + ' - ' +
+                        displayDateTime(slot['ends_at']) +
+                        (slot['kind'] == 'maintenance' ? ' · Bảo trì' : '')).toList();
+                      return Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(periods.isEmpty
+                          ? 'Nhân viên chưa có ca trong ngày này.'
+                          : 'Các ca đã có: ' + periods.join('; ')),
+                      );
+                    },
+                  ),
+                  TextField(
+                    controller: title, maxLength: 160,
+                    decoration: const InputDecoration(labelText: 'Nội dung bảo trì'),
+                  ),
+                  TextField(
+                    controller: instructions, maxLines: 2,
+                    decoration: const InputDecoration(labelText: 'Hướng dẫn kiểm tra'),
+                  ),
+                ]),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
+                FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Tạo ca')),
+              ],
+            );
+          },
+        ),
+      );
+      if (save != true) return;
+      if (roomId == null || staffId == null || title.text.trim().isEmpty) {
+        toast(context, 'Chọn phòng, nhân viên và nhập nội dung bảo trì.');
+        return;
+      }
+      await state.api.post('/admin/maintenance', body: {
+        'room_id': roomId,
+        'staff_id': staffId,
+        'starts_at': selected.toIso8601String(),
+        'duration_minutes': durationMinutes,
+        'title': title.text.trim(),
+        'instructions': instructions.text.trim(),
+      });
+      await load();
+      if (mounted) toast(context, 'Đã tạo lịch bảo trì.');
+    } catch (e) {
+      if (mounted) toast(context, readableError(e));
+    }
+  }
+
+  Future<void> updateMaintenance(Map<String, dynamic> visit) async {
+    final status = visit['status']?.toString() ?? '';
+    if (status != 'scheduled' && status != 'in_progress') return;
+    final result = TextEditingController();
+    if (status == 'in_progress') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Hoàn thành bảo trì'),
+          content: TextField(
+            controller: result, maxLines: 4,
+            decoration: const InputDecoration(labelText: 'Kết quả kiểm tra và công việc đã làm'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Quay lại')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Hoàn thành')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      if (result.text.trim().isEmpty) {
+        toast(context, 'Nhập kết quả bảo trì.');
+        return;
+      }
+    }
+    try {
+      await AppScope.stateOf(context).api.patch(
+        '/staff/maintenance/' + visit['id'].toString() + '/status',
+        body: {
+          'status': status == 'scheduled' ? 'in_progress' : 'completed',
+          if (status == 'in_progress') 'result': result.text.trim(),
+        },
+      );
+      await load();
+    } catch (e) {
+      if (mounted) toast(context, readableError(e));
+    }
+  }
+
+  Future<void> cancelMaintenance(Map<String, dynamic> visit) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Hủy ca bảo trì?'),
+        content: Text('Ca tại ' + (visit['room_name']?.toString() ?? 'phòng này') +
+            ' sẽ được hủy và nhân viên được thông báo.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Quay lại')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Hủy ca')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await AppScope.stateOf(context).api.post(
+        '/admin/maintenance/' + visit['id'].toString() + '/cancel', body: {},
+      );
+      await load();
+    } catch (e) {
+      if (mounted) toast(context, readableError(e));
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => load());
+    if (widget.isAdmin) {
+      _overdueRefreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+        if (mounted && !loading) load();
+      });
+    }
   }
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  void dispose() {
+    _overdueRefreshTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final lateTickets = widget.isAdmin
+        ? overdueSchedules.where((schedule) {
+            final ticket = asMap(schedule['ticket']);
+            final end = _ticketScheduleEnd(schedule);
+            return ticket['status'] == 'in_progress' &&
+                schedule['status'] != 'cancelled' &&
+                end != null &&
+                end.isBefore(now);
+          }).toList()
+        : <Map<String, dynamic>>[];
+    final lateMaintenance = widget.isAdmin
+        ? overdueMaintenance.where((visit) {
+            final end = _dateTime(visit['ends_at']);
+            return visit['status'] == 'in_progress' &&
+                end != null &&
+                end.isBefore(now);
+          }).toList()
+        : <Map<String, dynamic>>[];
+    final lateCount = lateTickets.length + lateMaintenance.length;
+
+    return RefreshIndicator(
     onRefresh: load,
     child: ListView(
       padding: const EdgeInsets.all(12),
@@ -5465,24 +5826,148 @@ class _SchedulePageState extends State<SchedulePage> {
             ),
           ],
         ),
-        if (widget.isAdmin)
-          OutlinedButton.icon(
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const TicketListPage(mode: TicketMode.admin),
+        if (lateCount > 0)
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Theme.of(context).colorScheme.error.withValues(alpha: .45),
               ),
-            ).then((_) => load()),
-            icon: const Icon(Icons.assignment_add),
-            label: const Text('Phân công phiếu'),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        color: Theme.of(context).colorScheme.error),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$lateCount công việc đang quá giờ dự kiến',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              color: Theme.of(context).colorScheme.onErrorContainer,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Danh sách tự cập nhật mỗi phút và không tự biến mất sau vài giây.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                      ),
+                ),
+                ...lateTickets.map((schedule) {
+                  final ticket = asMap(schedule['ticket']);
+                  final end = _ticketScheduleEnd(schedule)!;
+                  final staffId = schedule['staff_id']?.toString();
+                  final nextDue = _hasNextWorkAlreadyStarted(staffId, end, now);
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.assignment_late_outlined),
+                    title: Text(
+                      '${ticket['ticket_number'] ?? 'Phiếu sự cố'} · ${ticket['title'] ?? ''}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${asMap(schedule['staff'])['name'] ?? 'Chưa rõ nhân viên'} · dự kiến xong ${displayDateTime(end.toIso8601String())}'
+                      '${nextDue ? '\nLịch tiếp theo của nhân viên đã đến giờ.' : ''}',
+                    ),
+                    isThreeLine: nextDue,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TicketDetailPage(ticket: ticket),
+                      ),
+                    ).then((_) => load()),
+                  );
+                }),
+                ...lateMaintenance.map((visit) {
+                  final end = _dateTime(visit['ends_at'])!;
+                  final nextDue = _hasNextWorkAlreadyStarted(
+                    visit['staff_id']?.toString(),
+                    end,
+                    now,
+                  );
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.handyman_outlined),
+                    title: Text(
+                      'Bảo trì · ${visit['room_name'] ?? 'Chưa rõ phòng'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      '${asMap(visit['staff'])['name'] ?? 'Chưa rõ nhân viên'} · dự kiến xong ${displayDateTime(end.toIso8601String())}'
+                      '${nextDue ? '\nLịch tiếp theo của nhân viên đã đến giờ.' : ''}',
+                    ),
+                    isThreeLine: nextDue,
+                  );
+                }),
+              ],
+            ),
           ),
+        if (widget.isAdmin &&
+            AppScope.stateOf(context).canAccessPermission('ticket.assign')) ...[
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment<String>(
+                value: 'ticket',
+                icon: Icon(Icons.assignment_outlined),
+                label: Text('Phiếu sự cố'),
+              ),
+              ButtonSegment<String>(
+                value: 'maintenance',
+                icon: Icon(Icons.handyman_outlined),
+                label: Text('Bảo trì phòng'),
+              ),
+            ],
+            selected: {planningMode},
+            onSelectionChanged: (selection) =>
+                setState(() => planningMode = selection.first),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: () {
+              if (planningMode == 'maintenance') {
+                createMaintenance();
+                return;
+              }
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const TicketListPage(mode: TicketMode.admin),
+                ),
+              ).then((_) => load());
+            },
+            icon: Icon(planningMode == 'maintenance'
+                ? Icons.handyman_outlined
+                : Icons.assignment_add),
+            label: Text(planningMode == 'maintenance'
+                ? 'Lập lịch bảo trì'
+                : 'Phân công phiếu'),
+          ),
+        ],
 
         if (loading) const LinearProgressIndicator(),
         if (error != null) _ErrorCard(message: error!, retry: load),
-        if (schedules.isEmpty && !loading)
+        if (schedules.isEmpty && maintenance.isEmpty && !loading)
           const Padding(
             padding: EdgeInsets.all(32),
-            child: Center(child: Text('Chưa có lịch xử lý.')),
+            child: Center(child: Text('Chưa có lịch làm việc.')),
+          ),
+        if (schedules.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+            child: Text('Lịch xử lý phiếu',
+              style: Theme.of(context).textTheme.titleMedium),
           ),
         ...schedules.map(
           (s) => Card(
@@ -5514,9 +5999,43 @@ class _SchedulePageState extends State<SchedulePage> {
             ),
           ),
         ),
+        if (maintenance.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+            child: Text('Bảo trì phòng',
+              style: Theme.of(context).textTheme.titleMedium),
+          ),
+        ...maintenance.map((visit) => Card(
+          child: ListTile(
+            leading: const Icon(Icons.handyman_outlined),
+            title: Text('Bảo trì · ' + (visit['room_name']?.toString() ?? '')),
+            subtitle: Text(
+              displayDateTime(visit['starts_at']) + ' · ' +
+              (visit['building_name']?.toString() ?? '') + '\n' +
+              (asMap(visit['campus'])['name']?.toString() ?? '') + ' · ' +
+              (asMap(visit['staff'])['name']?.toString() ?? '') + '\n' +
+              (visit['title']?.toString() ?? '') + ' · ' +
+              (visit['status']?.toString() ?? '') +
+              (visit['result'] == null ? '' : '\nKết quả: ' + visit['result'].toString()),
+            ),
+            isThreeLine: true,
+            trailing: widget.isAdmin
+              ? (visit['status'] == 'scheduled' &&
+                  AppScope.stateOf(context).canAccessPermission('schedule.cancel')
+                  ? TextButton(onPressed: () => cancelMaintenance(visit), child: const Text('Hủy ca'))
+                  : null)
+              : (visit['status'] == 'scheduled' || visit['status'] == 'in_progress')
+                  ? TextButton(
+                      onPressed: () => updateMaintenance(visit),
+                      child: Text(visit['status'] == 'scheduled' ? 'Bắt đầu' : 'Hoàn thành'),
+                    )
+                  : null,
+          ),
+        )),
       ],
     ),
   );
+  }
 }
 
 class NotificationsPage extends StatefulWidget {
@@ -5578,6 +6097,18 @@ class _NotificationsPageState extends State<NotificationsPage> {
           MaterialPageRoute<void>(
             builder: (_) => ChatPage(
               initialConversationId: payload['conversation_id'].toString(),
+            ),
+          ),
+        );
+        if (mounted) await load();
+        return;
+      }
+      if (payload['type'] == 'maintenance' && payload['maintenance_visit_id'] != null) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => SchedulePage(
+              isAdmin: AppScope.stateOf(context).role == 'admin',
             ),
           ),
         );
