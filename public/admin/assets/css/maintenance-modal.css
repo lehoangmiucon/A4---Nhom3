@@ -1,0 +1,8 @@
+.maintenance-event{--category-color:#16a394;border-left-color:#16a394!important;background:#f1fbf8}
+.maintenance-event .event-title{color:#137968}
+.maintenance-modal-event{border-left-color:#16a394;background:#f6fcfa}
+.maintenance-modal-event time{color:#137968}
+.modal-assignment-grid textarea{width:100%;min-height:76px;border:1px solid #dfe7ef;border-radius:8px;padding:10px 11px;background:#fff;color:#344960;font:inherit;font-size:13px;resize:vertical}
+.modal-assignment-grid textarea:focus{outline:3px solid #1686df22;border-color:#64a8d5}
+.calendar-modal-footer[data-modal-details-actions]{flex-wrap:wrap}
+.calendar-modal-footer[data-modal-details-actions] .button{white-space:nowrap}

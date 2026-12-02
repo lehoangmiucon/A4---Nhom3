@@ -5,7 +5,10 @@ Lịch phân công · Helpdesk trường học
 @endsection
 
 @push('styles')
-<link rel="stylesheet" href="{{ url('/admin/assets/css/calendar-overflow.css?v=20261114-time-picker1') }}">
+<style>.maintenance-room-list{border:1px solid #d2e1ef;border-radius:9px;padding:7px;max-height:130px;overflow:auto;display:grid;gap:2px}.maintenance-room-option{display:flex!important;align-items:center;gap:7px!important;padding:4px;font-weight:500!important}.maintenance-room-option[hidden]{display:none!important}.maintenance-room-option input{width:15px!important;min-width:15px!important;min-height:15px!important;padding:0!important}.maintenance-staff-list{border:1px solid #d2e1ef;border-radius:9px;padding:8px 10px;max-height:130px;overflow:auto;display:grid;gap:4px}.maintenance-staff-option{display:flex!important;flex-direction:row!important;align-items:center;gap:8px!important;font-weight:500!important;padding:4px}.maintenance-staff-option input{width:16px!important;min-width:16px!important;min-height:16px!important;padding:0!important}</style>
+<link rel="stylesheet" href="{{ url('/admin/assets/css/calendar-overflow.css?v=20261202-status1') }}">
+<link rel="stylesheet" href="{{ url('/admin/assets/css/schedule-availability.css?v=20261202-availability1') }}">
+<link rel="stylesheet" href="{{ url('/admin/assets/css/maintenance-modal.css?v=20261202-maintenance1') }}">
 @endpush
 
 @section('content')
@@ -14,8 +17,11 @@ Lịch phân công · Helpdesk trường học
                         <p class="eyebrow">ĐIỀU PHỐI CÔNG VIỆC</p>
                         <h1>Lịch phân công kỹ thuật</h1>
                         <p>Sắp xếp thời gian xử lý và phân công phiếu cho nhân viên kỹ thuật.</p>
-                    </div>@if($currentUser->canAccessPermission('ticket.assign'))<button class="button button-primary" type="button" data-open-assignment>＋ Phân công phiếu</button>@endif
+                    </div><a class="button button-secondary" href="{{ url('/admin/pages/maintenance') }}">Lịch bảo trì phòng</a>@if($currentUser->canAccessPermission('ticket.assign'))<button class="button button-primary" type="button" data-open-assignment>＋ Phân công phiếu</button>@endif
                 </section>
+                <div data-schedule-delay-alerts data-url="{{ url('/api/admin/schedule-delay-alerts') }}">
+                    @include('admin.partials.schedule-delay-alerts')
+                </div>
                 <section class="summary-strip">
                     <div class="summary-tile"><span>Lịch hôm nay</span><strong>{{ $scheduleCounts['today'] }}</strong></div>
                     <div class="summary-tile"><span>Chưa phân công</span><strong style="color:#bd821e">{{ $scheduleCounts['unassigned'] }}</strong></div>
@@ -45,13 +51,14 @@ Lịch phân công · Helpdesk trường học
                             @php($calendarDate=$calendarStart->copy()->addDays($dayOffset))
                             <div class="day-cell {{ $calendarDate->month !== $monthStart->month ? 'muted-day' : '' }} {{ $calendarDate->isToday() ? 'today-cell' : '' }}" data-date="{{ $calendarDate->toDateString() }}"><span class="day-number {{ $calendarDate->isToday() ? 'today-number' : '' }}">{{ $calendarDate->day }}</span>@if($calendarDate->gte(today()) && $currentUser->canAccessPermission('ticket.assign'))<button class="day-schedule-add" type="button" data-day-add>＋ Xếp lịch</button>@endif
                                 @foreach($schedules->filter(fn ($item) => $item->starts_at->isSameDay($calendarDate)) as $schedule)
-                                <div class="cal-event category-event" style="--category-color: {{ $schedule->ticket->category?->color ?? '#64748B' }}" data-category-color="{{ $schedule->ticket->category?->color ?? '#64748B' }}" data-category-id="{{ $schedule->ticket->category_id ?? '' }}" data-ticket-status="{{ $schedule->ticket->status }}" data-ticket-id="{{ $schedule->ticket_id }}" data-schedule-id="{{ $schedule->id }}" data-schedule-status="{{ $schedule->status }}" data-staff-id="{{ $schedule->staff_id }}" data-staff-name="{{ $schedule->staff->name }}" data-category-name="{{ $schedule->ticket->category?->name ?? 'Chưa phân loại' }}"><time class="event-time">{{ $schedule->starts_at->format('H:i') }}</time><strong class="event-title">{{ $schedule->ticket->ticket_number }} · {{ $schedule->ticket->room?->code }}</strong><small class="event-meta">{{ $schedule->ticket->category?->name ?? 'Chưa phân loại' }} · {{ $schedule->staff->name }}</small></div>
+                                <div class="cal-event category-event" style="--category-color: {{ $schedule->ticket->category?->color ?? '#64748B' }}" data-category-color="{{ $schedule->ticket->category?->color ?? '#64748B' }}" data-category-id="{{ $schedule->ticket->category_id ?? '' }}" data-ticket-status="{{ $schedule->ticket->status }}" data-ticket-id="{{ $schedule->ticket_id }}" data-schedule-id="{{ $schedule->id }}" data-duration-minutes="{{ $schedule->ends_at ? (int) $schedule->starts_at->diffInMinutes($schedule->ends_at) : 60 }}" data-schedule-status="{{ $schedule->status }}" data-staff-id="{{ $schedule->staff_id }}" data-staff-name="{{ $schedule->staff->name }}" data-category-name="{{ $schedule->ticket->category?->name ?? 'Chưa phân loại' }}"><time class="event-time">{{ $schedule->starts_at->format('H:i') }}</time><strong class="event-title">{{ $schedule->ticket->ticket_number }} · {{ $schedule->ticket->room?->code }}</strong><small class="event-meta">{{ $schedule->ticket->category?->name ?? 'Chưa phân loại' }} · {{ $schedule->staff->name }}</small></div>
                                 @endforeach
                             </div>
                             @endfor
                     </div>
                     </div>
                     <script type="application/json" id="schedule-event-data">@json($scheduleEvents)</script>
+                    <script type="application/json" id="maintenance-event-data">@json($maintenanceCalendarEvents)</script>
                     <div class="calendar-legend" aria-label="Màu theo danh mục lỗi">@forelse($categories as $category)<span><i class="legend-color" style="background:{{ $category->color ?? '#64748B' }}"></i>{{ $category->name }}</span>@empty<span>Chưa có danh mục lỗi.</span>@endforelse</div>
                     <dialog class="calendar-modal" id="calendar-modal" aria-labelledby="calendar-modal-date" data-can-assign="{{ $currentUser->canAccessPermission('ticket.assign') ? '1' : '0' }}" data-can-cancel="{{ $currentUser->canAccessPermission('schedule.cancel') ? '1' : '0' }}">
                         <header class="modal-head"><span class="modal-calendar-icon"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i></span>
@@ -75,16 +82,31 @@ Lịch phân công · Helpdesk trường học
                                         @endforeach
                                     </select></label><label class="form-item"><span>Nh&#226;n vi&#234;n k&#7929; thu&#7853;t <b>*</b></span><select id="modal-technician" required disabled>
                                         <option value="">Vui l&#242;ng ch&#7885;n phi&#7871;u tr&#432;&#7899;c</option>@foreach($staffMembers as $staffOption)<option value="{{ $staffOption->id }}" data-category-ids='@json($staffOption->categories->pluck("id"))' data-campus-ids='@json($staffOption->campuses->pluck("id"))'>{{ $staffOption->name }}</option>@endforeach
-                                    </select></label><label class="form-item modal-note-field"><span>Gi&#7901; b&#7855;t &#273;&#7847;u <b>*</b></span><input id="modal-assignment-time" type="time" required></label><label class="form-item modal-note-field"><span>Ghi ch&#250; ph&#226;n c&#244;ng <b>*</b></span><input id="modal-assignment-note" maxlength="2000" required placeholder="N&#7897;i dung c&#7847;n chu&#7849;n b&#7883; tr&#432;&#7899;c khi ki&#7875;m tra"></label></div>
+                                    </select></label><label class="form-item modal-note-field"><span>Gi&#7901; b&#7855;t &#273;&#7847;u <b>*</b></span><input id="modal-assignment-time" type="time" required></label><label class="form-item modal-note-field"><span>Thời lượng dự kiến <b>*</b></span><select id="modal-assignment-duration" required>@for($minutes = 15; $minutes <= 480; $minutes += 15)<option value="{{ $minutes }}" @selected($minutes === 60)>{{ $minutes }} phút</option>@endfor</select></label><label class="form-item modal-note-field"><span>Ghi ch&#250; ph&#226;n c&#244;ng <b>*</b></span><input id="modal-assignment-note" maxlength="2000" required placeholder="N&#7897;i dung c&#7847;n chu&#7849;n b&#7883; tr&#432;&#7899;c khi ki&#7875;m tra"></label></div>
+                            <div class="staff-availability" data-calendar-availability role="status" aria-live="polite"></div>
                             <p class="modal-assignment-feedback" data-modal-feedback role="alert" hidden></p>
                         </section>
+                        <section class="modal-assignment" data-modal-maintenance hidden>
+                            <div class="modal-assignment-heading"><span><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i></span><div><h3>Phân công bảo trì phòng</h3><p>Chọn dãy, nhiều phòng, nhân viên và chu kỳ. Ca áp dụng cả ngày đã chọn, không cần nhập giờ.</p></div></div>
+                            <form id="calendar-maintenance-form"><div class="modal-assignment-grid">
+                                <label class="form-item"><span>Dãy / tòa nhà *</span><select data-maintenance-building required><option value="">Chọn dãy / tòa nhà</option>@foreach($maintenanceBuildings as $building)<option value="{{ $building->id }}">{{ $building->campus?->name }} · {{ $building->name }}</option>@endforeach</select></label>
+                                <div class="form-item maintenance-room-field"><span>Phòng *</span><div class="maintenance-room-list" data-maintenance-rooms>@foreach($maintenanceRooms as $room)<label class="maintenance-room-option" data-building="{{ $room->building_id }}" data-campus="{{ $room->building->campus_id }}"><input type="checkbox" name="room_ids[]" value="{{ $room->id }}" data-interval="{{ $room->maintenance_interval_days }}">{{ $room->code ?: $room->name }} · {{ $room->name }}</label>@endforeach</div></div>
+                                <div class="form-item maintenance-staff-field"><span>Nhân viên kỹ thuật *</span><div class="maintenance-staff-list">@foreach($maintenanceStaff as $member)<label class="maintenance-staff-option"><input type="checkbox" name="staff_ids[]" value="{{ $member->id }}" data-campuses="{{ $member->campuses->pluck('id')->implode(',') }}">{{ $member->name }}</label>@endforeach</div></div>
+                                <label class="form-item"><span>Chu kỳ bảo trì (ngày) *</span><input name="maintenance_interval_days" type="number" min="30" max="3650" value="365" required></label>
+                                <label class="form-item modal-note-field"><span>Nội dung bảo trì *</span><input name="title" maxlength="160" required placeholder="Ví dụ: Kiểm tra máy chiếu và âm thanh"></label>
+                                <label class="form-item modal-note-field"><span>Hướng dẫn / hạng mục kiểm tra</span><textarea name="instructions" maxlength="3000" rows="3" placeholder="Các thiết bị cần kiểm tra..."></textarea></label>
+                            </div><p class="modal-assignment-feedback" data-maintenance-feedback role="alert" hidden></p></form>
+                        </section>
                         <footer class="calendar-modal-footer" data-modal-details-actions>
-                            <form method="dialog"><button class="button button-secondary">&#272;&#243;ng</button></form><button class="button button-primary" type="button" data-modal-add @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ X&#7871;p l&#7883;ch ng&#224;y n&#224;y</button>
+                            <form method="dialog"><button class="button button-secondary">&#272;&#243;ng</button></form><button class="button button-primary" type="button" data-modal-add @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ X&#7871;p l&#7883;ch ng&#224;y n&#224;y</button><button class="button button-secondary" type="button" data-modal-open-maintenance @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ Bảo trì phòng</button>
                         </footer>
-                        <footer class="calendar-modal-footer" data-modal-assignment-actions hidden><button class="button button-danger" type="button" data-modal-cancel-schedule hidden>H&#7911;y l&#7883;ch</button><button class="button button-secondary" type="button" data-modal-cancel>Quay l&#7841;i</button><button class="button button-primary" type="button" data-modal-save disabled @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>L&#432;u ph&#226;n c&#244;ng</button></footer>
+                        <footer class="calendar-modal-footer" data-modal-maintenance-actions hidden><button class="button button-secondary" type="button" data-maintenance-back>Quay lại</button><button class="button button-secondary" type="button" data-maintenance-switch-assignment>Chuyển sang phân công phiếu</button><button class="button button-primary" type="submit" form="calendar-maintenance-form">Lưu lịch bảo trì</button></footer>
+                        <footer class="calendar-modal-footer" data-modal-assignment-actions hidden><button class="button button-danger" type="button" data-modal-cancel-schedule hidden>H&#7911;y l&#7883;ch</button><button class="button button-secondary" type="button" data-modal-cancel>Quay l&#7841;i</button><button class="button button-secondary" type="button" data-modal-switch-maintenance>Chuyển sang bảo trì</button><button class="button button-primary" type="button" data-modal-save disabled @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>L&#432;u ph&#226;n c&#244;ng</button></footer>
                     </dialog>
 @endsection
 
 @section('scripts')
-<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261114-time-picker1') }}"></script>
+<script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261202-availability1') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261202-status1') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-maintenance.js?v=20261202-maintenance10') }}"></script>
 @endsection

@@ -30,7 +30,7 @@
     </script>
     <title>@yield('title', 'Helpdesk quản trị')</title>
     <link rel="stylesheet" href="{{ url('/admin/assets/css/style.css?v=20261103-admin-layout1') }}">
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/extra.css?v=20261201-system-permissions1') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/extra.css?v=20261202-sidebar-spacing1') }}">
     @if(in_array($pagePath ?? '', ['pages/categories', 'pages/team', 'pages/ticket-review', 'pages/notifications'], true))
         <link rel="stylesheet" href="{{ url('/admin/assets/css/roles.css') }}">
     @endif
@@ -41,6 +41,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
     @stack('styles')
     <link rel="stylesheet" href="{{ url('/admin/assets/css/campuses.css?v=20261202-campus4') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/schedule-delay-alerts.css?v=20261202-compact-dropdown1') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/ticket-category.css?v=20261111-color1') }}">
 </head>
 <body>
@@ -58,9 +59,10 @@
     <label class="nav-scrim" for="nav-toggle" aria-label="Đóng menu"></label>
     @include('shared.chat-widget')
     @yield('scripts')
+    <script src="{{ url('/admin/assets/js/schedule-delay-alerts.js?v=20261202-compact-dropdown1') }}"></script>
     <script src="{{ url('/admin/assets/js/image-lightbox.js?v=20261104-lightbox1') }}"></script>
     <script src="{{ url('/admin/assets/js/period-select.js?v=20261103-period-menu2') }}"></script>
     <script src="{{ url('/admin/assets/js/notification-groups.js?v=20261110-read-all1') }}"></script>
-    <script src="{{ url('/admin/assets/js/native-selects.js?v=20261111-categorymenu2') }}"></script>
+    <script src="{{ url('/admin/assets/js/native-selects.js?v=20261202-native-maintenance1') }}"></script>
 </body>
 </html>

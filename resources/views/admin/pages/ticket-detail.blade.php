@@ -3,6 +3,10 @@
 @section('title', 'Chi tiết phiếu · Helpdesk')
 @section('content_class', 'ticket-detail-page')
 
+@push('styles')
+<link rel="stylesheet" href="{{ url('/admin/assets/css/schedule-availability.css?v=20261202-availability1') }}">
+@endpush
+
 @section('content')
 @php
 $workflowEvents = $ticket->logs->sortBy([['created_at', 'asc'], ['id', 'asc']])->values();
@@ -42,6 +46,16 @@ $currentSchedule = $ticket->schedules
     ->whereNull('cancelled_at')
     ->sortByDesc('starts_at')
     ->first();
+$overdueInProgress = $ticket->status === 'in_progress'
+    && $currentSchedule?->ends_at
+    && $currentSchedule->ends_at->isPast();
+$currentScheduleDuration = $currentSchedule?->starts_at && $currentSchedule?->ends_at
+    && $currentSchedule->ends_at->gt($currentSchedule->starts_at)
+        ? (int) $currentSchedule->starts_at->diffInMinutes($currentSchedule->ends_at)
+        : 60;
+$assignmentScheduledAt = $overdueInProgress
+    ? now()->addHour()->format('Y-m-d\\TH:i')
+    : $currentSchedule?->starts_at?->format('Y-m-d\\TH:i');
 @endphp
 
 <section class="page-title-row">
@@ -85,10 +99,11 @@ $currentSchedule = $ticket->schedules
             </div>
             @endif
 
-            @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true) && $currentUser->canAccessPermission('ticket.assign'))
+            @if((in_array($ticket->status, ['new', 'reopened', 'assigned'], true) || $overdueInProgress) && $currentUser->canAccessPermission('ticket.assign'))
             <form class="role-form assignment-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/assign" data-require-complete-assignment data-current-staff-id="{{ $ticket->assigned_to_id ?? '' }}" data-current-staff-name="{{ $ticket->assignee?->name ?? '' }}" data-ticket-number="{{ $ticket->ticket_number }}">
                 <input type="hidden" name="schedule_id" value="{{ $currentSchedule?->id }}">
-                <p class="assignment-form-title">{{ $ticket->assignee ? 'Cập nhật phân công hoặc lịch xử lý' : 'Chọn nhân viên và lịch xử lý' }}</p>
+                <p class="assignment-form-title">{{ $overdueInProgress ? 'Đổi nhân viên hoặc xếp lại lịch quá giờ' : ($ticket->assignee ? 'Cập nhật phân công hoặc lịch xử lý' : 'Chọn nhân viên và lịch xử lý') }}</p>
+                @if($overdueInProgress)<p class="assignment-help">Phiếu vẫn đang xử lý nhưng lịch cũ đã quá giờ. Lưu thay đổi sẽ tạo lịch mới và giữ lịch cũ trong lịch sử.</p>@endif
                 <label class="form-item assignment-staff-field"><span><i class="fa-solid fa-user-gear" aria-hidden="true"></i> Nhân viên kỹ thuật <b>*</b></span><select name="staff_id" required>
                         <option value="">Chọn nhân viên</option>
                         @foreach($staffMembers as $staffMember)
@@ -98,7 +113,13 @@ $currentSchedule = $ticket->schedules
                 @if($staffMembers->isEmpty())
                 <p class="assignment-no-staff">Chưa có nhân viên nào được gán danh mục <strong>{{ $ticket->category?->name ?? $ticket->equipment_label }}</strong>. <a href="team#technicians">Cập nhật chuyên môn nhân viên</a></p>
                 @endif
-                <label class="form-item assignment-date-field"><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> Thời gian xử lý <b>*</b></span><input id="assignment-scheduled-at" type="datetime-local" name="scheduled_at" value="{{ $currentSchedule?->starts_at?->format('Y-m-d\TH:i') }}" required><small class="assignment-help">Vui lòng chọn đầy đủ ngày và giờ xử lý.</small></label>
+                <label class="form-item assignment-date-field"><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> Thời gian xử lý <b>*</b></span><input id="assignment-scheduled-at" type="datetime-local" name="scheduled_at" value="{{ $assignmentScheduledAt }}" required><small class="assignment-help">Vui lòng chọn đầy đủ ngày và giờ xử lý.</small></label>
+                <label class="form-item"><span>Thời lượng dự kiến <b>*</b></span><select name="duration_minutes" required>
+                    @for($minutes = 15; $minutes <= 480; $minutes += 15)
+                    <option value="{{ $minutes }}" @selected($currentScheduleDuration === $minutes)>{{ $minutes }} phút</option>
+                    @endfor
+                </select><small class="assignment-help">Hệ thống chừa thêm 15 phút giữa hai lịch.</small></label>
+                <div class="staff-availability" data-assignment-availability role="status" aria-live="polite"></div>
                 <label class="form-item assignment-note-field"><span><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i> Ghi chú phân công <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Nội dung cần chuẩn bị trước khi xử lý">{{ $currentSchedule?->note }}</textarea></label>
                 <div class="assignment-form-actions">
                     <small><i class="fa-regular fa-bell" aria-hidden="true"></i> Nhân viên sẽ nhận thông báo khi cập nhật phân công.</small>
@@ -308,6 +329,7 @@ $stateMessage = $ticket->assignee
 @endsection
 
 @section('scripts')
+<script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261202-availability1') }}"></script>
 <script src="{{ url('/admin/assets/js/api-client.js?v=20261113-required-assignment1') }}"></script>
 <script>
     const assignmentForm = document.querySelector('.assignment-form');

@@ -10,3 +10,5 @@ Artisan::command('inspire', function () {
 
 Schedule::command('auth:purge-expired-unverified')->hourly()->withoutOverlapping();
 Schedule::command('tickets:review-emergency')->everyMinute()->withoutOverlapping(5);
+
+Schedule::command('schedules:warn-delay')->everyFiveMinutes()->withoutOverlapping(5);

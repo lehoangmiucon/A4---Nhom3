@@ -11,6 +11,7 @@ use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ApiDashboardController;
 use App\Http\Controllers\ApiDirectoryController;
 use App\Http\Controllers\ApiScheduleController;
+use App\Http\Controllers\MaintenanceVisitController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\PushDeviceController;
 use App\Http\Controllers\ActivityLogController;
@@ -64,6 +65,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::prefix('admin')->middleware('role:admin')->group(function () {
         Route::get('/activity-logs', [ActivityLogController::class, 'index'])->middleware('access:activity.view');
         Route::get('/dashboard', [ApiDashboardController::class, 'admin'])->middleware('access:dashboard.view');
+        Route::get('/schedule-delay-alerts', [ApiScheduleController::class, 'alerts'])->middleware('access:schedule.view');
         Route::get('/schedules', [ApiScheduleController::class, 'index'])->middleware('access:schedule.view');
         Route::get('/schedules/{schedule}', [ApiScheduleController::class, 'show'])->whereNumber('schedule')->middleware('access:schedule.view');
         Route::get('/team', [ApiDirectoryController::class, 'team'])->middleware('access:team.view');
@@ -111,6 +113,11 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/tickets/filter', [TicketController::class, 'filterIncidents'])->middleware('access:ticket.view');
         Route::get('/tickets', [TicketController::class, 'index'])->middleware('access:ticket.view');
         Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->middleware('access:ticket.view');
+        Route::get('/schedule-availability', [ApiScheduleController::class, 'availability'])->middleware('access:ticket.assign');
+        Route::get('/maintenance/options', [MaintenanceVisitController::class, 'options'])->middleware('access:ticket.assign');
+        Route::get('/maintenance', [MaintenanceVisitController::class, 'index'])->middleware('access:schedule.view');
+        Route::post('/maintenance', [MaintenanceVisitController::class, 'store'])->middleware('access:ticket.assign');
+        Route::post('/maintenance/{visit}/cancel', [MaintenanceVisitController::class, 'cancel'])->middleware('access:schedule.cancel');
         Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign'])->middleware('access:ticket.assign');
         Route::post('/schedules/{schedule}/cancel', [TicketController::class, 'cancelSchedule'])->middleware('access:schedule.cancel');
         Route::post('/tickets/{ticket}/close', [TicketController::class, 'close'])->middleware('access:ticket.close');
@@ -125,6 +132,8 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/tickets/{ticket}', [TicketController::class, 'show'])->middleware('access:work.ticket.view');
         Route::get('/schedules', [ApiScheduleController::class, 'index'])->middleware('access:work.schedule.view');
         Route::get('/schedules/{schedule}', [ApiScheduleController::class, 'show'])->middleware('access:work.schedule.view');
+        Route::get('/maintenance', [MaintenanceVisitController::class, 'index'])->middleware('access:work.schedule.view');
+        Route::patch('/maintenance/{visit}/status', [MaintenanceVisitController::class, 'updateStatus'])->middleware('access:work.schedule.acknowledge');
         Route::post('/schedules/{schedule}/acknowledge', [TicketController::class, 'acknowledgeSchedule'])->middleware('access:work.schedule.acknowledge');
         Route::patch('/tickets/{ticket}/status', [TicketController::class, 'staffUpdate']);
         Route::post('/tickets/{ticket}/status', [TicketController::class, 'staffUpdate']);

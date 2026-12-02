@@ -9,8 +9,10 @@ use App\Models\Category;
 use App\Models\Room;
 use App\Models\Ticket;
 use App\Models\TicketSchedule;
+use App\Models\MaintenanceVisit;
 use App\Models\User;
 use App\Support\PeriodRange;
+use App\Support\ScheduleDelayAlerts;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
@@ -58,7 +60,7 @@ class UiController extends Controller
             'admin' => [
                 'index' => 'dashboard.view', 'pages/incidents' => 'ticket.view',
                 'pages/ticket-detail' => 'ticket.view', 'pages/ticket-review' => 'ticket.view',
-                'pages/schedule' => 'schedule.view', 'pages/locations' => 'location.view',
+                'pages/schedule' => 'schedule.view', 'pages/maintenance' => 'schedule.view', 'pages/locations' => 'location.view',
                 'pages/building-detail' => 'location.view', 'pages/room-detail' => 'location.view',
                 'pages/campuses' => 'campus.view', 'pages/team' => 'team.view',
                 'pages/team-detail' => 'team.view', 'pages/users' => 'user.view',
@@ -102,14 +104,16 @@ class UiController extends Controller
                 'rejected' => 'Bị từ chối',
             ],
         ];
+        $data['scheduleDelayAlerts'] = $section === 'admin' && $request->user()->canAccessPermission('schedule.view')
+            ? ScheduleDelayAlerts::forManager($request->user(), $selectedCampusId) : collect();
         if ($section === 'admin' && in_array($path, ['pages/access-roles', 'pages/access-role-form'], true)) {
             abort_unless($request->user()->is_system_admin, 403);
-            $data['accessRoles'] = \App\Models\AccessRole::withCount(['users', 'permissions'])->orderBy('name')->get();
-            $data['accessPermissions'] = \App\Models\AccessPermission::orderBy('id')->get()->groupBy('module');
+            $data['accessRoles'] = \App\Models\AccessRole::where('audience', 'admin')->withCount(['users', 'permissions'])->orderBy('name')->get();
+            $data['accessPermissions'] = \App\Models\AccessPermission::where('audience', 'admin')->orderBy('id')->get()->groupBy('module');
             if ($path === 'pages/access-role-form') {
                 $data['accessRole'] = $request->filled('role')
-                    ? \App\Models\AccessRole::with('permissions')->findOrFail($request->integer('role'))
-                    : new \App\Models\AccessRole();
+                    ? \App\Models\AccessRole::where('audience', 'admin')->with('permissions')->findOrFail($request->integer('role'))
+                    : new \App\Models\AccessRole(['audience' => 'admin']);
             }
         }
         if ($section === 'admin' && $path === 'pages/campuses') {
@@ -319,7 +323,53 @@ class UiController extends Controller
                     ->orderBy('name')->get();
             }
         }
+        if ($section === 'admin' && $path === 'pages/maintenance') {
+            $data['maintenanceRooms'] = Room::with('building.campus')
+                ->when($selectedCampusId, fn ($query) => $query->whereHas('building', fn ($buildings) => $buildings->where('campus_id', $selectedCampusId)))
+                ->orderBy('name')->get();
+            $lastMaintenances = MaintenanceVisit::whereIn('room_id', $data['maintenanceRooms']->pluck('id'))
+                ->where('status', 'completed')->whereNotNull('completed_at')
+                ->selectRaw('room_id, MAX(completed_at) as last_completed_at')->groupBy('room_id')->get()->keyBy('room_id');
+            $data['maintenanceRooms']->each(function (Room $room) use ($lastMaintenances): void {
+                $last = $lastMaintenances->get($room->id)?->last_completed_at;
+                $lastAt = $last ? Carbon::parse($last) : null;
+                $days = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(today()) : null;
+                $room->setAttribute('last_maintenance_at', $lastAt);
+                $room->setAttribute('days_since_maintenance', $days);
+                $room->setAttribute('maintenance_due', $days === null || $days >= (int) $room->maintenance_interval_days);
+            });
+            $data['maintenanceBuildings'] = $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values();
+            $roomFilter = $request->validate(['room_id' => ['nullable', 'integer']])['room_id'] ?? null;
+            abort_if($roomFilter && ! $data['maintenanceRooms']->contains('id', (int) $roomFilter), 404);
+            $data['maintenanceRoomFilter'] = $roomFilter ? (int) $roomFilter : null;
+            $data['maintenanceStaff'] = User::with('campuses:id,name')->where('role', 'staff')
+                ->where('is_deleted', false)
+                ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $accessibleCampusIds))
+                ->when($selectedCampusId, fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($selectedCampusId)))
+                ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view'));
+            $data['maintenanceVisits'] = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name'])
+                ->when($roomFilter, fn ($query) => $query->where('room_id', $roomFilter))
+                ->when($request->filled('visit'), fn ($query) => $query->whereKey($request->integer('visit')))
+                ->orderByDesc('starts_at')->paginate(24)->withQueryString();
+        }
         if ($section === 'admin' && $path === 'pages/schedule') {
+            $data['maintenanceRooms'] = Room::with('building.campus')
+                ->whereHas('building', fn ($buildings) => $buildings->whereIn('campus_id', $accessibleCampusIds)
+                    ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId)))
+                ->orderBy('name')->get();
+            $data['maintenanceBuildings'] = $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values();
+            $data['maintenanceStaff'] = User::with('campuses:id,name')->where('role', 'staff')->where('is_deleted', false)
+                ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $accessibleCampusIds))
+                ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view'));
+            $data['maintenanceCalendarEvents'] = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name'])
+                ->where('starts_at', '>=', now()->subMonths(6))->orderBy('starts_at')->get()
+                ->map(fn (MaintenanceVisit $visit) => [
+                    'id' => $visit->id, 'date' => $visit->starts_at->format('Y-m-d'),
+                    'time' => ($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59') ? 'Cả ngày' : $visit->starts_at->format('H:i'), 'title' => $visit->title,
+                    'room' => $visit->room_name, 'building' => $visit->building_name,
+                    'staff_name' => $visit->staffMembers->pluck('name')->join(', ') ?: $visit->staff?->name, 'campus_name' => $visit->campus?->name,
+                    'status' => $visit->status,
+                ])->values();
             $data['schedules'] = TicketSchedule::with(['ticket.room.building', 'ticket.category', 'staff'])
                 ->where('status', '!=', 'cancelled')
                 ->when($selectedCampusId, fn ($query) => $query->whereHas('ticket', fn ($tickets) => $tickets->where('campus_id', $selectedCampusId)))
@@ -333,6 +383,7 @@ class UiController extends Controller
                 'room_name' => $schedule->ticket->room?->name ?: ($schedule->ticket->room_label ?: ($schedule->ticket->room?->code ?: 'Chưa xác định phòng')),
                 'date' => $schedule->starts_at->format('Y-m-d'),
                 'time' => $schedule->starts_at->format('H:i'),
+                'duration_minutes' => $schedule->ends_at ? (int) $schedule->starts_at->diffInMinutes($schedule->ends_at) : 60,
                 'staff_id' => $schedule->staff_id,
                 'staff_name' => $schedule->staff->name,
                 'category_id' => $schedule->ticket->category_id,
@@ -361,7 +412,8 @@ class UiController extends Controller
             $data['scheduleCounts'] = [
                 'today' => TicketSchedule::where('status', '!=', 'cancelled')
                     ->when($selectedCampusId, fn ($query) => $query->whereHas('ticket', fn ($tickets) => $tickets->where('campus_id', $selectedCampusId)))
-                    ->whereDate('starts_at', today())->count(),
+                    ->whereDate('starts_at', today())->count()
+                    + MaintenanceVisit::where('status', '!=', 'cancelled')->whereDate('starts_at', today())->count(),
                 'unassigned' => Ticket::when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
                     ->pendingAssignment()
                     ->whereDoesntHave('schedules', fn($query) => $query->where('status', '!=', 'cancelled'))
@@ -369,7 +421,8 @@ class UiController extends Controller
                 'staff' => \App\Models\User::where('role', 'staff')->where('is_deleted', false)->count(),
                 'completed_today' => Ticket::whereIn('status', ['resolved', 'closed'])
                     ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
-                    ->whereDate('resolved_at', today())->count(),
+                    ->whereDate('resolved_at', today())->count()
+                    + MaintenanceVisit::where('status', 'completed')->whereDate('completed_at', today())->count(),
             ];
         }
         if ($section === 'admin' && $path === 'pages/categories') {
@@ -421,7 +474,7 @@ class UiController extends Controller
                 ->when($selectedCampusId, fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($selectedCampusId)))
                 ->orderBy('role')->orderBy('name')->get();
             $data['managementUsers'] = $data['teamUsers']->where('role', 'admin');
-            $roleQuery = \App\Models\AccessRole::orderBy('name')
+            $roleQuery = \App\Models\AccessRole::where('audience', 'admin')->orderBy('name')
                 ->whereDoesntHave('permissions', fn ($permissions) => $permissions->where('slug', 'access.manage'));
             if (! $request->user()->is_system_admin) {
                 $roleQuery->whereDoesntHave('permissions', fn ($permissions) => $permissions->whereIn('slug', ['access.manage', 'access.assign']));
@@ -572,6 +625,12 @@ class UiController extends Controller
                     'schedules' => $schedules->filter(fn($schedule) => $schedule->starts_at->isSameDay($date))->values(),
                 ]);
             }
+            $data['maintenanceWeekVisits'] = MaintenanceVisit::with(['campus:id,name', 'staffMembers:id,name'])
+                ->where(fn ($query) => $query->where('staff_id', $request->user()->id)
+                    ->orWhereHas('staffMembers', fn ($members) => $members->where('users.id', $request->user()->id)))
+                ->where('status', '!=', 'cancelled')
+                ->whereBetween('starts_at', [$weekStart->copy()->startOfDay(), $weekEnd->copy()->endOfDay()])
+                ->orderBy('starts_at')->get();
             $data['schedules'] = $schedules;
             $data['weekDate'] = $weekDate;
             $data['weekStart'] = $weekStart;

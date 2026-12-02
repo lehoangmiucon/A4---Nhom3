@@ -30,10 +30,10 @@
     const isStaff = roleSelect.value === 'staff';
     categoryPicker.hidden = !isStaff;
     if (adminRolePicker) {
-      adminRolePicker.hidden = Boolean(editingUserId);
-      adminRolePicker.querySelectorAll('[data-role-audience]').forEach((label) => {
-        label.hidden = label.dataset.roleAudience !== roleSelect.value;
-        label.querySelector('input').disabled = label.hidden;
+      adminRolePicker.hidden = Boolean(editingUserId) || isStaff;
+      adminRolePicker.querySelectorAll('input').forEach((input) => {
+        input.disabled = isStaff;
+        if (isStaff) input.checked = false;
       });
     }
     categoryPicker.disabled = !isStaff;
@@ -209,10 +209,7 @@
     permissionsUserId = button.dataset.userId;
     document.querySelector('#manager-permissions-name').textContent = button.dataset.userName;
     document.querySelector('#manager-permissions-title').textContent = button.dataset.userType === 'staff' ? 'Gán vai trò nhân viên' : 'Gán vai trò quản lý';
-    managerRoleForm.querySelectorAll('[data-role-audience]').forEach((label) => {
-      label.hidden = label.dataset.roleAudience !== (button.dataset.userType || 'admin');
-      label.querySelector('input').disabled = label.hidden;
-    });
+    managerRoleForm.querySelectorAll('[name="access_role_ids"]').forEach((input) => { input.disabled = false; });
     const roleIds = (button.dataset.userRoleIds || '').split(',').filter(Boolean);
     managerRoleForm.querySelectorAll('[name="access_role_ids"]').forEach((input) => {
       input.checked = roleIds.includes(input.value);

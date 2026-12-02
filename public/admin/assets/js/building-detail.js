@@ -5,7 +5,81 @@
   const floorFilter = document.querySelector('#room-floor-filter');
   const rows = [...document.querySelectorAll('#building-room-list tr')];
   const deleteButton = document.querySelector('[data-delete-building]');
+  const editButton = document.querySelector('[data-edit-building]');
+  const editDialog = document.querySelector('#building-edit-dialog');
+  const editForm = document.querySelector('#building-edit-form');
+  const editName = document.querySelector('#edit-building-name');
+  const editDescription = document.querySelector('#edit-building-description');
   const feedback = document.querySelector('#building-detail-feedback');
+
+  function showFeedback(message, state = 'success') {
+    if (!feedback) return;
+    feedback.textContent = message;
+    feedback.dataset.state = state;
+    feedback.hidden = false;
+  }
+
+  editButton?.addEventListener('click', () => {
+    editName.value = document.querySelector('#detail-building-name')?.textContent.trim() || '';
+    const description = document.querySelector('#detail-building-description')?.textContent.trim() || '';
+    editDescription.value = description === 'Chưa có mô tả.' ? '' : description;
+    editDialog?.showModal();
+    editName.focus();
+  });
+
+  document.querySelectorAll('[data-close-building-dialog]').forEach((button) => {
+    button.addEventListener('click', () => editDialog?.close());
+  });
+
+  editDialog?.addEventListener('click', (event) => {
+    if (event.target === editDialog) editDialog.close();
+  });
+
+  editForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!editButton || !editName.value.trim()) return;
+
+    const saveButton = editForm.querySelector('[type="submit"]');
+    if (saveButton) saveButton.disabled = true;
+    if (feedback) feedback.hidden = true;
+
+    try {
+      const response = await fetch(`${appBase}/api/admin/buildings/${encodeURIComponent(editButton.dataset.buildingId)}`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({
+          name: editName.value.trim(),
+          description: editDescription.value.trim() || null,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const validation = Object.values(result.errors || {}).flat().join(' ');
+        throw new Error(validation || result.message || 'Không thể cập nhật khu nhà.');
+      }
+
+      const building = result.data || {};
+      const name = building.name || editName.value.trim();
+      const description = building.description || '';
+      document.querySelector('#building-name').textContent = name;
+      document.querySelector('#detail-building-name').textContent = name;
+      document.querySelector('#detail-building-description').textContent = description || 'Chưa có mô tả.';
+      document.querySelector('#building-subtitle').textContent = `${document.querySelector('#detail-building-code')?.textContent.trim() || ''} · ${description}`;
+      document.querySelector('#detail-building-address').textContent = description || '—';
+      editDialog?.close();
+      showFeedback('Đã cập nhật thông tin khu nhà.');
+    } catch (error) {
+      showFeedback(error.message || 'Không thể kết nối máy chủ.', 'error');
+    } finally {
+      if (saveButton) saveButton.disabled = false;
+    }
+  });
 
   function filterRooms() {
     const query = (search?.value || '').trim().toLocaleLowerCase('vi');

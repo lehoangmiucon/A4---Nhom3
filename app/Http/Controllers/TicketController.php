@@ -9,6 +9,7 @@ use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\TicketLog;
 use App\Models\TicketSchedule;
+use App\Support\ScheduleAvailability;
 use App\Models\User;
 use App\Notifications\TicketActivity;
 use App\Services\ImageStorage;
@@ -443,6 +444,7 @@ class TicketController extends Controller
         $data = $request->validate([
             'staff_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'staff')->where('is_deleted', 0)],
             'scheduled_at' => ['required', 'date', 'after_or_equal:now'],
+            'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:480', 'multiple_of:15'],
             'note' => ['required', 'string', 'max:2000'],
             'schedule_id' => ['nullable', 'integer', Rule::exists('ticket_schedules', 'id')->where('ticket_id', $ticket->id)],
         ], [
@@ -468,38 +470,84 @@ class TicketController extends Controller
                 'staff_id' => 'Nhân viên này chưa được gán danh mục sự cố phù hợp với phiếu.',
             ]);
         }
-        abort_unless(in_array($ticket->status, ['new', 'reopened', 'assigned'], true), 422, 'Chỉ có thể phân công phiếu đang chờ tiếp nhận hoặc cần xử lý lại.');
         $oldStatus = $ticket->status;
         $previousStaffId = $ticket->assigned_to_id;
         $selectedSchedule = null;
+        $overdueReassignment = false;
         if (!empty($data['schedule_id'])) {
             $selectedSchedule = $ticket->schedules()->findOrFail($data['schedule_id']);
-            abort_if($selectedSchedule->starts_at?->lt(today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể thay đổi phân công.');
-            if ($selectedSchedule->status === 'cancelled') abort(422, 'Lịch này đã bị hủy. Hãy tạo lịch mới cho phiếu.');
+            if ($selectedSchedule->status === 'cancelled' || $selectedSchedule->cancelled_at) {
+                abort(422, 'Lịch này đã bị hủy. Hãy tạo lịch mới cho phiếu.');
+            }
+            if ($selectedSchedule->ends_at?->lt(now()) && $ticket->status === 'in_progress') {
+                // The old acknowledged slot remains in history; a reassignment gets a fresh slot.
+                $overdueReassignment = true;
+                $selectedSchedule = null;
+                $data['schedule_id'] = null;
+            } else {
+                abort_if($selectedSchedule->starts_at?->lt(today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể thay đổi phân công.');
+            }
         }
+        abort_unless(in_array($ticket->status, ['new', 'reopened', 'assigned'], true) || $overdueReassignment, 422, 'Chỉ có thể phân công phiếu đang chờ tiếp nhận hoặc phiếu đang xử lý đã quá giờ.');
 
         $staffChanged = $previousStaffId && (int) $previousStaffId !== (int) $data['staff_id'];
         $scheduleTimeChanged = filled($data['scheduled_at'] ?? null)
             && (! $selectedSchedule
                 || ! $selectedSchedule->starts_at
                 || ! $selectedSchedule->starts_at->equalTo(\Illuminate\Support\Carbon::parse($data['scheduled_at'])));
+        $durationChanged = isset($data['duration_minutes']) && $selectedSchedule?->ends_at
+            && (int) $selectedSchedule->starts_at->diffInMinutes($selectedSchedule->ends_at) !== (int) $data['duration_minutes'];
         $acknowledgedScheduleIsBeingChanged = $selectedSchedule?->status === 'acknowledged'
-            && ($staffChanged || (int) $selectedSchedule->staff_id !== (int) $data['staff_id'] || $scheduleTimeChanged);
+            && ($staffChanged || (int) $selectedSchedule->staff_id !== (int) $data['staff_id'] || $scheduleTimeChanged || $durationChanged);
 
         if ($acknowledgedScheduleIsBeingChanged || ($staffChanged && $ticket->schedules()
             ->where('status', 'acknowledged')
             ->whereNull('cancelled_at')
+            ->where(function ($query) {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>=', now());
+            })
             ->exists())) {
             abort(422, 'Nhân viên đã xác nhận đang trên đường. Hãy hủy lịch đã xác nhận trước khi phân công lại.');
         }
-        DB::transaction(function () use ($ticket, $data, $oldStatus, $previousStaffId, $request) {
-            $ticket->update(['assigned_to_id' => $data['staff_id'], 'status' => 'assigned']);
+        $start = \Illuminate\Support\Carbon::parse($data['scheduled_at']);
+        $previousDuration = $selectedSchedule?->ends_at && $selectedSchedule?->starts_at
+            ? (int) $selectedSchedule->starts_at->diffInMinutes($selectedSchedule->ends_at)
+            : 60;
+        $duration = (int) ($data['duration_minutes'] ?? $previousDuration);
+        $end = $start->copy()->addMinutes($duration);
+        $nextStatus = $oldStatus === 'in_progress' ? 'in_progress' : 'assigned';
+        DB::transaction(function () use ($ticket, $data, $oldStatus, $nextStatus, $previousStaffId, $scheduleTimeChanged, $request, $start, $end) {
+            // Serialize changes for one technician so simultaneous managers cannot book the same slot.
+            User::whereKey($data['staff_id'])->lockForUpdate()->firstOrFail();
+            $candidateSlots = [[$start, $end]];
+            if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
+                $ticket->schedules()->where('status', '!=', 'cancelled')
+                    ->whereDate('starts_at', '>=', today())->get()
+                    ->each(function (TicketSchedule $schedule) use (&$candidateSlots, $data): void {
+                        if ((int) $schedule->id === (int) ($data['schedule_id'] ?? 0)) return;
+                        $slotStart = $schedule->starts_at;
+                        $slotEnd = $schedule->ends_at ?? $slotStart->copy()->addHour();
+                        $candidateSlots[] = [$slotStart, $slotEnd];
+                    });
+            }
+            foreach ($candidateSlots as [$slotStart, $slotEnd]) {
+                $conflict = ScheduleAvailability::findConflict((int) $data['staff_id'], $slotStart, $slotEnd, $ticket->id);
+                if ($conflict) {
+                    throw ValidationException::withMessages(['scheduled_at' => sprintf(
+                        'Nhân viên đã có lịch %s từ %s đến %s. Vui lòng chọn giờ hoặc nhân viên khác (cần cách nhau 15 phút).',
+                        $conflict->ticket?->ticket_number ?? '#'.$conflict->ticket_id,
+                        $conflict->starts_at->format('d/m H:i'),
+                        ($conflict->ends_at ?? $conflict->starts_at->copy()->addHour())->format('H:i')
+                    )]);
+                }
+            }
+            $ticket->update(['assigned_to_id' => $data['staff_id'], 'status' => $nextStatus]);
             if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
                 $ticket->schedules()->where('status', '!=', 'cancelled')
                     ->whereDate('starts_at', '>=', today())->get()
                     ->each(fn (TicketSchedule $schedule) => $schedule->update(['staff_id' => $data['staff_id']]));
             }
-            if ($oldStatus !== 'assigned' || (int) $previousStaffId !== (int) $data['staff_id']) TicketLog::create(['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'from_status' => $oldStatus, 'to_status' => 'assigned', 'note' => $data['note'] ?? 'Quản lý đã phân công nhân viên.']);
+            if ($oldStatus !== $nextStatus || (int) $previousStaffId !== (int) $data['staff_id'] || $scheduleTimeChanged) TicketLog::create(['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'from_status' => $oldStatus, 'to_status' => $nextStatus, 'note' => $data['note'] ?? 'Quản lý đã phân công nhân viên.']);
             if (!empty($data['scheduled_at'])) {
                 $schedule = !empty($data['schedule_id'])
                     ? $ticket->schedules()->findOrFail($data['schedule_id'])
@@ -509,8 +557,8 @@ class TicketController extends Controller
                 }
                 $schedule->fill([
                     'staff_id' => $data['staff_id'],
-                    'starts_at' => $data['scheduled_at'],
-                    'ends_at' => now()->parse($data['scheduled_at'])->addHour(),
+                    'starts_at' => $start,
+                    'ends_at' => $end,
                     'note' => $data['note'] ?? null,
                 ])->save();
             }
@@ -521,8 +569,11 @@ class TicketController extends Controller
                 $oldStatus !== 'assigned' || (int) $previousStaffId !== (int) $data['staff_id'],
             );
         });
-        $payload = ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'assigned', 'message' => 'Bạn được phân công xử lý phiếu.'];
+        $payload = ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => $nextStatus, 'message' => 'Bạn được phân công xử lý phiếu.'];
         Notification::send(User::whereKey($data['staff_id'])->get(), new TicketActivity([...$payload, 'message' => empty($data['scheduled_at']) ? 'Bạn được phân công xử lý phiếu.' : 'Bạn được phân công và có lịch xử lý mới.']));
+        if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
+            Notification::send(User::whereKey($previousStaffId)->get(), new TicketActivity([...$payload, 'message' => 'Lịch xử lý phiếu này đã được chuyển cho nhân viên khác.']));
+        }
         Notification::send(User::whereKey($ticket->reporter_id)->get(), new TicketActivity([...$payload, 'message' => 'Quản lý đã tiếp nhận và phân công phiếu của bạn.']));
         return response()->json(['message' => 'Đã phân công nhân viên.', 'data' => $ticket->fresh()->load('assignee:id,name')]);
     }

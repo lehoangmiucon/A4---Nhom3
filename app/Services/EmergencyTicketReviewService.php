@@ -9,6 +9,7 @@ use App\Models\TicketAiReview;
 use App\Models\TicketLog;
 use App\Models\TicketSchedule;
 use App\Models\User;
+use App\Support\ScheduleAvailability;
 use App\Notifications\TicketActivity;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
@@ -78,25 +79,32 @@ class EmergencyTicketReviewService
             ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
             ->pluck('staff_id');
 
+        $autoStart = now()->addMinute();
+        $autoEnd = $autoStart->copy()->addHour();
         $staff = User::query()
             ->where('role', 'staff')
             ->where('is_deleted', false)
             ->whereHas('categories', fn ($query) => $query->whereKey($ticket->category_id))
+            ->whereHas('campuses', fn ($query) => $query->whereKey($ticket->campus_id))
             ->when($busyStaffIds->isNotEmpty(), fn ($query) => $query->whereNotIn('users.id', $busyStaffIds))
             ->withCount(['assignedTickets as active_ticket_count' => fn ($query) => $query->whereIn('status', ['assigned', 'in_progress'])])
             ->orderBy('active_ticket_count')
             ->orderBy('id')
-            ->first();
+            ->get()
+            ->first(fn (User $candidate) => ! ScheduleAvailability::findConflict(
+                $candidate->id, $autoStart, $autoEnd, $ticket->id));
 
         if (! $staff) {
             $this->recordManagerReview($ticket, $confidence, 'Không có nhân viên kỹ thuật còn hoạt động được gán danh mục phù hợp. '.$reason);
             return;
         }
 
-        $assigned = DB::transaction(function () use ($ticket, $staff, $confidence, $reason, $minutes): bool {
+        $assigned = DB::transaction(function () use ($ticket, $staff, $confidence, $reason, $minutes, $autoStart, $autoEnd): bool {
+            User::whereKey($staff->id)->lockForUpdate()->firstOrFail();
             $locked = Ticket::query()->whereKey($ticket->id)->lockForUpdate()->first();
             if (! $locked || $locked->priority !== 'urgent' || $locked->status !== 'new' || $locked->assigned_to_id) return false;
             if (TicketAiReview::query()->where('ticket_id', $locked->id)->exists()) return false;
+            if (ScheduleAvailability::findConflict($staff->id, $autoStart, $autoEnd, $locked->id)) return false;
 
             $note = 'Hệ thống tự phân công sau '.$minutes.' phút chưa được tiếp nhận. AI đánh giá phiếu khẩn cấp phù hợp (độ tin cậy '.number_format($confidence * 100, 0).'%). '.$reason;
             $locked->update(['assigned_to_id' => $staff->id, 'status' => 'assigned']);
@@ -111,8 +119,8 @@ class EmergencyTicketReviewService
             TicketSchedule::create([
                 'ticket_id' => $locked->id,
                 'staff_id' => $staff->id,
-                'starts_at' => now()->addMinute(),
-                'ends_at' => now()->addHour(),
+                'starts_at' => $autoStart,
+                'ends_at' => $autoEnd,
                 'note' => $note,
                 'status' => 'scheduled',
             ]);
@@ -131,7 +139,7 @@ class EmergencyTicketReviewService
                     'confidence' => $confidence,
                     'review_minutes' => $minutes,
                     'reason' => $reason,
-                    'schedule_starts_at' => now()->addMinute()->toIso8601String(),
+                    'schedule_starts_at' => $autoStart->toIso8601String(),
                 ],
             ]);
 

@@ -905,3 +905,6 @@ html,body{max-width:100%;overflow-x:clip}
 
 #manager-role-picker [data-role-audience][hidden],
 [data-admin-role-picker] [data-role-audience][hidden]{display:none!important}
+.sidebar .side-nav>.nav-caption,.sidebar .side-nav>.nav-link,.sidebar .side-nav>.nav-group{flex:0 0 auto}
+.sidebar .side-nav>.nav-link{min-height:45px}
+.sidebar .nav-group>.group-link{flex:0 0 auto}

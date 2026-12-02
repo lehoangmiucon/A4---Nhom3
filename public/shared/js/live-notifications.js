@@ -40,8 +40,9 @@
         playNotificationSound();
         const payload = item.payload || {};
         const isChat = payload.type === 'chat';
+        const isMaintenance = payload.type === 'maintenance';
         const isTicket = !isChat && (payload.type === 'ticket' || item.ticket_id || payload.ticket_id);
-        const accent = isChat ? '#78d5ff' : isTicket ? '#ffd08a' : '#b8cee2';
+        const accent = isChat ? '#78d5ff' : isMaintenance ? '#65ddba' : isTicket ? '#ffd08a' : '#b8cee2';
         const background = isChat
             ? 'linear-gradient(135deg,#12486e,#102f4b)'
             : isTicket
@@ -68,7 +69,7 @@
         const copy = document.createElement('span');
         Object.assign(copy.style, { minWidth: '0', flex: '1', display: 'block' });
         const badge = document.createElement('small');
-        badge.textContent = isChat ? 'TIN NHẮN MỚI' : isTicket ? 'PHIẾU SỰ CỐ' : 'THÔNG BÁO HELPDESK';
+        badge.textContent = isChat ? 'TIN NHẮN MỚI' : isMaintenance ? 'LỊCH BẢO TRÌ' : isTicket ? 'PHIẾU SỰ CỐ' : 'THÔNG BÁO HELPDESK';
         Object.assign(badge.style, { display: 'block', marginBottom: '2px', color: accent, fontSize: '9px', fontWeight: '800', letterSpacing: '.8px' });
         const heading = document.createElement('strong');
         heading.style.display = 'block';
@@ -86,6 +87,11 @@
             const root = endpoint.replace(/\/api\/notifications.*$/, '');
             if (payload.type === 'chat' && payload.conversation_id) {
                 window.location.href = `${root}/messages?conversation_id=${encodeURIComponent(payload.conversation_id)}`;
+                return;
+            }
+            if (isMaintenance) {
+                window.location.href = script.dataset.notificationsPage.includes('/admin/')
+                    ? root + '/admin/pages/maintenance' : root + '/staff/schedule';
                 return;
             }
             window.location.href = payload.type === 'chat'

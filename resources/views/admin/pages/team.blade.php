@@ -203,7 +203,7 @@
                 @forelse($staffUsers as $teamUser)
                 <tr data-team-row data-team-role="staff" data-team-status="{{ $teamUser->is_deleted ? 'locked' : ($teamUser->email_verified_at ? 'active' : 'unverified') }}" data-team-categories="{{ $teamUser->categories->pluck('id')->implode(',') }}" data-team-phone="{{ $teamUser->phone }}" data-team-search="{{ $teamUser->name }} {{ $teamUser->email }} {{ $teamUser->phone }}">
                     <td><b>{{ $teamUser->name }}</b><br><small>{{ $teamUser->email }}</small><br><small>{{ $teamUser->phone ?: 'Chưa có số điện thoại' }}</small><br><small>Cơ sở được cấp: {{ $teamUser->campuses->pluck('name')->join(', ') }}</small></td>
-                    <td>{{ $teamUser->accessRoles->pluck('name')->join(', ') ?: 'Nhân viên kỹ thuật' }}</td>
+                    <td>Quyền công việc mặc định</td>
                     <td>
                         <div class="staff-category-tags">@forelse($teamUser->categories as $category)<span style="--staff-category-color:{{ $category->color ?? '#64748B' }}">{{ $category->name }}</span>@empty<span class="staff-category-empty">Chưa gán danh mục</span>@endforelse</div>
                     </td>
@@ -214,9 +214,6 @@
                             <a class="button button-secondary team-detail-button" href="{{ url('/admin/pages/team-detail?user='.$teamUser->id) }}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Chi tiết</a>
                             @if($currentUser->canAccessPermission('staff.edit'))
                             <button class="button button-secondary staff-edit-button" type="button" data-edit-team data-user-id="{{ $teamUser->id }}" data-user-role="staff" data-user-name="{{ $teamUser->name }}" data-user-email="{{ $teamUser->email }}" data-user-phone="{{ $teamUser->phone }}" data-user-categories='@json($teamUser->categories->pluck("id"))' data-user-campus-ids='@json($teamUser->campuses->pluck("id"))'><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa</button>
-                            @endif
-                            @if($currentUser->is_system_admin && ! $teamUser->is($currentUser) && $currentUser->canManageCampusMember($teamUser))
-                            <button class="button button-secondary" type="button" data-edit-permissions data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-user-type="staff" data-user-role-ids="{{ $teamUser->accessRoles->pluck('id')->implode(',') }}"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Cấp quyền</button>
                             @endif
                             @if($currentUser->canAccessPermission('staff.status'))
                             <button class="button {{ $teamUser->is_deleted ? 'button-secondary' : 'button-danger' }} staff-lock-button" type="button" data-toggle-account data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-locked="{{ (int) $teamUser->is_deleted }}"><i class="fa-solid {{ $teamUser->is_deleted ? 'fa-lock-open' : 'fa-lock' }}" aria-hidden="true"></i> {{ $teamUser->is_deleted ? 'Mở khóa' : 'Khóa' }}</button>
@@ -255,7 +252,7 @@
             </div>
         </fieldset>
         @if($currentUser->is_system_admin)
-        <fieldset class="staff-category-picker" data-admin-role-picker hidden><legend>Vai trò truy cập</legend><p>Chọn một hoặc nhiều vai trò để cấp quyền ngay khi tạo tài khoản.</p><div class="staff-category-options">@foreach($accessRoles as $role)<label data-role-audience="{{ $role->audience }}"><input type="checkbox" name="access_role_ids" value="{{ $role->id }}" @checked(in_array($role->name, ['Quản lý', 'Nhân viên kỹ thuật']))><span>{{ $role->name }}</span></label>@endforeach</div></fieldset>
+        <fieldset class="staff-category-picker" data-admin-role-picker hidden><legend>Vai trò truy cập</legend><p>Vai trò quản lý chỉ dành cho tài khoản quản lý; nhân viên dùng quyền công việc mặc định.</p><div class="staff-category-options">@foreach($accessRoles as $role)<label><input type="checkbox" name="access_role_ids" value="{{ $role->id }}" @checked(in_array($role->name, ['Quản lý', 'Nhân viên kỹ thuật']))><span>{{ $role->name }}</span></label>@endforeach</div></fieldset>
         @endif
         <fieldset class="staff-category-picker" data-staff-category-picker>
             <legend>Danh mục sự cố có thể xử lý <b>*</b></legend>
@@ -279,7 +276,7 @@
             <p>Chọn một hoặc nhiều vai trò. Quyền của các vai trò được cộng lại trong phạm vi cơ sở đã cấp.</p>
             <div class="staff-category-options" id="manager-role-picker">
                 @foreach($accessRoles as $role)
-                    <label data-role-audience="{{ $role->audience }}"><input type="checkbox" value="{{ $role->id }}" name="access_role_ids"><span>{{ $role->name }}</span></label>
+                    <label><input type="checkbox" value="{{ $role->id }}" name="access_role_ids"><span>{{ $role->name }}</span></label>
                 @endforeach
             </div>
         </fieldset>
