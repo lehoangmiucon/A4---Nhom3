@@ -118,6 +118,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/maintenance', [MaintenanceVisitController::class, 'index'])->middleware('access:maintenance.view');
         Route::post('/maintenance', [MaintenanceVisitController::class, 'store'])->middleware('access:maintenance.create');
         Route::post('/maintenance/{visit}/cancel', [MaintenanceVisitController::class, 'cancel'])->middleware('access:maintenance.cancel');
+        Route::patch('/maintenance/{visit}/status', [MaintenanceVisitController::class, 'updateStatus'])->middleware('access:maintenance.update');
         Route::post('/tickets/{ticket}/assign', [TicketController::class, 'assign'])->middleware('access:ticket.assign');
         Route::post('/schedules/{schedule}/cancel', [TicketController::class, 'cancelSchedule'])->middleware('access:schedule.cancel');
         Route::post('/tickets/{ticket}/close', [TicketController::class, 'close'])->middleware('access:ticket.close');

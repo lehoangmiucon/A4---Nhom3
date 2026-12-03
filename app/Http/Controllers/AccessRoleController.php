@@ -86,9 +86,9 @@ class AccessRoleController extends Controller
             throw ValidationException::withMessages(['permission_ids' => 'Quyền không phù hợp với loại tài khoản đã chọn.']);
         }
         $selectedPermissionSlugs = AccessPermission::whereIn('id', $data['permission_ids'] ?? [])->pluck('slug');
-        if ($selectedPermissionSlugs->contains(fn (string $slug) => in_array($slug, ['maintenance.create', 'maintenance.cancel'], true))
+        if ($selectedPermissionSlugs->contains(fn (string $slug) => in_array($slug, ['maintenance.create', 'maintenance.cancel', 'maintenance.update'], true))
             && ! $selectedPermissionSlugs->contains('maintenance.view')) {
-            throw ValidationException::withMessages(['permission_ids' => 'Quyền tạo hoặc hủy ca bảo trì cần đi kèm quyền xem bảo trì phòng.']);
+            throw ValidationException::withMessages(['permission_ids' => 'Quyền cập nhật tiến độ, tạo hoặc hủy ca bảo trì cần đi kèm quyền xem bảo trì phòng.']);
         }
         return $data;
     }

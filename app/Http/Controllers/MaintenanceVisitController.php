@@ -159,8 +159,12 @@ class MaintenanceVisitController extends Controller
 
     public function updateStatus(Request $request, MaintenanceVisit $visit): JsonResponse
     {
-        abort_unless((int) $visit->staff_id === (int) $request->user()->id
-            || $visit->staffMembers()->whereKey($request->user()->id)->exists(), 403);
+        $isManager = $request->user()->role === 'admin'
+            && $request->user()->canAccessPermission('maintenance.update')
+            && $request->user()->accessibleCampusIds()->contains((int) $visit->campus_id);
+        $isAssignedStaff = (int) $visit->staff_id === (int) $request->user()->id
+            || $visit->staffMembers()->whereKey($request->user()->id)->exists();
+        abort_unless($isManager || $isAssignedStaff, 403);
         $data = $request->validate([
             'status' => ['required', 'in:in_progress,completed'],
             'result' => ['nullable', 'string', 'max:3000'],
