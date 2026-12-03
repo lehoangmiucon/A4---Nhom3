@@ -13,6 +13,7 @@
 .maintenance-building-list{display:grid;gap:3px;max-height:170px;overflow:auto;border:1px solid #d2e1ef;border-radius:9px;padding:8px 10px}.maintenance-building-option{display:flex!important;flex-direction:row!important;align-items:center;gap:9px!important;padding:7px}.maintenance-building-option input{width:16px!important;min-width:16px!important;min-height:16px!important;padding:0!important}.maintenance-field-hint{color:#7b8fa4;font-size:11px;font-weight:400}
 .maintenance-feedback{color:#a52626;font-weight:700;margin:10px 0}.maintenance-item{border:1px solid #e1eaf3;border-radius:12px;padding:15px;margin-top:10px;display:grid;grid-template-columns:1fr auto;gap:8px}
 .maintenance-item strong{color:#15395a}.maintenance-item small{color:#66819b;display:block;margin-top:5px}.maintenance-status{display:inline-block;padding:5px 9px;border-radius:99px;background:#e7f3ff;color:#1374bc;font-weight:700;font-size:12px}.maintenance-status.in_progress{background:#fff1d9;color:#9b6400}.maintenance-status.completed{background:#e5f7ed;color:#1b8051}.maintenance-status.cancelled{background:#f3f4f6;color:#6b7280}
+.maintenance-item-actions{display:flex;align-items:flex-start;gap:8px}.maintenance-item-details{grid-column:1/-1}.maintenance-item-details summary{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid #dce8f4;border-radius:8px;background:#f8fbfe;color:#286d9e;font-size:12px;font-weight:700;cursor:pointer;list-style:none}.maintenance-item-details summary::-webkit-details-marker{display:none}.maintenance-item-details[open] summary{background:#edf7ff}.maintenance-detail-body{display:grid;gap:9px;margin-top:10px;padding:12px;border:1px solid #e3edf6;border-radius:9px;background:#fbfdff}.maintenance-detail-body strong{display:block;margin-bottom:3px;color:#365677;font-size:11px}.maintenance-detail-body p{margin:0;color:#66819b;font-size:12px;line-height:1.6}.maintenance-result{margin:0!important;color:#365677!important}
 .maintenance-result{margin-top:8px;color:#35516d;white-space:pre-wrap}.maintenance-cancel{border:1px solid #f1c4c4;background:#fff;color:#b83232;border-radius:8px;padding:7px 10px;cursor:pointer;margin-top:8px}.maintenance-empty{padding:26px;color:#69839c;text-align:center}.maintenance-room-filter{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:0 0 14px}.maintenance-room-filter label{display:grid;gap:6px;flex:1 1 240px;color:#365677;font-size:13px;font-weight:700}.maintenance-room-filter select{min-height:42px;max-width:100%;padding:8px 11px;border:1px solid #d2e1ef;border-radius:9px;background:#fff;color:#183b5d;font:inherit}.maintenance-room-filter .button{min-height:42px}.maintenance-pagination{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:18px;color:#68809a;font-size:13px}.maintenance-pagination a{color:#147fc5;font-weight:700;text-decoration:none}.maintenance-pagination strong{color:#274869}
 @media(max-width:960px){.maintenance-layout{grid-template-columns:1fr}}@media(max-width:600px){.maintenance-form{grid-template-columns:1fr}.maintenance-panel{padding:16px}}
 </style>
@@ -32,7 +33,7 @@
 @endif
 <div class="maintenance-layout">
     @if($currentUser->canAccessPermission('ticket.assign'))
-    <section class="maintenance-panel"><h2>Tạo ca bảo trì</h2><p>Chọn một hoặc nhiều dãy trong cùng cơ sở, nhiều phòng, nhân viên và ngày. Mỗi phòng sẽ có lịch sử bảo trì riêng; không cần chọn giờ.</p>
+    <section class="maintenance-panel"><h2>Tạo ca bảo trì</h2><p>Chọn một hoặc nhiều dãy trong cùng cơ sở, nhiều phòng, nhân viên và ngày. Mỗi phòng có lịch sử riêng; một nhân viên cập nhật sẽ đồng bộ trạng thái cả đợt.</p>
         <form class="maintenance-form" id="maintenance-form">
             <div class="wide"><label>Dãy / tòa nhà *</label><div class="maintenance-building-list" data-maintenance-buildings>@foreach($maintenanceBuildings as $building)<label class="maintenance-building-option" data-campus="{{ $building->campus_id }}"><input type="checkbox" value="{{ $building->id }}" data-maintenance-building>{{ $building->campus?->name }} · {{ $building->name }}</label>@endforeach</div><small class="maintenance-field-hint">Có thể chọn nhiều dãy cùng một cơ sở. Bỏ chọn các dãy cũ trước khi chuyển cơ sở.</small></div>
             <div class="wide maintenance-room-field"><label>Phòng cần bảo trì *</label><div class="maintenance-room-list" data-maintenance-rooms>@foreach($maintenanceRooms as $room)<label class="maintenance-room-option" data-building="{{ $room->building_id }}" data-campus="{{ $room->building->campus_id }}"><input type="checkbox" name="room_ids[]" value="{{ $room->id }}" data-interval="{{ $room->maintenance_interval_days }}">{{ $room->code ?: $room->name }} · {{ $room->name }}</label>@endforeach</div></div>
@@ -62,12 +63,22 @@
         </form>
         <p>{{ $maintenanceVisits->total() }} lần bảo trì{{ $maintenanceRoomFilter ? ' trong phòng đã chọn' : ' trong các phòng' }}.</p>
         @forelse($maintenanceVisits as $visit)
-        <article class="maintenance-item" id="maintenance-{{ $visit->id }}"><div><strong>{{ $visit->title }}</strong> <span class="maintenance-status {{ $visit->status }}">{{ ['scheduled' => 'Đã lên lịch', 'in_progress' => 'Đang thực hiện', 'completed' => 'Đã hoàn thành', 'cancelled' => 'Đã hủy'][$visit->status] ?? $visit->status }}</span>
-            <small>{{ $visit->campus?->name }} · {{ $visit->building_name }} · {{ $visit->room_name }}</small>
-            <small>@if($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59'){{ $visit->starts_at->format('d/m/Y') }} · Cả ngày @else{{ $visit->starts_at->format('d/m/Y H:i') }} – {{ $visit->ends_at->format('H:i') }} @endif· {{ $visit->staffMembers->pluck('name')->join(', ') ?: $visit->staff?->name }}</small>
-            @if($visit->instructions)<small>{{ $visit->instructions }}</small>@endif
-            @if($visit->result)<p class="maintenance-result"><b>Kết quả:</b> {{ $visit->result }}</p>@endif
-        </div><div>@if($visit->status === 'scheduled' && $currentUser->canAccessPermission('schedule.cancel'))<button type="button" class="maintenance-cancel" data-cancel-maintenance="{{ $visit->id }}">Hủy ca</button>@endif</div></article>
+        <article class="maintenance-item" id="maintenance-{{ $visit->id }}">
+            <div><strong>{{ $visit->title }}</strong> <span class="maintenance-status {{ $visit->status }}">{{ ['scheduled' => 'Đã lên lịch', 'in_progress' => 'Đang thực hiện', 'completed' => 'Đã hoàn thành', 'cancelled' => 'Đã hủy'][$visit->status] ?? $visit->status }}</span>
+                <small>{{ $visit->campus?->name }} · {{ $visit->building_name }} · {{ $visit->room_name }}</small>
+                <small>@if($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59'){{ $visit->starts_at->format('d/m/Y') }} · Cả ngày @else{{ $visit->starts_at->format('d/m/Y H:i') }} – {{ $visit->ends_at->format('H:i') }} @endif · {{ $visit->staffMembers->pluck('name')->join(', ') ?: $visit->staff?->name }}</small>
+            </div>
+            <div class="maintenance-item-actions">@if($visit->status === 'scheduled' && $currentUser->canAccessPermission('schedule.cancel'))<button type="button" class="maintenance-cancel" data-cancel-maintenance="{{ $visit->id }}">Hủy ca</button>@endif</div>
+            <details class="maintenance-item-details">
+                <summary><i class="fa-regular fa-eye" aria-hidden="true"></i> Xem chi tiết ca</summary>
+                <div class="maintenance-detail-body">
+                    <div><strong>Hướng dẫn / hạng mục kiểm tra</strong><p>{{ $visit->instructions ?: 'Chưa có hướng dẫn được ghi.' }}</p></div>
+                    @if($visit->started_at)<div><strong>Bắt đầu thực hiện</strong><p>{{ $visit->started_at->format('d/m/Y H:i') }}</p></div>@endif
+                    @if($visit->completed_at)<div><strong>Hoàn thành</strong><p>{{ $visit->completed_at->format('d/m/Y H:i') }}</p></div>@endif
+                    <div><strong>Kết quả bảo trì</strong><p>{{ $visit->result ?: 'Chưa có kết quả được ghi nhận.' }}</p></div>
+                </div>
+            </details>
+        </article>
         @empty<p class="maintenance-empty">Chưa có ca bảo trì nào trong phạm vi này.</p>@endforelse
         @if($maintenanceVisits->hasPages())
         <nav class="maintenance-pagination" aria-label="Trang lịch bảo trì">

@@ -9,6 +9,7 @@ use App\Notifications\TicketActivity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -99,7 +100,8 @@ class MaintenanceVisitController extends Controller
             $start = Carbon::parse($data['starts_at']);
             $end = $start->copy()->addMinutes((int) $data['duration_minutes']);
         }
-        $visits = DB::transaction(function () use ($request, $data, $rooms, $roomIds, $staffIds, $campusId, $start, $end) {
+        $batchId = (string) Str::uuid();
+        $visits = DB::transaction(function () use ($request, $data, $rooms, $roomIds, $staffIds, $campusId, $start, $end, $batchId) {
             Room::whereIn('id', $roomIds)->orderBy('id')->lockForUpdate()->get();
             $created = collect();
             foreach ($roomIds as $roomId) {
@@ -109,7 +111,7 @@ class MaintenanceVisitController extends Controller
                     $room->save();
                 }
                 $visit = MaintenanceVisit::create([
-                    'campus_id' => $campusId, 'room_id' => $room->id, 'room_name' => $room->name,
+                    'batch_id' => $batchId, 'campus_id' => $campusId, 'room_id' => $room->id, 'room_name' => $room->name,
                     'building_name' => $room->building->name, 'staff_id' => $staffIds->first(),
                     'created_by_id' => $request->user()->id, 'title' => $data['title'],
                     'instructions' => $data['instructions'] ?? null, 'starts_at' => $start,
@@ -163,33 +165,44 @@ class MaintenanceVisitController extends Controller
             'status' => ['required', 'in:in_progress,completed'],
             'result' => ['nullable', 'string', 'max:3000'],
         ]);
-        if ($data['status'] === 'in_progress') {
-            abort_unless($visit->status === 'scheduled', 422, 'Ca bảo trì không thể bắt đầu.');
-            $allDay = $visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59';
-            abort_unless($allDay ? $visit->starts_at->lte(now()) : $visit->starts_at->lte(now()->addMinutes(30)), 422, 'Ca bảo trì chưa đến ngày bắt đầu.');
-            $changed = MaintenanceVisit::whereKey($visit->id)->where('status', 'scheduled')
-                ->update(['status' => 'in_progress', 'started_at' => now()]);
-            abort_unless($changed === 1, 422, 'Ca bảo trì đã được cập nhật ở nơi khác.');
-            $visit->refresh();
-        } else {
-            abort_unless($visit->status === 'in_progress', 422, 'Hãy bắt đầu ca trước khi hoàn thành.');
-            if (blank($data['result'] ?? null)) {
-                throw ValidationException::withMessages(['result' => 'Vui lòng ghi kết quả bảo trì.']);
-            }
-            $changed = MaintenanceVisit::whereKey($visit->id)->where('status', 'in_progress')
-                ->update(['status' => 'completed', 'completed_at' => now(), 'result' => trim($data['result'])]);
-            abort_unless($changed === 1, 422, 'Ca bảo trì đã được cập nhật ở nơi khác.');
-            $visit->refresh();
+        if ($data['status'] === 'completed' && blank($data['result'] ?? null)) {
+            throw ValidationException::withMessages(['result' => 'Vui lòng ghi kết quả bảo trì.']);
         }
+        abort_unless($visit->status === ($data['status'] === 'in_progress' ? 'scheduled' : 'in_progress'), 422,
+            $data['status'] === 'in_progress' ? 'Ca bảo trì không thể bắt đầu.' : 'Hãy bắt đầu ca trước khi hoàn thành.');
+        $batchIds = $visit->batch_id
+            ? MaintenanceVisit::where('batch_id', $visit->batch_id)->pluck('id')
+            : collect([$visit->id]);
+        $batchVisits = DB::transaction(function () use ($data, $visit, $batchIds) {
+            $lockedVisits = MaintenanceVisit::whereIn('id', $batchIds)->orderBy('id')->lockForUpdate()->get();
+            $activeVisits = $lockedVisits->where('status', '!=', 'cancelled')->values();
+            abort_unless($activeVisits->isNotEmpty(), 404);
+            if ($data['status'] === 'in_progress') {
+                abort_unless($activeVisits->every(fn (MaintenanceVisit $item) => $item->status === 'scheduled'), 422, 'Ca chung đã được cập nhật ở nơi khác.');
+                $allDay = $visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59';
+                abort_unless($allDay ? $visit->starts_at->lte(now()) : $visit->starts_at->lte(now()->addMinutes(30)), 422, 'Ca bảo trì chưa đến ngày bắt đầu.');
+                $changed = MaintenanceVisit::whereIn('id', $activeVisits->pluck('id'))->where('status', 'scheduled')
+                    ->update(['status' => 'in_progress', 'started_at' => now()]);
+            } else {
+                abort_unless($activeVisits->every(fn (MaintenanceVisit $item) => $item->status === 'in_progress'), 422, 'Ca chung chưa được bắt đầu hoặc đã được cập nhật ở nơi khác.');
+                $changed = MaintenanceVisit::whereIn('id', $activeVisits->pluck('id'))->where('status', 'in_progress')
+                    ->update(['status' => 'completed', 'completed_at' => now(), 'result' => trim($data['result'])]);
+            }
+            abort_unless($changed === $activeVisits->count(), 422, 'Không thể cập nhật toàn bộ ca chung. Vui lòng tải lại trang.');
+            return MaintenanceVisit::whereIn('id', $batchIds)->orderBy('id')->get();
+        });
+        $visit->refresh();
+        $activeBatchVisits = $batchVisits->where('status', '!=', 'cancelled')->values();
+        $roomSummary = $activeBatchVisits->map(fn (MaintenanceVisit $item) => $item->building_name.' · '.$item->room_name)->unique()->implode(', ');
         User::where('role', 'admin')->where('is_deleted', false)
             ->where(fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($visit->campus_id))
                 ->orWhereDoesntHave('campuses'))
             ->get()->each(fn (User $manager) => $manager->notify(new TicketActivity([
                 'type' => 'maintenance',
-                'message' => $request->user()->name.' đã '.($visit->status === 'completed' ? 'hoàn thành' : 'bắt đầu').' bảo trì '.$visit->room_name.'.',
+                'message' => $request->user()->name.' đã '.($visit->status === 'completed' ? 'hoàn thành' : 'bắt đầu').' ca bảo trì chung ('.$activeBatchVisits->count().' phòng): '.$roomSummary.'.',
                 'notification_title' => 'Cập nhật bảo trì phòng', 'maintenance_visit_id' => $visit->id, 'maintenance_date' => $visit->starts_at->toDateString(),
                 'campus_id' => $visit->campus_id,
             ])));
-        return response()->json(['message' => 'Đã cập nhật ca bảo trì.', 'data' => $visit->fresh()]);
+        return response()->json(['message' => 'Đã cập nhật trạng thái cho ca bảo trì chung gồm '.$activeBatchVisits->count().' phòng.', 'data' => $visit->fresh()]);
     }
 }

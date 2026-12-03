@@ -12,7 +12,7 @@ class MaintenanceVisit extends Model
     use ScopesToAccessibleCampuses;
 
     protected $fillable = [
-        'campus_id', 'room_id', 'room_name', 'building_name', 'staff_id', 'created_by_id',
+        'batch_id', 'campus_id', 'room_id', 'room_name', 'building_name', 'staff_id', 'created_by_id',
         'title', 'instructions', 'starts_at', 'ends_at', 'status', 'started_at',
         'completed_at', 'cancelled_at', 'result',
     ];

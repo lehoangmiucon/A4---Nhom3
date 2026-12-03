@@ -70,7 +70,7 @@
             </div>
         </section>
         <section class="role-card staff-week-card" style="margin-top:18px">
-            <div class="staff-week-heading"><div><span class="role-kicker">BẢO TRÌ PHÒNG</span><h2>Ca bảo trì trong tuần</h2><p>{{ $maintenanceWeekVisits->count() }} ca được giao</p></div></div>
+            <div class="staff-week-heading"><div><span class="role-kicker">BẢO TRÌ PHÒNG</span><h2>Ca bảo trì trong tuần</h2><p>{{ $maintenanceWeekVisits->count() }} phòng được giao · Một nhân viên cập nhật sẽ đồng bộ trạng thái cả đợt.</p></div></div>
             @forelse($maintenanceWeekVisits as $visit)
                 <article class="staff-week-event" id="maintenance-{{ $visit->id }}" style="display:block;margin:10px 0;padding:15px">
                     <time><i class="fa-regular fa-clock"></i> @if($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59'){{ $visit->starts_at->format('d/m/Y') }} · Cả ngày @else{{ $visit->starts_at->format('d/m H:i') }} – {{ $visit->ends_at->format('H:i') }}@endif</time>
