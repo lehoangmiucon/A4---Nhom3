@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 class ScheduleDelayAlerts
 {
-    public static function forManager(User $manager, ?int $selectedCampusId = null): Collection
+    public static function forManager(User $manager, ?int $selectedCampusId = null, bool $includeMaintenance = true): Collection
     {
         $campusIds = $manager->accessibleCampusIds()->map(fn ($id) => (int) $id);
         if ($selectedCampusId !== null) {
@@ -47,7 +47,7 @@ class ScheduleDelayAlerts
                 ];
             });
 
-        $maintenanceAlerts = MaintenanceVisit::withoutGlobalScope('accessible_campuses')
+        $maintenanceAlerts = $includeMaintenance ? MaintenanceVisit::withoutGlobalScope('accessible_campuses')
             ->with(['staff:id,name', 'staffMembers:id,name'])
             ->whereIn('campus_id', $campusIds)
             ->where('status', 'in_progress')->where('ends_at', '<', now())
@@ -59,9 +59,9 @@ class ScheduleDelayAlerts
                     'staff' => $visit->staffMembers->pluck('name')->join(', ') ?: ($visit->staff?->name ?? 'Chưa xác định'),
                     'campus' => $campusNames[$visit->campus_id] ?? 'Cơ sở',
                     'ends_at' => $visit->ends_at,
-                    'url' => url('/admin/pages/maintenance?visit='.$visit->id.'#maintenance-'.$visit->id),
+                    'url' => url('/admin/pages/maintenance-detail?visit='.$visit->id),
                 ];
-            });
+            }) : collect();
 
         return $ticketAlerts->concat($maintenanceAlerts)
             ->sortBy(fn (array $alert) => $alert['ends_at']->timestamp)->values();

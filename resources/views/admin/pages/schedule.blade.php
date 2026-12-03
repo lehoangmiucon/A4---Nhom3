@@ -17,7 +17,7 @@ Lịch phân công · Helpdesk trường học
                         <p class="eyebrow">ĐIỀU PHỐI CÔNG VIỆC</p>
                         <h1>Lịch phân công kỹ thuật</h1>
                         <p>Sắp xếp thời gian xử lý và phân công phiếu cho nhân viên kỹ thuật.</p>
-                    </div><a class="button button-secondary" href="{{ url('/admin/pages/maintenance') }}">Lịch bảo trì phòng</a>@if($currentUser->canAccessPermission('ticket.assign'))<button class="button button-primary" type="button" data-open-assignment>＋ Phân công phiếu</button>@endif
+                    </div>@if($currentUser->canAccessPermission('maintenance.view'))<a class="button button-secondary" href="{{ url('/admin/pages/maintenance') }}">Lịch bảo trì phòng</a>@endif @if($currentUser->canAccessPermission('ticket.assign'))<button class="button button-primary" type="button" data-open-assignment>＋ Phân công phiếu</button>@endif
                 </section>
                 <div data-schedule-delay-alerts data-url="{{ url('/api/admin/schedule-delay-alerts') }}">
                     @include('admin.partials.schedule-delay-alerts')
@@ -60,7 +60,7 @@ Lịch phân công · Helpdesk trường học
                     <script type="application/json" id="schedule-event-data">@json($scheduleEvents)</script>
                     <script type="application/json" id="maintenance-event-data">@json($maintenanceCalendarEvents)</script>
                     <div class="calendar-legend" aria-label="Màu theo danh mục lỗi">@forelse($categories as $category)<span><i class="legend-color" style="background:{{ $category->color ?? '#64748B' }}"></i>{{ $category->name }}</span>@empty<span>Chưa có danh mục lỗi.</span>@endforelse</div>
-                    <dialog class="calendar-modal" id="calendar-modal" aria-labelledby="calendar-modal-date" data-can-assign="{{ $currentUser->canAccessPermission('ticket.assign') ? '1' : '0' }}" data-can-cancel="{{ $currentUser->canAccessPermission('schedule.cancel') ? '1' : '0' }}">
+                    <dialog class="calendar-modal" id="calendar-modal" aria-labelledby="calendar-modal-date" data-can-assign="{{ $currentUser->canAccessPermission('ticket.assign') ? '1' : '0' }}" data-can-cancel="{{ $currentUser->canAccessPermission('schedule.cancel') ? '1' : '0' }}" data-can-maintenance-create="{{ $currentUser->canAccessPermission('maintenance.create') ? '1' : '0' }}">
                         <header class="modal-head"><span class="modal-calendar-icon"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i></span>
                             <form method="dialog"><button class="modal-close" aria-label="&#272;&#243;ng">×</button></form>
                         </header>
@@ -98,10 +98,10 @@ Lịch phân công · Helpdesk trường học
                             </div><p class="modal-assignment-feedback" data-maintenance-feedback role="alert" hidden></p></form>
                         </section>
                         <footer class="calendar-modal-footer" data-modal-details-actions>
-                            <form method="dialog"><button class="button button-secondary">&#272;&#243;ng</button></form><button class="button button-primary" type="button" data-modal-add @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ X&#7871;p l&#7883;ch ng&#224;y n&#224;y</button><button class="button button-secondary" type="button" data-modal-open-maintenance @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ Bảo trì phòng</button>
+                            <form method="dialog"><button class="button button-secondary">&#272;&#243;ng</button></form><button class="button button-primary" type="button" data-modal-add @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ X&#7871;p l&#7883;ch ng&#224;y n&#224;y</button><button class="button button-secondary" type="button" data-modal-open-maintenance @if(! $currentUser->canAccessPermission('maintenance.create')) hidden @endif>＋ Bảo trì phòng</button>
                         </footer>
-                        <footer class="calendar-modal-footer" data-modal-maintenance-actions hidden><button class="button button-secondary" type="button" data-maintenance-back>Quay lại</button><button class="button button-secondary" type="button" data-maintenance-switch-assignment>Chuyển sang phân công phiếu</button><button class="button button-primary" type="submit" form="calendar-maintenance-form">Lưu lịch bảo trì</button></footer>
-                        <footer class="calendar-modal-footer" data-modal-assignment-actions hidden><button class="button button-danger" type="button" data-modal-cancel-schedule hidden>H&#7911;y l&#7883;ch</button><button class="button button-secondary" type="button" data-modal-cancel>Quay l&#7841;i</button><button class="button button-secondary" type="button" data-modal-switch-maintenance>Chuyển sang bảo trì</button><button class="button button-primary" type="button" data-modal-save disabled @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>L&#432;u ph&#226;n c&#244;ng</button></footer>
+                        <footer class="calendar-modal-footer" data-modal-maintenance-actions hidden><button class="button button-secondary" type="button" data-maintenance-back>Quay lại</button><button class="button button-secondary" type="button" data-maintenance-switch-assignment>Chuyển sang phân công phiếu</button><button class="button button-primary" type="submit" form="calendar-maintenance-form" @if(! $currentUser->canAccessPermission('maintenance.create')) hidden @endif>Lưu lịch bảo trì</button></footer>
+                        <footer class="calendar-modal-footer" data-modal-assignment-actions hidden><button class="button button-danger" type="button" data-modal-cancel-schedule hidden>H&#7911;y l&#7883;ch</button><button class="button button-secondary" type="button" data-modal-cancel>Quay l&#7841;i</button><button class="button button-secondary" type="button" data-modal-switch-maintenance @if(! $currentUser->canAccessPermission('maintenance.create')) hidden @endif>Chuyển sang bảo trì</button><button class="button button-primary" type="button" data-modal-save disabled @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>L&#432;u ph&#226;n c&#244;ng</button></footer>
                     </dialog>
 @endsection
 

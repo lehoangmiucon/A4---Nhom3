@@ -2,6 +2,7 @@
   const modal = document.querySelector('#calendar-modal');
   const form = modal?.querySelector('#calendar-maintenance-form');
   if (!modal || !form) return;
+  const canCreateMaintenance = modal.dataset.canMaintenanceCreate === '1';
   const panel = modal.querySelector('[data-modal-maintenance]');
   const assignmentPanel = modal.querySelector('[data-modal-assignment]');
   const assignmentActions = modal.querySelector('[data-modal-assignment-actions]');
@@ -46,6 +47,7 @@
   let returnToAssignment = false;
   let maintenanceFormDate = '';
   function openMaintenance(fromAssignment) {
+    if (!canCreateMaintenance) return;
     const selectedDate = modal.dataset.selectedDate || '';
     if (!selectedDate) return;
     returnToAssignment = fromAssignment;

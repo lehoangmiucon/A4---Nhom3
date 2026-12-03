@@ -57,8 +57,8 @@
             <span class="nav-count" data-delay-count @if($scheduleDelayAlerts->isEmpty()) hidden @endif title="Công việc quá giờ dự kiến">{{ $scheduleDelayAlerts->count() > 99 ? '99+' : $scheduleDelayAlerts->count() }}</span>
         </a>
         @endif
-        @if(auth()->user()?->canAccessPermission('schedule.view'))
-        <a class="nav-link {{ $isCurrent(['pages/maintenance']) ? 'active' : '' }}" href="{{ url('/admin/pages/maintenance') }}">
+        @if(auth()->user()?->canAccessPermission('maintenance.view'))
+        <a class="nav-link {{ $isCurrent(['pages/maintenance', 'pages/maintenance-detail']) ? 'active' : '' }}" href="{{ url('/admin/pages/maintenance') }}">
             <i class="fa-solid fa-screwdriver-wrench nav-icon-fa" aria-hidden="true"></i><span>Bảo trì phòng</span>
         </a>
         @endif

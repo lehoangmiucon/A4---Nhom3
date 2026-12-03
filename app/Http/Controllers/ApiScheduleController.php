@@ -13,6 +13,9 @@ class ApiScheduleController extends Controller
 {
     public function alerts(Request $request)
     {
+        $canViewSchedules = $request->user()->canAccessPermission('schedule.view');
+        $canViewMaintenance = $request->user()->canAccessPermission('maintenance.view');
+        abort_unless($canViewSchedules || $canViewMaintenance, 403);
         $campusId = $request->input('campus_id');
         if ($campusId === null && $request->hasSession()) {
             $campusId = $request->session()->get('admin_campus_id');
@@ -22,7 +25,7 @@ class ApiScheduleController extends Controller
 
         return response()->view('admin.partials.schedule-delay-alerts', [
             'scheduleDelayAlerts' => ScheduleDelayAlerts::forManager(
-                $request->user(), $campusId !== null ? (int) $campusId : null
+                $request->user(), $campusId !== null ? (int) $campusId : null, $canViewMaintenance
             ),
         ])->header('Cache-Control', 'no-store');
     }

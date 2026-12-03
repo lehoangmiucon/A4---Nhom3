@@ -32,7 +32,7 @@
 </details>
 @endif
 <div class="maintenance-layout">
-    @if($currentUser->canAccessPermission('ticket.assign'))
+    @if($currentUser->canAccessPermission('maintenance.create'))
     <section class="maintenance-panel"><h2>Tạo ca bảo trì</h2><p>Chọn một hoặc nhiều dãy trong cùng cơ sở, nhiều phòng, nhân viên và ngày. Mỗi phòng có lịch sử riêng; một nhân viên cập nhật sẽ đồng bộ trạng thái cả đợt.</p>
         <form class="maintenance-form" id="maintenance-form">
             <div class="wide"><label>Dãy / tòa nhà *</label><div class="maintenance-building-list" data-maintenance-buildings>@foreach($maintenanceBuildings as $building)<label class="maintenance-building-option" data-campus="{{ $building->campus_id }}"><input type="checkbox" value="{{ $building->id }}" data-maintenance-building>{{ $building->campus?->name }} · {{ $building->name }}</label>@endforeach</div><small class="maintenance-field-hint">Có thể chọn nhiều dãy cùng một cơ sở. Bỏ chọn các dãy cũ trước khi chuyển cơ sở.</small></div>
@@ -68,7 +68,7 @@
                 <small>{{ $visit->campus?->name }} · {{ $visit->building_name }} · {{ $visit->room_name }}</small>
                 <small>@if($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59'){{ $visit->starts_at->format('d/m/Y') }} · Cả ngày @else{{ $visit->starts_at->format('d/m/Y H:i') }} – {{ $visit->ends_at->format('H:i') }} @endif · {{ $visit->staffMembers->pluck('name')->join(', ') ?: $visit->staff?->name }}</small>
             </div>
-            <div class="maintenance-item-actions"><a class="maintenance-detail-link" href="{{ url('/admin/pages/maintenance-detail?visit='.$visit->id) }}"><i class="fa-regular fa-eye" aria-hidden="true"></i> Xem chi tiết</a>@if($visit->status === 'scheduled' && $currentUser->canAccessPermission('schedule.cancel'))<button type="button" class="maintenance-cancel" data-cancel-maintenance="{{ $visit->id }}">Hủy ca</button>@endif</div>
+            <div class="maintenance-item-actions"><a class="maintenance-detail-link" href="{{ url('/admin/pages/maintenance-detail?visit='.$visit->id) }}"><i class="fa-regular fa-eye" aria-hidden="true"></i> Xem chi tiết</a>@if($visit->status === 'scheduled' && $currentUser->canAccessPermission('maintenance.cancel'))<button type="button" class="maintenance-cancel" data-cancel-maintenance="{{ $visit->id }}">Hủy ca</button>@endif</div>
         </article>
         @empty<p class="maintenance-empty">Chưa có ca bảo trì nào trong phạm vi này.</p>@endforelse
         @if($maintenanceVisits->hasPages())

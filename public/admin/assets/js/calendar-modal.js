@@ -726,7 +726,7 @@
         const link = document.createElement('a');
         link.className = 'button button-secondary modal-edit';
         link.textContent = 'Xem lịch bảo trì';
-        link.href = appBase + '/admin/pages/maintenance';
+        link.href = appBase + '/admin/pages/maintenance-detail?visit=' + encodeURIComponent(event.dataset.visitId || '');
         details.append(title, meta, badge);
         row.append(time, details, link);
         eventList.append(row);

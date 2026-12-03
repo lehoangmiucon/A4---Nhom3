@@ -31,7 +31,7 @@ Tổng quan · Helpdesk trường học
                             </p>
                         </div>
                     </section>
-                    @if($currentUser->canAccessPermission('schedule.view'))
+                    @if($currentUser->canAccessPermission('schedule.view') || $currentUser->canAccessPermission('maintenance.view'))
                     <div data-schedule-delay-alerts data-url="{{ url('/api/admin/schedule-delay-alerts') }}">
                         @include('admin.partials.schedule-delay-alerts')
                     </div>

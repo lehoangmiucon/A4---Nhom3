@@ -85,6 +85,11 @@ class AccessRoleController extends Controller
         if (AccessPermission::whereIn('id', $data['permission_ids'] ?? [])->where('audience', '!=', 'admin')->exists()) {
             throw ValidationException::withMessages(['permission_ids' => 'Quyền không phù hợp với loại tài khoản đã chọn.']);
         }
+        $selectedPermissionSlugs = AccessPermission::whereIn('id', $data['permission_ids'] ?? [])->pluck('slug');
+        if ($selectedPermissionSlugs->contains(fn (string $slug) => in_array($slug, ['maintenance.create', 'maintenance.cancel'], true))
+            && ! $selectedPermissionSlugs->contains('maintenance.view')) {
+            throw ValidationException::withMessages(['permission_ids' => 'Quyền tạo hoặc hủy ca bảo trì cần đi kèm quyền xem bảo trì phòng.']);
+        }
         return $data;
     }
 }
