@@ -753,17 +753,31 @@ class TicketController extends Controller
     }
     public function close(Request $request, Ticket $ticket): JsonResponse
     {
-        abort_unless($ticket->status === 'resolved', 422, 'Chỉ có thể xác nhận phiếu đã được nhân viên báo hoàn thành.');
-        abort_unless($ticket->repairAttachments()->exists(), 422, 'Phiếu chưa có ảnh minh chứng sửa chữa để quản lý kiểm tra.');
-        $hasAcknowledgedSchedule = $ticket->schedules()
-            ->where('staff_id', $ticket->assigned_to_id)
-            ->where('status', 'acknowledged')
+        $currentActiveSchedule = $ticket->schedules()
+            ->where('status', '!=', 'cancelled')
             ->whereNull('cancelled_at')
-            ->exists();
-        abort_unless($hasAcknowledgedSchedule, 422, 'Không thể xác nhận hoàn thành: phiếu chưa có lịch xử lý được nhân viên xác nhận.');
-        $data = $request->validate(['note' => ['nullable', 'string', 'max:2000']]);
-        $this->transition($request, $ticket, 'closed', $data['note'] ?? 'Quản lý đã xác nhận kết quả.');
-        $this->notifyPeople($ticket, ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'closed', 'message' => 'Phiếu đã được quản lý xác nhận hoàn thành.']);
+            ->orderByDesc('starts_at')
+            ->first();
+        $closingOverdueWork = $ticket->status === 'in_progress'
+            && $currentActiveSchedule?->status === 'acknowledged'
+            && $currentActiveSchedule->ends_at?->isPast();
+        abort_unless($ticket->status === 'resolved' || $closingOverdueWork, 422, 'Chỉ có thể xác nhận phiếu đã hoàn thành hoặc đóng phiếu đang xử lý có lịch quá hạn.');
+        if ($ticket->status === 'resolved') {
+            abort_unless($ticket->repairAttachments()->exists(), 422, 'Phiếu chưa có ảnh minh chứng sửa chữa để quản lý kiểm tra.');
+            $hasAcknowledgedSchedule = $ticket->schedules()
+                ->where('staff_id', $ticket->assigned_to_id)
+                ->where('status', 'acknowledged')
+                ->whereNull('cancelled_at')
+                ->exists();
+            abort_unless($hasAcknowledgedSchedule, 422, 'Không thể xác nhận hoàn thành: phiếu chưa có lịch xử lý được nhân viên xác nhận.');
+        }
+        $data = $request->validate(['note' => [$closingOverdueWork ? 'required' : 'nullable', 'string', 'max:2000']]);
+        $closeNote = $data['note'] ?? 'Quản lý đã xác nhận kết quả.';
+        $this->transition($request, $ticket, 'closed', $closeNote);
+        $message = $closingOverdueWork
+            ? 'Quản lý đã đóng phiếu đang xử lý quá hạn. Lý do: '.$closeNote
+            : 'Phiếu đã được quản lý xác nhận hoàn thành.';
+        $this->notifyPeople($ticket, ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'closed', 'note' => $closingOverdueWork ? $closeNote : null, 'message' => $message]);
         return response()->json(['message' => 'Đã đóng phiếu.', 'data' => $ticket->fresh()]);
     }
 

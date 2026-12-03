@@ -908,3 +908,10 @@ html,body{max-width:100%;overflow-x:clip}
 .sidebar .side-nav>.nav-caption,.sidebar .side-nav>.nav-link,.sidebar .side-nav>.nav-group{flex:0 0 auto}
 .sidebar .side-nav>.nav-link{min-height:45px}
 .sidebar .nav-group>.group-link{flex:0 0 auto}
+
+.assignment-panel .ticket-overdue-close-form{display:grid;gap:10px;margin-top:15px;padding-top:15px;border-top:1px solid #edf1f5}
+.ticket-overdue-close-form .form-item{display:grid;gap:6px}
+.ticket-overdue-close-form .form-item>span{color:#526a81;font-size:12px;font-weight:600}
+.ticket-overdue-close-form textarea{width:100%;min-height:76px;padding:10px 12px;border:1px solid #dce6ef;border-radius:9px;background:#fff;color:#344b63;font:inherit;font-size:13px;resize:vertical}
+.ticket-overdue-close-form textarea:focus{outline:0;border-color:#65aade;box-shadow:0 0 0 3px #1686df15}
+.ticket-overdue-close-form .button{justify-content:center}

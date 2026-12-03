@@ -49,6 +49,9 @@ $currentSchedule = $ticket->schedules
 $overdueInProgress = $ticket->status === 'in_progress'
     && $currentSchedule?->ends_at
     && $currentSchedule->ends_at->isPast();
+$canCloseOverdue = $ticket->status === 'in_progress'
+    && $currentSchedule?->status === 'acknowledged'
+    && $currentSchedule->ends_at?->isPast();
 $currentScheduleDuration = $currentSchedule?->starts_at && $currentSchedule?->ends_at
     && $currentSchedule->ends_at->gt($currentSchedule->starts_at)
         ? (int) $currentSchedule->starts_at->diffInMinutes($currentSchedule->ends_at)
@@ -125,6 +128,15 @@ $assignmentScheduledAt = $overdueInProgress
                     <small><i class="fa-regular fa-bell" aria-hidden="true"></i> Nhân viên sẽ nhận thông báo khi cập nhật phân công.</small>
                     <button class="button button-primary" type="submit" disabled><i class="fa-regular fa-floppy-disk" aria-hidden="true"></i> {{ $ticket->assignee ? 'Lưu thay đổi phân công' : 'Tiếp nhận và phân công' }}</button>
                 </div>
+                <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
+            </form>
+            @endif
+            @if($canCloseOverdue && $currentUser->canAccessPermission('ticket.close'))
+            <form class="role-form ticket-overdue-close-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-confirm="Đóng phiếu đang xử lý quá hạn này? Nhân viên và người báo sự cố sẽ nhận được thông báo." data-success-message="Đã đóng phiếu quá hạn và lưu lý do vào lịch sử." data-reload-on-success="true">
+                <p class="assignment-form-title">Đóng phiếu quá hạn</p>
+                <p class="assignment-help">Quản lý có thể đóng trực tiếp phiếu quá hạn. Ghi rõ lý do để lưu vào lịch sử và thông báo cho nhân viên cùng người báo sự cố.</p>
+                <label class="form-item"><span>Lý do đóng phiếu <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Ghi rõ kết quả xác minh hoặc lý do đóng phiếu"></textarea></label>
+                <button class="button button-danger full-button" type="submit"><i class="fa-solid fa-lock" aria-hidden="true"></i> Đóng phiếu quá hạn</button>
                 <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
             </form>
             @endif
