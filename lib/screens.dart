@@ -5363,6 +5363,7 @@ class _SchedulePageState extends State<SchedulePage> {
   String? error;
   List<Map<String, dynamic>> schedules = [];
   List<Map<String, dynamic>> maintenance = [];
+  List<Map<String, dynamic>> maintenanceRoomStatus = [];
   List<Map<String, dynamic>> overdueSchedules = [];
   List<Map<String, dynamic>> overdueMaintenance = [];
   Timer? _overdueRefreshTimer;
@@ -5483,6 +5484,9 @@ class _SchedulePageState extends State<SchedulePage> {
           'from': overdueFrom,
           'to': todayString,
         }));
+        if (AppScope.stateOf(context).canAccessPermission('maintenance.create')) {
+          requests.add(api.get('/admin/maintenance/options'));
+        }
       }
       final results = await Future.wait(requests);
       schedules = asRows(results[0]);
@@ -5492,6 +5496,11 @@ class _SchedulePageState extends State<SchedulePage> {
           : [];
       overdueMaintenance = widget.isAdmin && results.length > 3
           ? asRows(results[3])
+          : [];
+      maintenanceRoomStatus = widget.isAdmin && results.length > 4
+          ? asRows(asMap(results[4])['data'] is Map
+              ? asMap(asMap(results[4])['data'])['rooms']
+              : null)
           : [];
     } catch (e) {
       error = readableError(e);
@@ -5562,6 +5571,15 @@ class _SchedulePageState extends State<SchedulePage> {
             for (final row in rooms) {
               if (row['id']?.toString() == roomId) selectedRoom = row;
             }
+            final lastMaintenanceDays = int.tryParse(
+              selectedRoom?['days_since_maintenance']?.toString() ?? '',
+            );
+            final overdueDays = int.tryParse(
+              selectedRoom?['days_overdue']?.toString() ?? '',
+            ) ?? 0;
+            final maintenanceInterval = int.tryParse(
+              selectedRoom?['maintenance_interval_days']?.toString() ?? '',
+            ) ?? 365;
             final campus = selectedRoom?['campus_id']?.toString();
             final availableStaff = staff.where((member) {
               final ids = member['campus_ids'];
@@ -5582,6 +5600,40 @@ class _SchedulePageState extends State<SchedulePage> {
                     )).toList(),
                     onChanged: (value) => update(() { roomId = value; staffId = null; }),
                   ),
+                  if (selectedRoom != null) ...[
+                    const SizedBox(height: 8),
+                    Card(
+                      color: selectedRoom?['maintenance_due'] == true
+                          ? Theme.of(context).colorScheme.errorContainer
+                          : Theme.of(context).colorScheme.surfaceContainerLow,
+                      child: ListTile(
+                        dense: true,
+                        leading: Icon(
+                          selectedRoom?['maintenance_due'] == true
+                              ? Icons.warning_amber_rounded
+                              : Icons.build_circle_outlined,
+                        ),
+                        title: Text(
+                          lastMaintenanceDays == null
+                              ? 'Chưa có lần bảo trì hoàn tất'
+                              : overdueDays > 0
+                                  ? 'Đã quá hạn $overdueDays ngày'
+                                  : selectedRoom?['maintenance_due'] == true
+                                      ? 'Đến hạn bảo trì hôm nay'
+                                      : '$lastMaintenanceDays ngày từ lần bảo trì gần nhất',
+                        ),
+                        subtitle: Text(
+                          'Chu kỳ bảo trì: $maintenanceInterval ngày' +
+                              (selectedRoom?['last_maintenance_at'] == null
+                                  ? ''
+                                  : ' · Lần gần nhất: ' +
+                                      displayDateTime(
+                                        selectedRoom?['last_maintenance_at'],
+                                      )),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     key: ValueKey('maintenance-staff-' + (roomId ?? 'none')),
@@ -5687,20 +5739,137 @@ class _SchedulePageState extends State<SchedulePage> {
     final status = visit['status']?.toString() ?? '';
     if (status != 'scheduled' && status != 'in_progress') return;
     final result = TextEditingController();
-    List<XFile> evidence = [];
+    final evidence = <XFile>[];
     if (status == 'in_progress') {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          title: const Text('Hoàn thành bảo trì'),
-          content: TextField(
-            controller: result, maxLines: 4,
-            decoration: const InputDecoration(labelText: 'Kết quả kiểm tra và công việc đã làm'),
+        builder: (dialog) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Gửi kết quả bảo trì'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: result,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Kết quả kiểm tra và công việc đã làm',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Ảnh minh chứng · ' +
+                              evidence.length.toString() +
+                              '/5',
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: evidence.length >= 5
+                            ? null
+                            : () async {
+                                try {
+                                  final selected =
+                                      await ImagePicker().pickMultiImage(
+                                    imageQuality: 85,
+                                    limit: 5 - evidence.length,
+                                  );
+                                  if (selected.isNotEmpty) {
+                                    update(() => evidence.addAll(
+                                          selected.take(5 - evidence.length),
+                                        ));
+                                  }
+                                } catch (e) {
+                                  if (mounted) {
+                                    toast(context, readableError(e));
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.add_a_photo_outlined),
+                        label: const Text('Thêm ảnh'),
+                      ),
+                    ],
+                  ),
+                  if (evidence.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      itemCount: evidence.length,
+                      itemBuilder: (context, index) {
+                        final photo = evidence[index];
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.file(
+                                File(photo.path),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const ColoredBox(
+                                  color: Colors.black12,
+                                  child: Icon(Icons.image_outlined),
+                                ),
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Material(
+                                  color: Colors.black54,
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    tooltip: 'Xóa ảnh',
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 32,
+                                      height: 32,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    onPressed: () => update(
+                                      () => evidence.removeAt(index),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    'Chọn ít nhất 1 và tối đa 5 ảnh. Có thể thêm ảnh nhiều lần hoặc xóa từng ảnh trước khi gửi.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Quay lại'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Gửi quản lý xác nhận'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Quay lại')),
-            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Hoàn thành')),
-          ],
         ),
       );
       if (ok != true) return;
@@ -5708,31 +5877,31 @@ class _SchedulePageState extends State<SchedulePage> {
         toast(context, 'Nhập kết quả bảo trì.');
         return;
       }
-      try {
-        evidence = await ImagePicker().pickMultiImage(imageQuality: 85, limit: 5);
-      } catch (e) {
-        if (mounted) toast(context, 'Không mở được thư viện ảnh: ${readableError(e)}');
-        return;
-      }
       if (evidence.isEmpty) {
-        if (mounted) toast(context, 'Chọn ít nhất một ảnh minh chứng.');
+        toast(context, 'Chọn ít nhất một ảnh minh chứng.');
         return;
       }
     }
     try {
       final api = AppScope.stateOf(context).api;
       if (status == 'scheduled') {
-        await api.patch('/staff/maintenance/' + visit['id'].toString() + '/status',
-          body: {'status': 'in_progress'});
+        await api.patch(
+          '/staff/maintenance/' + visit['id'].toString() + '/status',
+          body: {'status': 'in_progress'},
+        );
       } else {
-        await api.upload('/staff/maintenance/' + visit['id'].toString() + '/status',
+        await api.upload(
+          '/staff/maintenance/' + visit['id'].toString() + '/status',
           method: 'POST',
           fields: {'status': 'pending_review', 'result': result.text.trim()},
-          files: {'attachments[]': evidence});
+          files: {'attachments[]': evidence},
+        );
       }
       await load();
     } catch (e) {
       if (mounted) toast(context, readableError(e));
+    } finally {
+      result.dispose();
     }
   }
 
@@ -5850,6 +6019,9 @@ class _SchedulePageState extends State<SchedulePage> {
           }).toList()
         : <Map<String, dynamic>>[];
     final lateCount = lateTickets.length + lateMaintenance.length;
+    final dueRooms = maintenanceRoomStatus
+        .where((room) => room['maintenance_due'] == true)
+        .toList();
 
     return RefreshIndicator(
     onRefresh: load,
@@ -5977,6 +6149,45 @@ class _SchedulePageState extends State<SchedulePage> {
                   );
                 }),
               ],
+            ),
+          ),
+        if (dueRooms.isNotEmpty)
+          Card(
+            color: Theme.of(context).colorScheme.tertiaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${dueRooms.length} phòng đến hạn hoặc cần bảo trì',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  ...dueRooms.map((room) {
+                    final days = int.tryParse(
+                      room['days_since_maintenance']?.toString() ?? '',
+                    );
+                    final overdue = int.tryParse(
+                      room['days_overdue']?.toString() ?? '',
+                    ) ?? 0;
+                    final interval = int.tryParse(
+                      room['maintenance_interval_days']?.toString() ?? '',
+                    ) ?? 365;
+                    final detail = days == null
+                        ? 'Chưa có lần bảo trì hoàn tất · chu kỳ $interval ngày'
+                        : overdue > 0
+                            ? '$days ngày từ lần gần nhất · quá hạn $overdue ngày · chu kỳ $interval ngày'
+                            : 'Đến hạn hôm nay · $days ngày từ lần gần nhất · chu kỳ $interval ngày';
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.warning_amber_rounded),
+                      title: Text(room['label']?.toString() ?? 'Phòng'),
+                      subtitle: Text(detail),
+                    );
+                  }),
+                ],
+              ),
             ),
           ),
         if (widget.isAdmin &&
