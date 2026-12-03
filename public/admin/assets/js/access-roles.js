@@ -13,17 +13,21 @@
     sync();
   };
   const all = document.querySelector('[data-all-permissions]');
+  const allCount = document.querySelector('[data-all-permissions-count]');
   const groups = [...document.querySelectorAll('[data-group-toggle]')];
   const sync = () => {
     const relevant = visibleBoxes();
     const count = relevant.filter(box => box.checked).length;
+    if (allCount) allCount.textContent = `${relevant.length} thao tác`;
     all.checked = relevant.length > 0 && count === relevant.length;
     all.indeterminate = count > 0 && count < relevant.length;
     groups.forEach(group => {
       const items = visibleBoxes().filter(box => box.dataset.module === group.dataset.groupToggle);
       const selected = items.filter(box => box.checked).length;
-      group.checked = selected === items.length;
+      group.checked = items.length > 0 && selected === items.length;
       group.indeterminate = selected > 0 && selected < items.length;
+      const groupCount = group.closest('.access-group-heading')?.querySelector('small');
+      if (groupCount) groupCount.textContent = `${items.length} quyền`;
     });
   };
   all?.addEventListener('change', () => { visibleBoxes().forEach(box => box.checked = all.checked); sync(); });

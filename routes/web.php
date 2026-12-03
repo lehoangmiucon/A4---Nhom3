@@ -83,7 +83,11 @@ Route::middleware(['auth', 'account.active'])->group(function () {
         abort_unless($request->user()?->canAccessPermission('campus.status'), 403);
         abort_unless($request->user()->accessibleCampusIds()->contains($campus->id), 403);
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
-        abort_if(! $data['is_active'] && $campus->users()->whereIn('role', ['admin', 'staff'])->exists(), 422, 'Hãy chuyển thành viên sang cơ sở khác trước khi tạm dừng cơ sở này.');
+        if (! $data['is_active'] && $campus->users()->whereIn('role', ['admin', 'staff'])->exists()) {
+            return redirect(url('/admin/pages/campuses'))->withErrors([
+                'campus_status' => 'Hãy chuyển thành viên sang cơ sở khác trước khi tạm dừng cơ sở này.',
+            ]);
+        }
         $campus->update(['is_active' => $data['is_active']]);
         return redirect(url('/admin/pages/campuses'))->with('campus_updated', 'Đã cập nhật trạng thái cơ sở.');
     })->name('admin.campuses.status');
@@ -93,7 +97,17 @@ Route::middleware(['auth', 'account.active'])->group(function () {
     Route::delete('/admin/access-roles/{role}', [\App\Http\Controllers\AccessRoleController::class, 'destroy']);
 });
 
-Route::get('/', fn () => redirect(url('/auth/login')));
+Route::get('/', function (Request $request) {
+    if (! Auth::check()) {
+        return redirect(url('/auth/login'));
+    }
+    $target = match ($request->user()->role) {
+        'admin' => '/admin/index',
+        'staff' => '/staff/index',
+        default => '/customer/index',
+    };
+    return redirect(url($target));
+});
 Route::get('/index.html', fn () => redirect(url('/auth/login')));
 Route::get('/auth/{page}', function (string $page) {
     abort_unless(in_array($page, ['login', 'register', 'verify-otp', 'forgot-password'], true), 404);

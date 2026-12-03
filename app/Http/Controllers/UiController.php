@@ -191,7 +191,7 @@ class UiController extends Controller
 
         $period = PeriodRange::normalize($request->query('period', 'month'));
         [$periodStart, $periodEnd] = PeriodRange::bounds($period);
-        $campusId = $request->integer('campus_id') ?: ($request->session()->get('admin_campus_id') ?: null);
+        $campusId = $request->integer('campus_id') ?: ($request->hasSession() ? ($request->session()->get('admin_campus_id') ?: null) : null);
         $periodTickets = Ticket::whereBetween('created_at', [$periodStart, $periodEnd])
             ->when($campusId, fn ($query) => $query->where('campus_id', $campusId));
         $counts = (clone $periodTickets)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');

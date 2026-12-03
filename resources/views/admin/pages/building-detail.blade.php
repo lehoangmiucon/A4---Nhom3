@@ -34,7 +34,7 @@ Chi tiết khu nhà · Helpdesk trường học
 
                     </div>
                     @if($currentUser->canAccessPermission('location.edit') || $currentUser->canAccessPermission('location.delete'))
-                    <div class="building-overview-actions">@if($currentUser->canAccessPermission('location.edit'))<button class="button button-secondary" type="button" data-edit-building><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa khu nhà</button>@endif @if($currentUser->canAccessPermission('location.delete'))<button class="button button-danger" type="button" data-delete-building data-building-id="{{ $building->id }}" data-building-name="{{ $building->name }}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Xóa khu nhà</button>@endif</div>
+                    <div class="building-overview-actions">@if($currentUser->canAccessPermission('location.edit'))<button class="button button-secondary" type="button" data-edit-building data-building-id="{{ $building->id }}" data-building-code="{{ $building->code }}" data-building-name="{{ $building->name }}" data-building-description="{{ $building->description ?? '' }}"><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa khu nhà</button>@endif @if($currentUser->canAccessPermission('location.delete'))<button class="button button-danger" type="button" data-delete-building data-building-id="{{ $building->id }}" data-building-name="{{ $building->name }}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Xóa khu nhà</button>@endif</div>
                     @endif
                 </section>
                 <p class="api-feedback" id="building-detail-feedback" role="status" aria-live="polite" hidden></p>
@@ -90,8 +90,8 @@ Chi tiết khu nhà · Helpdesk trường học
                         <p class="eyebrow">CẬP NHẬT THÔNG TIN</p>
                         <h2 id="building-edit-title">Sửa thông tin khu nhà</h2>
                         <div class="form-grid">
+                            <div class="form-item full"><label for="edit-building-code">Mã khu nhà</label><input id="edit-building-code" required></div>
                             <div class="form-item full"><label for="edit-building-name">Tên khu nhà</label><input id="edit-building-name" required></div>
-                            <div class="form-item full"><label for="edit-building-address">Địa chỉ</label><input id="edit-building-address"></div>
                             <div class="form-item full"><label for="edit-building-description">Mô tả</label><textarea id="edit-building-description" rows="3"></textarea></div>
                         </div>
                         <footer><button class="button button-secondary" type="button" data-close-building-dialog>Hủy</button><button class="button button-primary" type="submit">Lưu thay đổi</button></footer>
@@ -122,5 +122,5 @@ Chi tiết khu nhà · Helpdesk trường học
 @endsection
 
 @section('scripts')
-<script src="../assets/js/building-detail.js?v=20261103-delete-building1"></script>
+<script src="../assets/js/building-detail.js?v=20261202-edit-building1"></script>
 @endsection
