@@ -30,7 +30,7 @@
 @if($roomsDue->isNotEmpty())
 <details class="maintenance-due-panel" aria-label="Phòng đến hạn bảo trì">
     <summary class="maintenance-due-heading"><span><strong>{{ $roomsDue->count() }} phòng đang đến hạn hoặc cần bảo trì</strong><small>Nhấn để xem lịch bảo trì từng phòng.</small></span><i class="maintenance-due-toggle" aria-hidden="true"></i></summary>
-    <div class="maintenance-due-list">@foreach($roomsDue as $room)<a href="{{ url('/admin/pages/maintenance') }}?room_id={{ $room->id }}">{{ $room->building->name }} · {{ $room->name }}<small>{{ $room->days_since_maintenance === null ? 'Chưa có lần bảo trì hoàn tất' : $room->days_since_maintenance.' ngày từ lần gần nhất' }} · chu kỳ {{ $room->maintenance_interval_days }} ngày</small></a>@endforeach</div>
+    <div class="maintenance-due-list">@foreach($roomsDue as $room)<a href="{{ url('/admin/pages/maintenance') }}?room_id={{ $room->id }}">{{ $room->building->name }} · {{ $room->name }}<small>{{ $room->days_since_maintenance === null ? 'Chưa có lần bảo trì hoàn tất' : $room->days_since_maintenance.' ngày từ lần gần nhất'.($room->days_overdue > 0 ? ' · quá hạn '. $room->days_overdue . ' ngày' : ($room->maintenance_due ? ' · đến hạn hôm nay' : '')) }} · chu kỳ {{ $room->maintenance_interval_days }} ngày</small></a>@endforeach</div>
 </details>
 @endif
 <div class="maintenance-layout">
@@ -115,7 +115,18 @@
 @endsection
 
 @section('scripts')
-<script>window.HELPDESK_MAINTENANCE_ROOMS = @json($maintenanceRooms->mapWithKeys(fn ($room) => [(string) $room->id => ['days' => $room->days_since_maintenance, 'due' => $room->maintenance_due, 'last' => $room->last_maintenance_at?->format('d/m/Y')]]));</script>
+@php
+$maintenanceRoomClientData = [];
+foreach ($maintenanceRooms as $room) {
+    $maintenanceRoomClientData[(string) $room->id] = [
+        'days' => $room->days_since_maintenance,
+        'overdue' => $room->days_overdue,
+        'due' => $room->maintenance_due,
+        'last' => $room->last_maintenance_at?->format('d/m/Y'),
+    ];
+}
+@endphp
+<script>window.HELPDESK_MAINTENANCE_ROOMS = @json($maintenanceRoomClientData);</script>
 <style>.maintenance-staff-list{border:1px solid #d2e1ef;border-radius:9px;padding:8px 10px;max-height:150px;overflow:auto;display:grid;gap:4px}.maintenance-staff-option{display:flex!important;flex-direction:row!important;align-items:center;gap:9px!important;font-weight:500!important;padding:6px}.maintenance-staff-option input{width:16px!important;min-width:16px!important;min-height:16px!important;padding:0!important}</style>
-<script src="{{ url('/admin/assets/js/maintenance.js?v=20261203-multi-building1') }}"></script>
+<script src="{{ url('/admin/assets/js/maintenance.js?v=20261203-maintenance-overdue1') }}"></script>
 @endsection

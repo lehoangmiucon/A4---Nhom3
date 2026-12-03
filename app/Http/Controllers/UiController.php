@@ -341,6 +341,7 @@ class UiController extends Controller
                 $days = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(today()) : null;
                 $room->setAttribute('last_maintenance_at', $lastAt);
                 $room->setAttribute('days_since_maintenance', $days);
+                $room->setAttribute('days_overdue', $days === null ? null : max(0, $days - (int) $room->maintenance_interval_days));
                 $room->setAttribute('maintenance_due',
                     ! $roomsWithActiveMaintenance->contains($room->id)
                     && ($days === null || $days >= (int) $room->maintenance_interval_days));

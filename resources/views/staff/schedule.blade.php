@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
     <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
-    <link rel="stylesheet" href="assets/css/schedule-week.css?v=20261203-maintenance-preview1">
+    <link rel="stylesheet" href="assets/css/schedule-week.css?v=20261203-maintenance-photos1">
 </head>
 <body class="staff-role-page role-page staff-week-page">
 <div class="role-shell">
@@ -88,8 +88,16 @@
                         <div class="staff-maintenance-form">
                         @if($visit->status === 'in_progress')
                             <label class="staff-maintenance-field">Kết quả bảo trì<textarea data-maintenance-result rows="4" maxlength="3000" required placeholder="Mô tả công việc đã thực hiện và tình trạng sau bảo trì">{{ $visit->result }}</textarea></label>
-                            <label class="staff-maintenance-field">Ảnh minh chứng <span>Chọn từ 1 đến 5 ảnh</span><input data-maintenance-files type="file" accept="image/*" multiple required></label>
-                            <div class="staff-maintenance-preview" data-maintenance-preview aria-live="polite" hidden></div>
+                            <div class="staff-maintenance-field staff-maintenance-photo-field">
+                                <span>Ảnh minh chứng <small>Chọn ít nhất 1, tối đa 5 ảnh</small></span>
+                                <input data-maintenance-files type="file" accept="image/*" multiple hidden>
+                                <div class="staff-maintenance-upload-controls">
+                                    <button class="staff-maintenance-add-photo" type="button" data-maintenance-add>＋ Thêm ảnh</button>
+                                    <span data-maintenance-file-count>0/5 ảnh</span>
+                                </div>
+                                <p class="staff-maintenance-file-feedback" data-maintenance-file-feedback role="status" hidden></p>
+                                <div class="staff-maintenance-preview" data-maintenance-preview aria-live="polite" hidden></div>
+                            </div>
                         @endif
                         <button class="role-button staff-maintenance-submit" type="button" data-maintenance-status="{{ $visit->status === 'scheduled' ? 'in_progress' : 'pending_review' }}" data-maintenance-id="{{ $visit->id }}">{{ $visit->status === 'scheduled' ? 'Bắt đầu bảo trì' : 'Gửi kết quả cho quản lý xác nhận' }}</button>
                         </div>
@@ -103,12 +111,14 @@
     </main>
 </div>
 <script>
+const maintenanceFilesByInput = new WeakMap();
 document.querySelectorAll('[data-maintenance-status]').forEach(button => button.addEventListener('click', async () => {
     const card = button.closest('.staff-maintenance-event');
     const result = card.querySelector('[data-maintenance-result]')?.value.trim() || '';
-    const files = card.querySelector('[data-maintenance-files]')?.files || [];
+    const fileInput = card.querySelector('[data-maintenance-files]');
+    const files = fileInput ? (maintenanceFilesByInput.get(fileInput) || []) : [];
     if (button.dataset.maintenanceStatus === 'pending_review' && (!result || files.length < 1 || files.length > 5)) {
-        alert('Nhập kết quả và chọn từ 1 đến 5 ảnh minh chứng.'); return;
+        alert('Nhập kết quả và chọn ít nhất 1, tối đa 5 ảnh minh chứng.'); return;
     }
     button.disabled = true;
     try {
@@ -117,7 +127,7 @@ document.querySelectorAll('[data-maintenance-status]').forEach(button => button.
         body.append('status', button.dataset.maintenanceStatus);
         if (button.dataset.maintenanceStatus === 'pending_review') {
             body.append('result', result);
-            Array.from(files).forEach(file => body.append('attachments[]', file));
+            files.forEach(file => body.append('attachments[]', file));
         }
         const response = await fetch(base + '/api/staff/maintenance/' + button.dataset.maintenanceId + '/status', {
             method: 'POST', credentials: 'same-origin',
@@ -126,19 +136,30 @@ document.querySelectorAll('[data-maintenance-status]').forEach(button => button.
             body,
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(Object.values(data.errors || {}).flat()[0] || data.message || 'Không thể cập nhật.');
+        if (!response.ok) throw new Error(Object.values(data.errors || {}).flat().join(' ') || data.message || 'Không thể cập nhật.');
         location.reload();
     } catch (error) { alert(error.message); button.disabled = false; }
 }));
 document.querySelectorAll('[data-maintenance-files]').forEach(input => {
-    const preview = input.closest('.staff-maintenance-form')?.querySelector('[data-maintenance-preview]');
-    if (!preview) return;
-    input.addEventListener('change', () => {
+    const form = input.closest('.staff-maintenance-form');
+    const preview = form?.querySelector('[data-maintenance-preview]');
+    const addButton = form?.querySelector('[data-maintenance-add]');
+    const count = form?.querySelector('[data-maintenance-file-count]');
+    const feedback = form?.querySelector('[data-maintenance-file-feedback]');
+    if (!preview || !addButton) return;
+    let selectedFiles = [];
+    maintenanceFilesByInput.set(input, selectedFiles);
+    const showFeedback = message => {
+        feedback.textContent = message;
+        feedback.hidden = !message;
+    };
+    const renderFiles = () => {
         preview.querySelectorAll('img').forEach(image => URL.revokeObjectURL(image.src));
         preview.replaceChildren();
-        const files = Array.from(input.files || []).filter(file => file.type.startsWith('image/')).slice(0, 5);
-        preview.hidden = files.length === 0;
-        files.forEach(file => {
+        preview.hidden = selectedFiles.length === 0;
+        count.textContent = selectedFiles.length + '/5 ảnh';
+        addButton.disabled = selectedFiles.length >= 5;
+        selectedFiles.forEach((file, index) => {
             const item = document.createElement('figure');
             item.className = 'staff-maintenance-preview-item';
             const image = document.createElement('img');
@@ -146,10 +167,47 @@ document.querySelectorAll('[data-maintenance-files]').forEach(input => {
             image.alt = file.name;
             const caption = document.createElement('figcaption');
             caption.textContent = file.name;
-            item.append(image, caption);
+            const remove = document.createElement('button');
+            remove.className = 'staff-maintenance-remove-photo';
+            remove.type = 'button';
+            remove.textContent = 'Xóa ảnh';
+            remove.setAttribute('aria-label', 'Xóa ảnh ' + file.name);
+            remove.addEventListener('click', () => {
+                URL.revokeObjectURL(image.src);
+                selectedFiles.splice(index, 1);
+                maintenanceFilesByInput.set(input, selectedFiles);
+                showFeedback('');
+                renderFiles();
+            });
+            item.append(image, caption, remove);
             preview.append(item);
         });
+    };
+    addButton.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+        const incoming = Array.from(input.files || []);
+        input.value = '';
+        let added = 0;
+        let rejectedType = false;
+        incoming.forEach(file => {
+            if (!file.type.startsWith('image/')) {
+                rejectedType = true;
+                return;
+            }
+            const duplicate = selectedFiles.some(existing =>
+                existing.name === file.name && existing.size === file.size && existing.lastModified === file.lastModified
+            );
+            if (duplicate || selectedFiles.length >= 5) return;
+            selectedFiles.push(file);
+            added += 1;
+        });
+        maintenanceFilesByInput.set(input, selectedFiles);
+        if (rejectedType) showFeedback('Chỉ có thể thêm tệp hình ảnh.');
+        else if (incoming.length > added && selectedFiles.length === 5) showFeedback('Đã đạt giới hạn 5 ảnh.');
+        else showFeedback('');
+        renderFiles();
     });
+    renderFiles();
 });
 </script>
 <script src="assets/js/staff.js?v=20261106-cleanup1"></script>

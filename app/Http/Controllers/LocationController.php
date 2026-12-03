@@ -25,9 +25,11 @@ class LocationController extends Controller
     public function createBuilding(Request $request): JsonResponse
     {
         abort_unless($request->user()->canAccessPermission('location.add'), 403);
+        $selectedCampusId = $request->session()->get('admin_campus_id');
+        $uniqueCampusId = $selectedCampusId ?: $request->input('campus_id') ?: $request->user()->accessibleCampusIds()->first();
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:40', 'unique:buildings,code'],
-            'name' => ['required', 'string', 'max:120'],
+            'code' => ['required', 'string', 'max:40', Rule::unique('buildings', 'code')->where('campus_id', $uniqueCampusId)],
+            'name' => ['required', 'string', 'max:120', Rule::unique('buildings', 'name')->where('campus_id', $uniqueCampusId)],
             'description' => ['nullable', 'string', 'max:500'],
             'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')->where('is_active', true)],
         ]);
@@ -48,8 +50,8 @@ class LocationController extends Controller
     {
         abort_unless($request->user()->canAccessPermission('location.edit'), 403);
         $data = $request->validate([
-            'code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('buildings', 'code')->ignore($building->id)],
-            'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('buildings', 'code')->where('campus_id', $request->input('campus_id', $building->campus_id))->ignore($building->id)],
+            'name' => ['sometimes', 'required', 'string', 'max:120', Rule::unique('buildings', 'name')->where('campus_id', $request->input('campus_id', $building->campus_id))->ignore($building->id)],
             'description' => ['nullable', 'string', 'max:500'],
             'campus_id' => ['sometimes', 'required', 'integer', Rule::exists('campuses', 'id')->where('is_active', true)],
         ]);
@@ -74,8 +76,8 @@ class LocationController extends Controller
     {
         abort_unless($request->user()->canAccessPermission('location.add'), 403);
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:40', Rule::unique('rooms', 'code')->where('building_id', $building->id)],
-            'name' => ['required', 'string', 'max:120'],
+            'code' => ['required', 'string', 'max:40', Rule::unique('rooms', 'code')->where(fn ($query) => $query->whereIn('building_id', Building::query()->select('id')->where('campus_id', $building->campus_id)))],
+            'name' => ['required', 'string', 'max:120', Rule::unique('rooms', 'name')->where(fn ($query) => $query->whereIn('building_id', Building::query()->select('id')->where('campus_id', $building->campus_id)))],
             'floor' => ['nullable', 'integer', 'min:0', 'max:99'],
         ]);
         $room = $building->rooms()->create([
@@ -91,8 +93,8 @@ class LocationController extends Controller
     {
         abort_unless($request->user()->canAccessPermission('location.edit'), 403);
         $data = $request->validate([
-            'code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('rooms', 'code')->where('building_id', $room->building_id)->ignore($room->id)],
-            'name' => ['sometimes', 'required', 'string', 'max:120'],
+            'code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('rooms', 'code')->where(fn ($query) => $query->whereIn('building_id', Building::query()->select('id')->where('campus_id', $room->building->campus_id)))->ignore($room->id)],
+            'name' => ['sometimes', 'required', 'string', 'max:120', Rule::unique('rooms', 'name')->where(fn ($query) => $query->whereIn('building_id', Building::query()->select('id')->where('campus_id', $room->building->campus_id)))->ignore($room->id)],
             'floor' => ['nullable', 'integer', 'min:0', 'max:99'],
         ]);
         $room->update($data);
