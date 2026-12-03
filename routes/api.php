@@ -135,6 +135,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/schedules/{schedule}', [ApiScheduleController::class, 'show'])->middleware('access:work.schedule.view');
         Route::get('/maintenance', [MaintenanceVisitController::class, 'index'])->middleware('access:work.schedule.view');
         Route::patch('/maintenance/{visit}/status', [MaintenanceVisitController::class, 'updateStatus'])->middleware('access:work.schedule.acknowledge');
+        Route::post('/maintenance/{visit}/status', [MaintenanceVisitController::class, 'updateStatus'])->middleware('access:work.schedule.acknowledge');
         Route::post('/schedules/{schedule}/acknowledge', [TicketController::class, 'acknowledgeSchedule'])->middleware('access:work.schedule.acknowledge');
         Route::patch('/tickets/{ticket}/status', [TicketController::class, 'staffUpdate']);
         Route::post('/tickets/{ticket}/status', [TicketController::class, 'staffUpdate']);

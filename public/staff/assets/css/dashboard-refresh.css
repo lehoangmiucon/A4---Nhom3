@@ -1002,3 +1002,4 @@
     }
 }
 .staff-calendar-panel[aria-busy="true"],#staff-ticket-list[aria-busy="true"]{opacity:.68;pointer-events:none;transition:opacity .16s ease}
+.staff-dashboard-page .staff-maintenance-dot{background:#d97706}

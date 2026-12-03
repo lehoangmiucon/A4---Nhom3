@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
     <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
-    <link rel="stylesheet" href="assets/css/schedule-week.css?v=20261106-week1">
+    <link rel="stylesheet" href="assets/css/schedule-week.css?v=20261203-maintenance-preview1">
 </head>
 <body class="staff-role-page role-page staff-week-page">
 <div class="role-shell">
@@ -69,18 +69,30 @@
                 @endforeach
             </div>
         </section>
-        <section class="role-card staff-week-card" style="margin-top:18px">
-            <div class="staff-week-heading"><div><span class="role-kicker">BẢO TRÌ PHÒNG</span><h2>Ca bảo trì trong tuần</h2><p>{{ $maintenanceWeekVisits->count() }} phòng được giao · Một nhân viên cập nhật sẽ đồng bộ trạng thái cả đợt.</p></div></div>
+        <section class="role-card staff-week-card staff-maintenance-card">
+            <div class="staff-week-heading"><div><span class="role-kicker">BẢO TRÌ PHÒNG</span><h2>Ca bảo trì trong tuần</h2><p>{{ $maintenanceWeekVisits->count() }} phòng được giao · Mỗi phòng có tiến độ và kết quả riêng.</p></div></div>
             @forelse($maintenanceWeekVisits as $visit)
-                <article class="staff-week-event" id="maintenance-{{ $visit->id }}" style="display:block;margin:10px 0;padding:15px">
-                    <time><i class="fa-regular fa-clock"></i> @if($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59'){{ $visit->starts_at->format('d/m/Y') }} · Cả ngày @else{{ $visit->starts_at->format('d/m H:i') }} – {{ $visit->ends_at->format('H:i') }}@endif</time>
-                    <strong>{{ $visit->title }}</strong>
-                    <small>{{ $visit->campus?->name }} · {{ $visit->building_name }} · {{ $visit->room_name }}</small>
-                    @if($visit->instructions)<small>{{ $visit->instructions }}</small>@endif
-                    @if($visit->result)<small><b>Kết quả:</b> {{ $visit->result }}</small>@endif
-                    <span class="role-badge">{{ ['scheduled' => 'Đã lên lịch', 'in_progress' => 'Đang thực hiện', 'completed' => 'Đã hoàn thành'][$visit->status] ?? $visit->status }}</span>
+                <article class="staff-maintenance-event" id="maintenance-{{ $visit->id }}">
+                    <header class="staff-maintenance-event-header">
+                        <div class="staff-maintenance-event-main">
+                            <span class="staff-maintenance-date"><i class="fa-regular fa-clock" aria-hidden="true"></i> @if($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59'){{ $visit->starts_at->format('d/m/Y') }} · Cả ngày @else{{ $visit->starts_at->format('d/m H:i') }} – {{ $visit->ends_at->format('H:i') }}@endif</span>
+                            <h3>{{ $visit->title }}</h3>
+                            <p>{{ $visit->campus?->name }} · {{ $visit->building_name }} · {{ $visit->room_name }}</p>
+                        </div>
+                        <span class="staff-maintenance-status status-{{ $visit->status }}">{{ ['scheduled' => 'Đã lên lịch', 'in_progress' => 'Đang thực hiện', 'pending_review' => 'Chờ quản lý xác nhận', 'completed' => 'Đã xác nhận hoàn thành'][$visit->status] ?? $visit->status }}</span>
+                    </header>
+                    @if($visit->instructions)<p class="staff-maintenance-copy"><strong>Hướng dẫn</strong>{{ $visit->instructions }}</p>@endif
+                    @if($visit->result)<p class="staff-maintenance-copy"><strong>Kết quả đã gửi</strong>{{ $visit->result }}</p>@endif
+                    @if($visit->review_note)<p class="staff-maintenance-review-note"><strong>Quản lý yêu cầu làm lại</strong>{{ $visit->review_note }}</p>@endif
                     @if($currentUser->canAccessPermission('work.schedule.acknowledge') && in_array($visit->status, ['scheduled', 'in_progress'], true))
-                        <button class="role-button secondary" type="button" data-maintenance-status="{{ $visit->status === 'scheduled' ? 'in_progress' : 'completed' }}" data-maintenance-id="{{ $visit->id }}">{{ $visit->status === 'scheduled' ? 'Bắt đầu bảo trì' : 'Ghi kết quả hoàn thành' }}</button>
+                        <div class="staff-maintenance-form">
+                        @if($visit->status === 'in_progress')
+                            <label class="staff-maintenance-field">Kết quả bảo trì<textarea data-maintenance-result rows="4" maxlength="3000" required placeholder="Mô tả công việc đã thực hiện và tình trạng sau bảo trì">{{ $visit->result }}</textarea></label>
+                            <label class="staff-maintenance-field">Ảnh minh chứng <span>Chọn từ 1 đến 5 ảnh</span><input data-maintenance-files type="file" accept="image/*" multiple required></label>
+                            <div class="staff-maintenance-preview" data-maintenance-preview aria-live="polite" hidden></div>
+                        @endif
+                        <button class="role-button staff-maintenance-submit" type="button" data-maintenance-status="{{ $visit->status === 'scheduled' ? 'in_progress' : 'pending_review' }}" data-maintenance-id="{{ $visit->id }}">{{ $visit->status === 'scheduled' ? 'Bắt đầu bảo trì' : 'Gửi kết quả cho quản lý xác nhận' }}</button>
+                        </div>
                     @endif
                 </article>
             @empty
@@ -92,25 +104,53 @@
 </div>
 <script>
 document.querySelectorAll('[data-maintenance-status]').forEach(button => button.addEventListener('click', async () => {
-    let result = '';
-    if (button.dataset.maintenanceStatus === 'completed') {
-        result = window.prompt('Kết quả kiểm tra và công việc đã làm:') || '';
-        if (!result.trim()) return;
+    const card = button.closest('.staff-maintenance-event');
+    const result = card.querySelector('[data-maintenance-result]')?.value.trim() || '';
+    const files = card.querySelector('[data-maintenance-files]')?.files || [];
+    if (button.dataset.maintenanceStatus === 'pending_review' && (!result || files.length < 1 || files.length > 5)) {
+        alert('Nhập kết quả và chọn từ 1 đến 5 ảnh minh chứng.'); return;
     }
     button.disabled = true;
     try {
         const base = new URL(window.HELPDESK_CONFIG.appUrl, location.origin).pathname.replace(/\/+$/, '');
+        const body = new FormData();
+        body.append('status', button.dataset.maintenanceStatus);
+        if (button.dataset.maintenanceStatus === 'pending_review') {
+            body.append('result', result);
+            Array.from(files).forEach(file => body.append('attachments[]', file));
+        }
         const response = await fetch(base + '/api/staff/maintenance/' + button.dataset.maintenanceId + '/status', {
-            method: 'PATCH', credentials: 'same-origin',
-            headers: {'Accept': 'application/json', 'Content-Type': 'application/json',
+            method: 'POST', credentials: 'same-origin',
+            headers: {'Accept': 'application/json',
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || ''},
-            body: JSON.stringify({status: button.dataset.maintenanceStatus, result}),
+            body,
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(Object.values(data.errors || {}).flat()[0] || data.message || 'Không thể cập nhật.');
         location.reload();
     } catch (error) { alert(error.message); button.disabled = false; }
 }));
+document.querySelectorAll('[data-maintenance-files]').forEach(input => {
+    const preview = input.closest('.staff-maintenance-form')?.querySelector('[data-maintenance-preview]');
+    if (!preview) return;
+    input.addEventListener('change', () => {
+        preview.querySelectorAll('img').forEach(image => URL.revokeObjectURL(image.src));
+        preview.replaceChildren();
+        const files = Array.from(input.files || []).filter(file => file.type.startsWith('image/')).slice(0, 5);
+        preview.hidden = files.length === 0;
+        files.forEach(file => {
+            const item = document.createElement('figure');
+            item.className = 'staff-maintenance-preview-item';
+            const image = document.createElement('img');
+            image.src = URL.createObjectURL(file);
+            image.alt = file.name;
+            const caption = document.createElement('figcaption');
+            caption.textContent = file.name;
+            item.append(image, caption);
+            preview.append(item);
+        });
+    });
+});
 </script>
 <script src="assets/js/staff.js?v=20261106-cleanup1"></script>
 </body>

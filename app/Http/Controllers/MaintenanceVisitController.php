@@ -44,7 +44,7 @@ class MaintenanceVisitController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
-        $query = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name']);
+        $query = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name', 'attachments.uploader:id,name', 'reviewer:id,name']);
         if ($request->user()->role === 'staff') {
             $query->where(fn ($q) => $q->where('staff_id', $request->user()->id)
                 ->orWhereHas('staffMembers', fn ($members) => $members->where('users.id', $request->user()->id)));
@@ -141,8 +141,9 @@ class MaintenanceVisitController extends Controller
     public function cancel(Request $request, MaintenanceVisit $visit): JsonResponse
     {
         abort_unless($request->user()->accessibleCampusIds()->contains((int) $visit->campus_id), 403);
-        abort_unless($visit->status === 'scheduled', 422, 'Chỉ có thể hủy ca chưa bắt đầu.');
-        $changed = MaintenanceVisit::whereKey($visit->id)->where('status', 'scheduled')
+        $activeStatuses = ['scheduled', 'in_progress', 'pending_review'];
+        abort_unless(in_array($visit->status, $activeStatuses, true), 422, 'Chỉ có thể hủy lịch đang hoạt động.');
+        $changed = MaintenanceVisit::whereKey($visit->id)->whereIn('status', $activeStatuses)
             ->update(['status' => 'cancelled', 'cancelled_at' => now()]);
         abort_unless($changed === 1, 422, 'Ca bảo trì đã được cập nhật ở nơi khác.');
         $visit->refresh();
@@ -166,47 +167,66 @@ class MaintenanceVisitController extends Controller
             || $visit->staffMembers()->whereKey($request->user()->id)->exists();
         abort_unless($isManager || $isAssignedStaff, 403);
         $data = $request->validate([
-            'status' => ['required', 'in:in_progress,completed'],
+            'status' => ['required', 'in:in_progress,pending_review,completed'],
             'result' => ['nullable', 'string', 'max:3000'],
+            'review_note' => ['nullable', 'string', 'max:2000'],
+            'attachments' => ['required_if:status,pending_review', 'array', 'min:1', 'max:5'],
+            'attachments.*' => ['image', 'max:5120'],
         ]);
-        if ($data['status'] === 'completed' && blank($data['result'] ?? null)) {
-            throw ValidationException::withMessages(['result' => 'Vui lòng ghi kết quả bảo trì.']);
-        }
-        abort_unless($visit->status === ($data['status'] === 'in_progress' ? 'scheduled' : 'in_progress'), 422,
-            $data['status'] === 'in_progress' ? 'Ca bảo trì không thể bắt đầu.' : 'Hãy bắt đầu ca trước khi hoàn thành.');
-        $batchIds = $visit->batch_id
-            ? MaintenanceVisit::where('batch_id', $visit->batch_id)->pluck('id')
-            : collect([$visit->id]);
-        $batchVisits = DB::transaction(function () use ($data, $visit, $batchIds) {
-            $lockedVisits = MaintenanceVisit::whereIn('id', $batchIds)->orderBy('id')->lockForUpdate()->get();
-            $activeVisits = $lockedVisits->where('status', '!=', 'cancelled')->values();
-            abort_unless($activeVisits->isNotEmpty(), 404);
-            if ($data['status'] === 'in_progress') {
-                abort_unless($activeVisits->every(fn (MaintenanceVisit $item) => $item->status === 'scheduled'), 422, 'Ca chung đã được cập nhật ở nơi khác.');
-                $allDay = $visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59';
-                abort_unless($allDay ? $visit->starts_at->lte(now()) : $visit->starts_at->lte(now()->addMinutes(30)), 422, 'Ca bảo trì chưa đến ngày bắt đầu.');
-                $changed = MaintenanceVisit::whereIn('id', $activeVisits->pluck('id'))->where('status', 'scheduled')
-                    ->update(['status' => 'in_progress', 'started_at' => now()]);
-            } else {
-                abort_unless($activeVisits->every(fn (MaintenanceVisit $item) => $item->status === 'in_progress'), 422, 'Ca chung chưa được bắt đầu hoặc đã được cập nhật ở nơi khác.');
-                $changed = MaintenanceVisit::whereIn('id', $activeVisits->pluck('id'))->where('status', 'in_progress')
-                    ->update(['status' => 'completed', 'completed_at' => now(), 'result' => trim($data['result'])]);
+
+        if ($isManager) {
+            abort_unless(in_array($data['status'], ['completed', 'in_progress'], true), 403);
+            abort_unless($visit->status === 'pending_review', 422, 'Chỉ có thể duyệt kết quả nhân viên đã gửi.');
+            if ($data['status'] === 'in_progress' && blank($data['review_note'] ?? null)) {
+                throw ValidationException::withMessages(['review_note' => 'Vui lòng ghi nội dung cần nhân viên kiểm tra lại.']);
             }
-            abort_unless($changed === $activeVisits->count(), 422, 'Không thể cập nhật toàn bộ ca chung. Vui lòng tải lại trang.');
-            return MaintenanceVisit::whereIn('id', $batchIds)->orderBy('id')->get();
-        });
-        $visit->refresh();
-        $activeBatchVisits = $batchVisits->where('status', '!=', 'cancelled')->values();
-        $roomSummary = $activeBatchVisits->map(fn (MaintenanceVisit $item) => $item->building_name.' · '.$item->room_name)->unique()->implode(', ');
-        User::where('role', 'admin')->where('is_deleted', false)
-            ->where(fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($visit->campus_id))
-                ->orWhereDoesntHave('campuses'))
-            ->get()->each(fn (User $manager) => $manager->notify(new TicketActivity([
-                'type' => 'maintenance',
-                'message' => $request->user()->name.' đã '.($visit->status === 'completed' ? 'hoàn thành' : 'bắt đầu').' ca bảo trì chung ('.$activeBatchVisits->count().' phòng): '.$roomSummary.'.',
-                'notification_title' => 'Cập nhật bảo trì phòng', 'maintenance_visit_id' => $visit->id, 'maintenance_date' => $visit->starts_at->toDateString(),
-                'campus_id' => $visit->campus_id,
+            $visit->update([
+                'status' => $data['status'],
+                'reviewed_by_id' => $request->user()->id,
+                'reviewed_at' => now(),
+                'completed_at' => $data['status'] === 'completed' ? now() : null,
+                'review_note' => $data['status'] === 'in_progress' ? trim($data['review_note']) : null,
+            ]);
+            $staff = $visit->staffMembers->isNotEmpty() ? $visit->staffMembers : collect([$visit->staff])->filter();
+            $message = $data['status'] === 'completed'
+                ? 'Quản lý đã xác nhận hoàn thành bảo trì phòng '.$visit->room_name.'.'
+                : 'Quản lý yêu cầu kiểm tra lại phòng '.$visit->room_name.': '.trim($data['review_note']);
+            $staff->each(fn (User $member) => $member->notify(new TicketActivity([
+                'type' => 'maintenance', 'message' => $message, 'notification_title' => 'Cập nhật duyệt bảo trì',
+                'maintenance_visit_id' => $visit->id, 'maintenance_date' => $visit->starts_at->toDateString(), 'campus_id' => $visit->campus_id,
             ])));
-        return response()->json(['message' => 'Đã cập nhật trạng thái cho ca bảo trì chung gồm '.$activeBatchVisits->count().' phòng.', 'data' => $visit->fresh()]);
+            return response()->json(['message' => $data['status'] === 'completed' ? 'Đã xác nhận hoàn thành bảo trì.' : 'Đã gửi yêu cầu kiểm tra lại.', 'data' => $visit->fresh(['attachments', 'reviewer'])]);
+        }
+
+        if ($data['status'] === 'in_progress') {
+            abort_unless($visit->status === 'scheduled', 422, 'Ca bảo trì không thể bắt đầu.');
+            $visit->update(['status' => 'in_progress', 'started_at' => now(), 'review_note' => null]);
+            return response()->json(['message' => 'Đã bắt đầu bảo trì phòng.', 'data' => $visit->fresh()]);
+        }
+
+        abort_unless($data['status'] === 'pending_review' && $visit->status === 'in_progress', 422, 'Chỉ có thể gửi kết quả khi ca đang được thực hiện.');
+        if (blank($data['result'] ?? null)) throw ValidationException::withMessages(['result' => 'Vui lòng ghi kết quả bảo trì.']);
+        DB::transaction(function () use ($request, $visit, $data): void {
+            $visit->update([
+                'status' => 'pending_review', 'result' => trim($data['result']), 'submitted_at' => now(),
+                'reviewed_by_id' => null, 'reviewed_at' => null, 'completed_at' => null, 'review_note' => null,
+            ]);
+            foreach ($request->file('attachments', []) as $file) {
+                $path = $file->store('maintenance/'.$visit->id, 'public');
+                $visit->attachments()->create([
+                    'uploaded_by_id' => $request->user()->id,
+                    'path' => $path,
+                    'original_name' => $file->getClientOriginalName(),
+                ]);
+            }
+        });
+        User::where('role', 'admin')->where('is_deleted', false)
+            ->where(fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($visit->campus_id))->orWhereDoesntHave('campuses'))
+            ->get()->each(fn (User $manager) => $manager->notify(new TicketActivity([
+                'type' => 'maintenance', 'message' => $request->user()->name.' đã gửi kết quả và ảnh minh chứng cho '.$visit->building_name.' · '.$visit->room_name.'.',
+                'notification_title' => 'Bảo trì cần quản lý xác nhận', 'maintenance_visit_id' => $visit->id,
+                'maintenance_date' => $visit->starts_at->toDateString(), 'campus_id' => $visit->campus_id,
+            ])));
+        return response()->json(['message' => 'Đã gửi kết quả và ảnh minh chứng, đang chờ quản lý xác nhận.', 'data' => $visit->fresh(['attachments', 'reviewer'])]);
     }
 }

@@ -332,32 +332,67 @@ class UiController extends Controller
             $lastMaintenances = MaintenanceVisit::whereIn('room_id', $data['maintenanceRooms']->pluck('id'))
                 ->where('status', 'completed')->whereNotNull('completed_at')
                 ->selectRaw('room_id, MAX(completed_at) as last_completed_at')->groupBy('room_id')->get()->keyBy('room_id');
-            $data['maintenanceRooms']->each(function (Room $room) use ($lastMaintenances): void {
+            $roomsWithActiveMaintenance = MaintenanceVisit::whereIn('room_id', $data['maintenanceRooms']->pluck('id'))
+                ->whereIn('status', ['scheduled', 'in_progress', 'pending_review'])
+                ->pluck('room_id')->unique();
+            $data['maintenanceRooms']->each(function (Room $room) use ($lastMaintenances, $roomsWithActiveMaintenance): void {
                 $last = $lastMaintenances->get($room->id)?->last_completed_at;
                 $lastAt = $last ? Carbon::parse($last) : null;
                 $days = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(today()) : null;
                 $room->setAttribute('last_maintenance_at', $lastAt);
                 $room->setAttribute('days_since_maintenance', $days);
-                $room->setAttribute('maintenance_due', $days === null || $days >= (int) $room->maintenance_interval_days);
+                $room->setAttribute('maintenance_due',
+                    ! $roomsWithActiveMaintenance->contains($room->id)
+                    && ($days === null || $days >= (int) $room->maintenance_interval_days));
             });
             $data['maintenanceBuildings'] = $request->user()->canAccessPermission('maintenance.create')
                 ? $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values() : collect();
-            $roomFilter = $request->validate(['room_id' => ['nullable', 'integer']])['room_id'] ?? null;
+            $filters = $request->validate([
+                'room_id' => ['nullable', 'integer'],
+                'building_id' => ['nullable', 'integer'],
+                'staff_id' => ['nullable', 'integer'],
+                'status' => ['nullable', 'in:scheduled,in_progress,pending_review,completed,cancelled'],
+                'date_from' => ['nullable', 'date'],
+                'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            ]);
+            $roomFilter = $filters['room_id'] ?? null;
+            $buildingFilter = $filters['building_id'] ?? null;
+            $staffFilter = $filters['staff_id'] ?? null;
+            $statusFilter = $filters['status'] ?? null;
             abort_if($roomFilter && ! $data['maintenanceRooms']->contains('id', (int) $roomFilter), 404);
+            abort_if($buildingFilter && ! $data['maintenanceRooms']->pluck('building.id')->contains((int) $buildingFilter), 404);
             $data['maintenanceRoomFilter'] = $roomFilter ? (int) $roomFilter : null;
             $data['maintenanceStaff'] = $request->user()->canAccessPermission('maintenance.create') ? User::with('campuses:id,name')->where('role', 'staff')
                 ->where('is_deleted', false)
                 ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $accessibleCampusIds))
                 ->when($selectedCampusId, fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($selectedCampusId)))
                 ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view')) : collect();
+            $accessibleStaff = User::with('campuses:id,name')->where('role', 'staff')
+                ->where('is_deleted', false)
+                ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $accessibleCampusIds))
+                ->when($selectedCampusId, fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($selectedCampusId)))
+                ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view'))->values();
+            abort_if($staffFilter && ! $accessibleStaff->contains('id', (int) $staffFilter), 404);
+            $data['maintenanceFilterBuildings'] = $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values();
+            $data['maintenanceFilterStaff'] = $accessibleStaff;
+            $data['maintenanceFilters'] = [
+                'room_id' => $roomFilter, 'building_id' => $buildingFilter, 'staff_id' => $staffFilter,
+                'status' => $statusFilter, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null,
+            ];
             $data['maintenanceVisits'] = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name'])
                 ->when($roomFilter, fn ($query) => $query->where('room_id', $roomFilter))
+                ->when($buildingFilter, fn ($query) => $query->whereHas('room', fn ($room) => $room->where('building_id', $buildingFilter)))
+                ->when($staffFilter, fn ($query) => $query->where(fn ($assigned) => $assigned->where('staff_id', $staffFilter)
+                    ->orWhereHas('staffMembers', fn ($members) => $members->where('users.id', $staffFilter))))
+                ->when($statusFilter, fn ($query) => $query->where('status', $statusFilter))
+                ->when($filters['date_from'] ?? null, fn ($query, $date) => $query->whereDate('starts_at', '>=', $date))
+                ->when($filters['date_to'] ?? null, fn ($query, $date) => $query->whereDate('starts_at', '<=', $date))
                 ->when($request->filled('visit'), fn ($query) => $query->whereKey($request->integer('visit')))
                 ->orderByDesc('starts_at')->paginate(24)->withQueryString();
         }
         if ($section === 'admin' && $path === 'pages/maintenance-detail') {
             $visitId = $request->validate(['visit' => ['required', 'integer']])['visit'];
-            $data['maintenanceVisit'] = MaintenanceVisit::with(['campus:id,name', 'room.building', 'staff:id,name', 'staffMembers:id,name'])
+            $data['maintenanceVisit'] = MaintenanceVisit::with(['campus:id,name', 'room.building', 'staff:id,name', 'staffMembers:id,name', 'attachments.uploader:id,name', 'reviewer:id,name'])
                 ->whereIn('campus_id', $accessibleCampusIds)
                 ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
                 ->findOrFail($visitId);
@@ -596,6 +631,13 @@ class UiController extends Controller
             if ($user->role !== 'admin') $calendarSchedules->where('staff_id', $user->id);
             $calendarSchedules = $calendarSchedules->orderBy('starts_at')->get();
 
+            $calendarMaintenanceVisits = MaintenanceVisit::query()
+                ->where(fn ($query) => $query->where('staff_id', $user->id)
+                    ->orWhereHas('staffMembers', fn ($members) => $members->where('users.id', $user->id)))
+                ->where('status', '!=', 'cancelled')
+                ->whereBetween('starts_at', [$calendarStart->copy()->startOfDay(), $calendarEnd->copy()->endOfDay()])
+                ->orderBy('starts_at')->get();
+
             $calendarDays = collect();
             for ($day = $calendarStart->copy(); $day->lte($calendarEnd); $day = $day->addDay()) {
                 $date = $day->copy();
@@ -605,6 +647,7 @@ class UiController extends Controller
                     'is_today' => $date->isToday(),
                     'is_selected' => $date->isSameDay($selectedDate),
                     'schedules' => $calendarSchedules->filter(fn($schedule) => $schedule->starts_at->isSameDay($date))->values(),
+                    'maintenance_visits' => $calendarMaintenanceVisits->filter(fn ($visit) => $visit->starts_at->isSameDay($date))->values(),
                 ]);
             }
 
@@ -614,10 +657,13 @@ class UiController extends Controller
             $data['calendarEnd'] = $calendarEnd;
             $data['calendarDays'] = $calendarDays;
             $data['calendarCategories'] = $calendarSchedules->pluck('ticket.category')->filter()->unique('id')->take(5)->values();
-            $data['hasCalendarSchedules'] = $calendarSchedules->isNotEmpty();
+            $data['calendarMaintenanceVisits'] = $calendarMaintenanceVisits;
+            $data['hasCalendarEvents'] = $calendarSchedules->isNotEmpty() || $calendarMaintenanceVisits->isNotEmpty();
             $data['selectedDate'] = $selectedDate;
             $data['selectedDaySchedules'] = $calendarSchedules
                 ->filter(fn($schedule) => $schedule->starts_at->isSameDay($selectedDate))->values();
+            $data['selectedDayMaintenanceVisits'] = $calendarMaintenanceVisits
+                ->filter(fn ($visit) => $visit->starts_at->isSameDay($selectedDate))->values();
         }
         if ($section === 'staff' && $path === 'schedule') {
             $weekInput = $request->query('week');
