@@ -3,7 +3,7 @@
   const base = new URL(window.HELPDESK_CONFIG?.appUrl || '/', location.origin).pathname.replace(/\/+$/, '');
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const feedback = document.querySelector('#maintenance-feedback');
-  const building = form?.querySelector('[data-maintenance-building]');
+  const buildingChecks = [...(form?.querySelectorAll('[data-maintenance-building]') || [])];
   const roomChecks = [...(form?.querySelectorAll('[name="room_ids[]"]') || [])];
   const staffChecks = [...(form?.querySelectorAll('[name="staff_ids[]"]') || [])];
   const interval = form?.elements.namedItem('maintenance_interval_days');
@@ -27,14 +27,26 @@
         : countText;
   }
   function filterRooms() {
-    const buildingId = building?.value || '';
+    const selectedBuildings = new Set(buildingChecks.filter(input => input.checked).map(input => input.value));
     roomChecks.forEach(input => {
       const label = input.closest('label');
-      const visible = !!buildingId && label?.dataset.building === buildingId;
+      const visible = selectedBuildings.has(label?.dataset.building || '');
       if (label) label.hidden = !visible;
       if (!visible) input.checked = false;
     });
     filterStaff();
+  }
+  function onBuildingChange(changed) {
+    const campuses = new Set(buildingChecks.filter(input => input.checked)
+      .map(input => input.closest('label')?.dataset.campus || ''));
+    campuses.delete('');
+    if (campuses.size > 1) {
+      changed.checked = false;
+      showError('Mỗi lần tạo lịch chỉ chọn được các dãy thuộc cùng một cơ sở.');
+      return;
+    }
+    if (feedback) feedback.hidden = true;
+    filterRooms();
   }
   function filterStaff() {
     const selectedRoom = selectedRooms()[0];
@@ -47,7 +59,7 @@
     });
     updateRoomStatus();
   }
-  building?.addEventListener('change', filterRooms);
+  buildingChecks.forEach(input => input.addEventListener('change', () => onBuildingChange(input)));
   roomChecks.forEach(input => input.addEventListener('change', () => {
     const selected = selectedRooms();
     if (selected.length === 1) interval.value = selected[0].dataset.interval || '365';
