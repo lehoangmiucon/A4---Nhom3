@@ -60,7 +60,7 @@ class UiController extends Controller
             'admin' => [
                 'index' => 'dashboard.view', 'pages/incidents' => 'ticket.view',
                 'pages/ticket-detail' => 'ticket.view', 'pages/ticket-review' => 'ticket.view',
-                'pages/schedule' => 'schedule.view', 'pages/maintenance' => 'schedule.view', 'pages/locations' => 'location.view',
+                'pages/schedule' => 'schedule.view', 'pages/maintenance' => 'schedule.view', 'pages/maintenance-detail' => 'schedule.view', 'pages/locations' => 'location.view',
                 'pages/building-detail' => 'location.view', 'pages/room-detail' => 'location.view',
                 'pages/campuses' => 'campus.view', 'pages/team' => 'team.view',
                 'pages/team-detail' => 'team.view', 'pages/users' => 'user.view',
@@ -351,6 +351,18 @@ class UiController extends Controller
                 ->when($roomFilter, fn ($query) => $query->where('room_id', $roomFilter))
                 ->when($request->filled('visit'), fn ($query) => $query->whereKey($request->integer('visit')))
                 ->orderByDesc('starts_at')->paginate(24)->withQueryString();
+        }
+        if ($section === 'admin' && $path === 'pages/maintenance-detail') {
+            $visitId = $request->validate(['visit' => ['required', 'integer']])['visit'];
+            $data['maintenanceVisit'] = MaintenanceVisit::with(['campus:id,name', 'room.building', 'staff:id,name', 'staffMembers:id,name'])
+                ->whereIn('campus_id', $accessibleCampusIds)
+                ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
+                ->findOrFail($visitId);
+            $batchQuery = MaintenanceVisit::with(['staff:id,name', 'staffMembers:id,name'])
+                ->where('campus_id', $data['maintenanceVisit']->campus_id);
+            $data['maintenanceBatchVisits'] = $data['maintenanceVisit']->batch_id
+                ? $batchQuery->where('batch_id', $data['maintenanceVisit']->batch_id)->orderBy('building_name')->orderBy('room_name')->get()
+                : collect([$data['maintenanceVisit']]);
         }
         if ($section === 'admin' && $path === 'pages/schedule') {
             $data['maintenanceRooms'] = Room::with('building.campus')
