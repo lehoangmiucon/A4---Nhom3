@@ -5687,6 +5687,7 @@ class _SchedulePageState extends State<SchedulePage> {
     final status = visit['status']?.toString() ?? '';
     if (status != 'scheduled' && status != 'in_progress') return;
     final result = TextEditingController();
+    List<XFile> evidence = [];
     if (status == 'in_progress') {
       final ok = await showDialog<bool>(
         context: context,
@@ -5707,14 +5708,78 @@ class _SchedulePageState extends State<SchedulePage> {
         toast(context, 'Nhập kết quả bảo trì.');
         return;
       }
+      try {
+        evidence = await ImagePicker().pickMultiImage(imageQuality: 85, limit: 5);
+      } catch (e) {
+        if (mounted) toast(context, 'Không mở được thư viện ảnh: ${readableError(e)}');
+        return;
+      }
+      if (evidence.isEmpty) {
+        if (mounted) toast(context, 'Chọn ít nhất một ảnh minh chứng.');
+        return;
+      }
+    }
+    try {
+      final api = AppScope.stateOf(context).api;
+      if (status == 'scheduled') {
+        await api.patch('/staff/maintenance/' + visit['id'].toString() + '/status',
+          body: {'status': 'in_progress'});
+      } else {
+        await api.upload('/staff/maintenance/' + visit['id'].toString() + '/status',
+          method: 'POST',
+          fields: {'status': 'pending_review', 'result': result.text.trim()},
+          files: {'attachments[]': evidence});
+      }
+      await load();
+    } catch (e) {
+      if (mounted) toast(context, readableError(e));
+    }
+  }
+
+  Future<void> reviewMaintenance(Map<String, dynamic> visit) async {
+    final note = TextEditingController();
+    final attachments = visit['attachments'] is List
+        ? (visit['attachments'] as List).map(asMap).toList()
+        : <Map<String, dynamic>>[];
+    final decision = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Xác nhận kết quả bảo trì'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(visit['result']?.toString() ?? 'Chưa có kết quả'),
+            if (attachments.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: attachments.map((file) {
+                final url = file['url']?.toString() ?? '';
+                if (url.isEmpty) return const SizedBox.shrink();
+                return InkWell(onTap: () => showDialog<void>(context: dialog,
+                  builder: (_) => Dialog(child: InteractiveViewer(child: Image.network(
+                    AppScope.stateOf(context).api.resolveServerUrl(url), fit: BoxFit.contain)))),
+                  child: Image.network(AppScope.stateOf(context).api.resolveServerUrl(url),
+                    width: 82, height: 82, fit: BoxFit.cover));
+              }).toList()),
+            ],
+            const SizedBox(height: 12),
+            TextField(controller: note, maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Ghi chú nếu yêu cầu làm lại')),
+          ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Để sau')),
+          TextButton(onPressed: () => Navigator.pop(dialog, 'in_progress'), child: const Text('Yêu cầu làm lại')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, 'completed'), child: const Text('Xác nhận hoàn thành')),
+        ],
+      ),
+    );
+    if (decision == null) return;
+    if (decision == 'in_progress' && note.text.trim().isEmpty) {
+      toast(context, 'Ghi nội dung cần nhân viên kiểm tra lại.');
+      return;
     }
     try {
       await AppScope.stateOf(context).api.patch(
-        '/staff/maintenance/' + visit['id'].toString() + '/status',
-        body: {
-          'status': status == 'scheduled' ? 'in_progress' : 'completed',
-          if (status == 'in_progress') 'result': result.text.trim(),
-        },
+        '/admin/maintenance/' + visit['id'].toString() + '/status',
+        body: {'status': decision, if (note.text.trim().isNotEmpty) 'review_note': note.text.trim()},
       );
       await load();
     } catch (e) {
@@ -6015,19 +6080,22 @@ class _SchedulePageState extends State<SchedulePage> {
               (asMap(visit['campus'])['name']?.toString() ?? '') + ' · ' +
               (asMap(visit['staff'])['name']?.toString() ?? '') + '\n' +
               (visit['title']?.toString() ?? '') + ' · ' +
-              (visit['status']?.toString() ?? '') +
+              ({'scheduled': 'Đã lên lịch', 'in_progress': 'Đang thực hiện', 'pending_review': 'Chờ quản lý xác nhận', 'completed': 'Đã xác nhận hoàn thành'}[visit['status']?.toString()] ?? visit['status']?.toString() ?? '') +
               (visit['result'] == null ? '' : '\nKết quả: ' + visit['result'].toString()),
             ),
             isThreeLine: true,
             trailing: widget.isAdmin
-              ? (visit['status'] == 'scheduled' &&
-                  AppScope.stateOf(context).canAccessPermission('schedule.cancel')
-                  ? TextButton(onPressed: () => cancelMaintenance(visit), child: const Text('Hủy ca'))
-                  : null)
-              : (visit['status'] == 'scheduled' || visit['status'] == 'in_progress')
+              ? (visit['status'] == 'pending_review' &&
+                    AppScope.stateOf(context).canAccessPermission('maintenance.update')
+                  ? TextButton(onPressed: () => reviewMaintenance(visit), child: const Text('Xem và duyệt'))
+                  : visit['status'] == 'scheduled' && AppScope.stateOf(context).canAccessPermission('schedule.cancel')
+                    ? TextButton(onPressed: () => cancelMaintenance(visit), child: const Text('Hủy ca'))
+                    : null)
+              : ((visit['status'] == 'scheduled' || visit['status'] == 'in_progress') &&
+                    AppScope.stateOf(context).canAccessPermission('work.schedule.acknowledge'))
                   ? TextButton(
                       onPressed: () => updateMaintenance(visit),
-                      child: Text(visit['status'] == 'scheduled' ? 'Bắt đầu' : 'Hoàn thành'),
+                      child: Text(visit['status'] == 'scheduled' ? 'Bắt đầu' : 'Gửi kết quả'),
                     )
                   : null,
           ),
