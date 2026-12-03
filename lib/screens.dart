@@ -169,25 +169,34 @@ class _AuthPageState extends State<AuthPage> {
       builder: (dialog) => AlertDialog(
         title: const Text('Đăng ký tài khoản sinh viên'),
         content: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                 controller: name,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Họ và tên'),
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: newEmail,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Email trường'),
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: newPassword,
                 obscureText: true,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Mật khẩu'),
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: confirmation,
                 obscureText: true,
+                textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
                   labelText: 'Nhập lại mật khẩu',
                 ),
@@ -234,6 +243,7 @@ class _AuthPageState extends State<AuthPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Nhập mã 6 số gửi tới ' + address),
+            const SizedBox(height: 14),
             TextField(
               controller: otp,
               maxLength: 6,
@@ -284,29 +294,39 @@ class _AuthPageState extends State<AuthPage> {
         builder: (context, update) => AlertDialog(
           title: const Text('Quên mật khẩu'),
           content: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: address,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: sent ? TextInputAction.next : TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Email'),
                 ),
                 if (sent) ...[
+                  const SizedBox(height: 14),
                   TextField(
                     controller: otp,
                     maxLength: 6,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(labelText: 'Mã OTP'),
                   ),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: next,
                     obscureText: true,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'Mật khẩu mới',
                     ),
                   ),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: confirm,
                     obscureText: true,
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
                       labelText: 'Nhập lại mật khẩu',
                     ),
@@ -6545,10 +6565,13 @@ class _AdminListState extends State<_AdminList> {
           children: [
             TextField(
               controller: name,
+              textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'Tên'),
             ),
+            const SizedBox(height: 14),
             TextField(
               controller: color,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(
                 labelText: 'Màu HEX, ví dụ #1887D5',
               ),
@@ -6602,118 +6625,196 @@ class _AdminListState extends State<_AdminList> {
     String role = appState.canAccessPermission('staff.add') ? 'staff' : 'admin';
     final selectedCategories = <String>{};
     final selectedCampusIds = <String>{};
+    final isSystemAdmin = appState.user?['is_system_admin'] == true;
     final selectedCampusId = appState.selectedCampusId ??
         appState.campuses.firstOrNull?['id']?.toString();
     if (selectedCampusId != null) selectedCampusIds.add(selectedCampusId);
     final categories = appState.canAccessPermission('staff.add')
         ? asRows(asMap(await appState.api.get('/admin/categories'))['data'])
         : <Map<String, dynamic>>[];
-    final ok = await showDialog<bool>(
+    final adminAccessRoles = isSystemAdmin && appState.canAccessPermission('manager.edit')
+        ? asRows(asMap(await appState.api.get('/admin/access-roles?audience=admin'))['data'])
+        : <Map<String, dynamic>>[];
+    final staffAccessRoles = isSystemAdmin && appState.canAccessPermission('staff.add')
+        ? asRows(asMap(await appState.api.get('/admin/access-roles?audience=staff'))['data'])
+        : <Map<String, dynamic>>[];
+    final selectedAdminRoleIds = <String>{
+      for (final item in adminAccessRoles)
+        if (item['name']?.toString() == 'Quản lý') item['id'].toString(),
+    };
+    if (selectedAdminRoleIds.isEmpty && adminAccessRoles.isNotEmpty) {
+      selectedAdminRoleIds.add(adminAccessRoles.first['id'].toString());
+    }
+    final selectedStaffRoleIds = <String>{
+      for (final item in staffAccessRoles)
+        if (item['name']?.toString() == 'Nhân viên kỹ thuật') item['id'].toString(),
+    };
+    if (selectedStaffRoleIds.isEmpty && staffAccessRoles.isNotEmpty) {
+      selectedStaffRoleIds.add(staffAccessRoles.first['id'].toString());
+    }
+    if (!mounted) return;
+    final ok = await showModalBottomSheet<bool>(
       context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('Tạo tài khoản đội ngũ'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Họ tên'),
-                ),
-                TextField(
-                  controller: email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Email'),
-                ),
-                TextField(
-                  controller: phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'Điện thoại'),
-                ),
-                TextField(
-                  controller: password,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Mật khẩu'),
-                ),
-                DropdownButtonFormField<String>(
-                  initialValue: role,
-                  decoration: const InputDecoration(labelText: 'Vai trò'),
-                  items: [
-                    if (appState.canAccessPermission('staff.add'))
-                    const DropdownMenuItem(
-                      value: 'staff',
-                      child: Text('Kỹ thuật viên'),
-                    ),
-                    if (appState.canAccessPermission('manager.edit'))
-                    const DropdownMenuItem(
-                      value: 'admin',
-                      child: Text('Quản trị viên'),
-                    ),
-                  ],
-                  onChanged: (value) => update(() => role = value ?? 'staff'),
-                ),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 12, bottom: 4),
-                    child: Text('Các cơ sở được phép hoạt động'),
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            MediaQuery.viewInsetsOf(context).bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Tạo tài khoản đội ngũ',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 14),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: name,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Họ tên'),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: email,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Email'),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: phone,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Điện thoại'),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: password,
+                        obscureText: true,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(labelText: 'Mật khẩu'),
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<String>(
+                        initialValue: role,
+                        decoration: const InputDecoration(labelText: 'Vai trò'),
+                        items: [
+                          if (appState.canAccessPermission('staff.add'))
+                          const DropdownMenuItem(
+                            value: 'staff',
+                            child: Text('Kỹ thuật viên'),
+                          ),
+                          if (appState.canAccessPermission('manager.edit'))
+                          const DropdownMenuItem(
+                            value: 'admin',
+                            child: Text('Quản trị viên'),
+                          ),
+                        ],
+                        onChanged: (value) => update(() => role = value ?? 'staff'),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 16, bottom: 6),
+                        child: Text('Các cơ sở được phép hoạt động'),
+                      ),
+                      Wrap(
+                        spacing: 6,
+                        children: appState.campuses.map((campus) {
+                          final id = campus['id'].toString();
+                          return FilterChip(
+                            label: Text(campus['name']?.toString() ?? 'Cơ sở'),
+                            selected: selectedCampusIds.contains(id),
+                            onSelected: (selected) => update(() {
+                              if (selected) {
+                                selectedCampusIds.add(id);
+                              } else {
+                                selectedCampusIds.remove(id);
+                              }
+                            }),
+                          );
+                        }).toList(),
+                      ),
+                      if (isSystemAdmin &&
+                          ((role == 'admin' && adminAccessRoles.isNotEmpty) ||
+                              (role == 'staff' && staffAccessRoles.isNotEmpty))) ...[
+                        const SizedBox(height: 12),
+                        const Text('Vai trò truy cập (quyền hạn)'),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          children: (role == 'admin' ? adminAccessRoles : staffAccessRoles).map((item) {
+                            final id = item['id'].toString();
+                            final targetSet = role == 'admin' ? selectedAdminRoleIds : selectedStaffRoleIds;
+                            return FilterChip(
+                              label: Text(item['name']?.toString() ?? ''),
+                              selected: targetSet.contains(id),
+                              onSelected: (selected) => update(() {
+                                if (selected) {
+                                  targetSet.add(id);
+                                } else {
+                                  targetSet.remove(id);
+                                }
+                              }),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                      if (role == 'staff') ...[
+                        const SizedBox(height: 10),
+                        const Text('Danh mục chuyên môn'),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          children: categories.map((item) {
+                            final id = item['id'].toString();
+                            return FilterChip(
+                              label: Text(item['name']?.toString() ?? ''),
+                              selected: selectedCategories.contains(id),
+                              onSelected: (selected) => update(() {
+                                if (selected) {
+                                  selectedCategories.add(id);
+                                } else {
+                                  selectedCategories.remove(id);
+                                }
+                              }),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-                Wrap(
-                  spacing: 6,
-                  children: appState.campuses.map((campus) {
-                    final id = campus['id'].toString();
-                    return FilterChip(
-                      label: Text(campus['name']?.toString() ?? 'Cơ sở'),
-                      selected: selectedCampusIds.contains(id),
-                      onSelected: (selected) => update(() {
-                        if (selected) {
-                          selectedCampusIds.add(id);
-                        } else {
-                          selectedCampusIds.remove(id);
-                        }
-                      }),
-                    );
-                  }).toList(),
-                ),
-                if (role == 'staff') ...[
-                  const SizedBox(height: 10),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Danh mục chuyên môn'),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(sheet, false),
+                    child: const Text('Hủy'),
                   ),
-                  Wrap(
-                    spacing: 6,
-                    children: categories.map((item) {
-                      final id = item['id'].toString();
-                      return FilterChip(
-                        label: Text(item['name']?.toString() ?? ''),
-                        selected: selectedCategories.contains(id),
-                        onSelected: (selected) => update(() {
-                          if (selected) {
-                            selectedCategories.add(id);
-                          } else {
-                            selectedCategories.remove(id);
-                          }
-                        }),
-                      );
-                    }).toList(),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(sheet, true),
+                    child: const Text('Tạo'),
                   ),
                 ],
-              ],
-            ),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Tạo'),
-            ),
-          ],
         ),
       ),
     );
@@ -6724,6 +6825,12 @@ class _AdminListState extends State<_AdminList> {
     }
     if (selectedCampusIds.isEmpty) {
       toast(context, 'Chọn ít nhất một cơ sở được cấp quyền.');
+      return;
+    }
+    final activeRoleIds = role == 'admin' ? selectedAdminRoleIds : selectedStaffRoleIds;
+    final availableRoles = role == 'admin' ? adminAccessRoles : staffAccessRoles;
+    if (isSystemAdmin && availableRoles.isNotEmpty && activeRoleIds.isEmpty) {
+      toast(context, 'Chọn ít nhất một vai trò truy cập.');
       return;
     }
     try {
@@ -6737,6 +6844,8 @@ class _AdminListState extends State<_AdminList> {
           'role': role,
           'campus_ids': selectedCampusIds.toList(),
           if (role == 'staff') 'category_ids': selectedCategories.toList(),
+          if (isSystemAdmin && activeRoleIds.isNotEmpty)
+            'access_role_ids': activeRoleIds.map(int.parse).toList(),
         },
       );
       await load();
@@ -6766,17 +6875,22 @@ class _AdminListState extends State<_AdminList> {
               children: [
                 TextField(
                   controller: code,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Mã tòa'),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: name,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Tên'),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: description,
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Mô tả'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   initialValue: campusId,
                   decoration: const InputDecoration(labelText: 'Cơ sở'),
@@ -7015,21 +7129,28 @@ class _AdminListState extends State<_AdminList> {
         builder: (context, update) => AlertDialog(
           title: Text('Sửa nhân viên: ' + (staff['name']?.toString() ?? '')),
           content: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextField(
                   controller: name,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Họ tên'),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: phone,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Điện thoại'),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: password,
                   obscureText: true,
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(
                     labelText: 'Mật khẩu mới (để trống nếu giữ nguyên)',
                   ),
