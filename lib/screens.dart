@@ -171,6 +171,7 @@ class _AuthPageState extends State<AuthPage> {
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 12,
             children: [
               TextField(
                 controller: name,
@@ -2012,7 +2013,7 @@ class _AppShellState extends State<AppShell> {
                               child: Icon(
                                 option['id'] == '__all__'
                                     ? Icons.apartment_rounded
-                                    : Icons.location_city_rounded,
+                                    : Icons.apartment_rounded,
                                 size: 17,
                                 color: selected
                                     ? const Color(0xFF1478C8)
@@ -2998,7 +2999,7 @@ class _TicketListPageState extends State<TicketListPage> {
       'reopened': 'Mở lại',
     };
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
           Padding(
@@ -3017,10 +3018,10 @@ class _TicketListPageState extends State<TicketListPage> {
             ),
           ),
           SizedBox(
-            height: 88,
+            height: 104,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
               children: [
                 SizedBox(
                   width: 190,
@@ -3365,6 +3366,16 @@ IconData _statusIcon(String? status) => switch (status) {
   'closed' => Icons.check_circle_outline,
   'reopened' => Icons.replay,
   _ => Icons.confirmation_number_outlined,
+};
+
+String _scheduleStatusLabel(dynamic status) => switch (status?.toString()) {
+  'scheduled' => 'Đã lên lịch',
+  'in_progress' => 'Đang thực hiện',
+  'pending_review' => 'Chờ quản lý xác nhận',
+  'completed' => 'Đã xác nhận hoàn thành',
+  'cancelled' => 'Đã hủy',
+  'pending' => 'Đang chờ',
+  _ => status?.toString() ?? '',
 };
 
 class _StatusChip extends StatelessWidget {
@@ -4649,6 +4660,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
           content: SingleChildScrollView(
             child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 12,
             children: [
               DropdownButtonFormField<String>(
                 value: eligibleStaff.any((s) => s['id']?.toString() == staffId)
@@ -4722,7 +4734,6 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     );
                   },
                 ),
-              const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 initialValue: durationMinutes,
                 decoration: InputDecoration(labelText: 'Thời lượng dự kiến'),
@@ -5223,7 +5234,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                         subtitle: Text(
                           (asMap(s['staff'])['name']?.toString() ?? '') +
                               ' · ' +
-                              (s['status']?.toString() ?? ''),
+                              _scheduleStatusLabel(s['status']),
                         ),
                         trailing: role == 'staff' &&
                                 app.canAccessPermission('work.schedule.acknowledge') &&
@@ -5589,7 +5600,7 @@ class _SchedulePageState extends State<SchedulePage> {
             return AlertDialog(
               title: const Text('Phân công bảo trì phòng'),
               content: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                child: Column(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
                   DropdownButtonFormField<String>(
                     value: roomId,
                     isExpanded: true,
@@ -5601,7 +5612,6 @@ class _SchedulePageState extends State<SchedulePage> {
                     onChanged: (value) => update(() { roomId = value; staffId = null; }),
                   ),
                   if (selectedRoom != null) ...[
-                    const SizedBox(height: 8),
                     Card(
                       color: selectedRoom?['maintenance_due'] == true
                           ? Theme.of(context).colorScheme.errorContainer
@@ -5634,7 +5644,6 @@ class _SchedulePageState extends State<SchedulePage> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     key: ValueKey('maintenance-staff-' + (roomId ?? 'none')),
                     value: staffId,
@@ -6019,6 +6028,19 @@ class _SchedulePageState extends State<SchedulePage> {
           }).toList()
         : <Map<String, dynamic>>[];
     final lateCount = lateTickets.length + lateMaintenance.length;
+    final isLightTheme = Theme.of(context).brightness == Brightness.light;
+    final lateBackground = isLightTheme
+        ? const Color(0xFFFFF7E6)
+        : const Color(0xFF3B321F);
+    final lateBorder = isLightTheme
+        ? const Color(0xFFE8BE70)
+        : const Color(0xFF80652F);
+    final lateForeground = isLightTheme
+        ? const Color(0xFF75510B)
+        : const Color(0xFFFFD987);
+    final lateAccent = isLightTheme
+        ? const Color(0xFFB7791F)
+        : const Color(0xFFFFC45D);
     final dueRooms = maintenanceRoomStatus
         .where((room) => room['maintenance_due'] == true)
         .toList();
@@ -6068,10 +6090,10 @@ class _SchedulePageState extends State<SchedulePage> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.errorContainer,
+              color: lateBackground,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: Theme.of(context).colorScheme.error.withValues(alpha: .45),
+                color: lateBorder,
               ),
             ),
             child: Column(
@@ -6080,13 +6102,13 @@ class _SchedulePageState extends State<SchedulePage> {
                 Row(
                   children: [
                     Icon(Icons.warning_amber_rounded,
-                        color: Theme.of(context).colorScheme.error),
+                        color: lateAccent),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '$lateCount công việc đang quá giờ dự kiến',
+                        '$lateCount công việc đã quá hạn',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: Theme.of(context).colorScheme.onErrorContainer,
+                              color: lateForeground,
                               fontWeight: FontWeight.w800,
                             ),
                       ),
@@ -6095,9 +6117,9 @@ class _SchedulePageState extends State<SchedulePage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Danh sách tự cập nhật mỗi phút và không tự biến mất sau vài giây.',
+                  'Thời gian kết thúc dự kiến đã qua; hãy kiểm tra tiến độ từng ca.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onErrorContainer,
+                        color: lateForeground,
                       ),
                 ),
                 ...lateTickets.map((schedule) {
@@ -6257,7 +6279,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     '\n' +
                     (asMap(s['staff'])['name']?.toString() ?? '') +
                     ' · ' +
-                    (s['status']?.toString() ?? ''),
+                    _scheduleStatusLabel(s['status']),
               ),
               isThreeLine: true,
               onTap: () => Navigator.push(
@@ -6291,7 +6313,7 @@ class _SchedulePageState extends State<SchedulePage> {
               (asMap(visit['campus'])['name']?.toString() ?? '') + ' · ' +
               (asMap(visit['staff'])['name']?.toString() ?? '') + '\n' +
               (visit['title']?.toString() ?? '') + ' · ' +
-              ({'scheduled': 'Đã lên lịch', 'in_progress': 'Đang thực hiện', 'pending_review': 'Chờ quản lý xác nhận', 'completed': 'Đã xác nhận hoàn thành'}[visit['status']?.toString()] ?? visit['status']?.toString() ?? '') +
+              _scheduleStatusLabel(visit['status']) +
               (visit['result'] == null ? '' : '\nKết quả: ' + visit['result'].toString()),
             ),
             isThreeLine: true,
@@ -6910,6 +6932,7 @@ class _CampusManagementPageState extends State<_CampusManagementPage> {
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 12,
             children: [
               TextField(
                 controller: code,
@@ -7059,9 +7082,7 @@ class _CampusManagementPageState extends State<_CampusManagementPage> {
           return Card(
             child: ListTile(
               leading: Icon(
-                selected
-                    ? Icons.location_on_rounded
-                    : Icons.location_city_rounded,
+                Icons.apartment_rounded,
                 color: selected ? Theme.of(context).colorScheme.primary : null,
               ),
               title: Text(campus['name']?.toString() ?? 'Cơ sở'),
@@ -7352,6 +7373,7 @@ class _AdminListState extends State<_AdminList> {
         title: Text(row == null ? 'Thêm danh mục' : 'Sửa danh mục'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: 12,
           children: [
             TextField(
               controller: name,
@@ -7426,6 +7448,7 @@ class _AdminListState extends State<_AdminList> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: 12,
               children: [
                 TextField(
                   controller: name,
@@ -7573,6 +7596,7 @@ class _AdminListState extends State<_AdminList> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: 12,
               children: [
                 TextField(
                   controller: code,
@@ -7586,7 +7610,6 @@ class _AdminListState extends State<_AdminList> {
                   controller: description,
                   decoration: const InputDecoration(labelText: 'Mô tả'),
                 ),
-                const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: campusId,
                   decoration: const InputDecoration(labelText: 'Cơ sở'),
@@ -7647,6 +7670,7 @@ class _AdminListState extends State<_AdminList> {
         title: Text('Thêm phòng - ' + (building['name']?.toString() ?? '')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          spacing: 12,
           children: [
             TextField(
               controller: code,
