@@ -1,5 +1,16 @@
 @extends('admin.layouts.app')
 @section('title', 'Nhật ký thao tác · Helpdesk')
+@push('styles')
+<style>
+.activity-log-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding:14px 2px;border-top:1px solid #edf1f5;color:#718096;font-size:12px}
+.activity-log-pagination-links{display:flex;align-items:center;gap:5px}
+.activity-log-pagination-links a,.activity-log-pagination-links>span{display:grid;min-width:32px;height:32px;place-items:center;padding:0 8px;border:1px solid #e7edf3;border-radius:8px;background:#fff;color:#294761;font-size:13px;font-weight:600;text-decoration:none}
+.activity-log-pagination-links .current{border-color:#1686df;background:#1686df;color:#fff}
+.activity-log-pagination-links [aria-disabled="true"]{opacity:.45}
+.activity-log-pagination-links .ellipsis{min-width:18px;border-color:transparent;background:transparent;cursor:default}
+@media(max-width:560px){.activity-log-pagination{align-items:flex-start;flex-direction:column}.activity-log-pagination-links{flex-wrap:wrap}}
+</style>
+@endpush
 @section('content')
 <section class="page-title-row"><div><p class="eyebrow">QUẢN TRỊ HỆ THỐNG</p><h1>Nhật ký thao tác</h1><p>Lịch sử phân công và thay đổi do người dùng thực hiện trên web hoặc ứng dụng.</p></div></section>
 <section class="panel" style="overflow:auto">
@@ -74,6 +85,25 @@
         @empty<tr><td colspan="5">Chưa có thao tác được ghi lại.</td></tr>@endforelse
         </tbody>
     </table>
-    <div style="margin-top:16px">{{ $activityLogs->links() }}</div>
+    @if($activityLogs->total() > 0)
+    <div class="activity-log-pagination">
+        <span>Hiển thị {{ $activityLogs->firstItem() }}–{{ $activityLogs->lastItem() }} / {{ $activityLogs->total() }} bản ghi</span>
+        @if($activityLogs->hasPages())
+            <nav class="activity-log-pagination-links" aria-label="Phân trang nhật ký">
+                @if($activityLogs->onFirstPage())
+                    <span aria-disabled="true" aria-label="Trang trước">&lsaquo;</span>
+                @else
+                    <a href="{{ $activityLogs->previousPageUrl() }}" rel="prev" aria-label="Trang trước">&lsaquo;</a>
+                @endif
+                @include('shared.pagination-pages', ['paginator' => $activityLogs])
+                @if($activityLogs->hasMorePages())
+                    <a href="{{ $activityLogs->nextPageUrl() }}" rel="next" aria-label="Trang sau">&rsaquo;</a>
+                @else
+                    <span aria-disabled="true" aria-label="Trang sau">&rsaquo;</span>
+                @endif
+            </nav>
+        @endif
+    </div>
+@endif
 </section>
 @endsection

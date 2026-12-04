@@ -20,14 +20,35 @@ class MaintenanceVisitController extends Controller
         $campusIds = $request->user()->accessibleCampusIds();
         $selected = $request->input('campus_id');
         if ($selected && ! $campusIds->contains((int) $selected)) abort(403);
-        $rooms = Room::with('building.campus')->whereHas('building', fn ($query) =>
+        $roomModels = Room::with('building.campus')->whereHas('building', fn ($query) =>
             $query->whereIn('campus_id', $campusIds)
                 ->when($selected, fn ($buildings) => $buildings->where('campus_id', $selected)))
-            ->orderBy('name')->get()->map(fn (Room $room) => [
+            ->orderBy('name')->get();
+        $roomIds = $roomModels->pluck('id');
+        $lastMaintenances = MaintenanceVisit::whereIn('room_id', $roomIds)
+            ->where('status', 'completed')->whereNotNull('completed_at')
+            ->selectRaw('room_id, MAX(completed_at) as last_completed_at')
+            ->groupBy('room_id')->get()->keyBy('room_id');
+        $activeRoomIds = MaintenanceVisit::whereIn('room_id', $roomIds)
+            ->whereIn('status', ['scheduled', 'in_progress', 'pending_review'])
+            ->pluck('room_id')->unique();
+        $rooms = $roomModels->map(function (Room $room) use ($lastMaintenances, $activeRoomIds): array {
+            $last = $lastMaintenances->get($room->id)?->last_completed_at;
+            $lastAt = $last ? Carbon::parse($last) : null;
+            $daysSince = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(today()) : null;
+            $interval = (int) $room->maintenance_interval_days;
+            $maintenanceDue = ! $activeRoomIds->contains($room->id)
+                && ($daysSince === null || $daysSince >= $interval);
+            return [
                 'id' => $room->id, 'name' => $room->name, 'campus_id' => $room->building->campus_id,
-                'maintenance_interval_days' => (int) $room->maintenance_interval_days,
+                'maintenance_interval_days' => $interval,
+                'last_maintenance_at' => $lastAt?->format('Y-m-d'),
+                'days_since_maintenance' => $daysSince,
+                'days_overdue' => $daysSince === null ? null : max(0, $daysSince - $interval),
+                'maintenance_due' => $maintenanceDue,
                 'label' => $room->building->campus?->name.' · '.$room->building->name.' · '.$room->name,
-            ]);
+            ];
+        })->values();
         $staff = User::with('campuses:id,name')->where('role', 'staff')->where('is_deleted', false)
             ->whereHas('campuses', fn ($query) => $query->whereIn('campuses.id', $campusIds))
             ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view'))

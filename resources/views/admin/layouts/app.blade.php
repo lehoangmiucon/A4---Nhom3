@@ -29,7 +29,7 @@
         })();
     </script>
     <title>@yield('title', 'Helpdesk quản trị')</title>
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/style.css?v=20261103-admin-layout1') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/style.css?v=20261204-pagination1') }}">
     <link rel="stylesheet" href="{{ url('/admin/assets/css/extra.css?v=20261203-overdue-close1') }}">
     @if(in_array($pagePath ?? '', ['pages/categories', 'pages/team', 'pages/ticket-review', 'pages/notifications'], true))
         <link rel="stylesheet" href="{{ url('/admin/assets/css/roles.css') }}">

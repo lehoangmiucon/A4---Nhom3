@@ -1,4 +1,4 @@
-﻿/* Shared customer/staff page refresh. Presentation only: keep existing routes and workflow intact. */
+/* Shared customer/staff page refresh. Presentation only: keep existing routes and workflow intact. */
 .customer-role-page,
 .staff-role-page {
     --role-ink: #173653;
@@ -485,6 +485,7 @@
 .ticket-pagination-links a,.ticket-pagination-links button,.ticket-pagination-links>span{display:grid;min-width:32px;height:32px;place-items:center;padding:0 8px;border:1px solid var(--role-line,#e4ebf2);border-radius:8px;background:#fff;color:var(--role-ink,#294761);font-family:inherit;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer}
 .ticket-pagination-links .current{border-color:var(--role-blue,#1769d2);background:var(--role-blue,#1769d2);color:#fff}
 .ticket-pagination-links [aria-disabled="true"],.ticket-pagination-links button:disabled{opacity:.45;cursor:default}
+.ticket-pagination-links .ellipsis{min-width:18px;border-color:transparent;background:transparent;cursor:default}
 .staff-role-page .ticket-pagination-links .current{border-color:#108785;background:#108785}
 .staff-ticket-pagination{margin-top:8px}
 @media(max-width:560px){.ticket-pagination{align-items:flex-start;flex-direction:column}.ticket-pagination-links{max-width:100%;flex-wrap:wrap}}
