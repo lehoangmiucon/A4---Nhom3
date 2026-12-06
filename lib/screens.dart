@@ -22,6 +22,24 @@ String roleLabel(dynamic role) => switch (role?.toString()) {
   _ => '',
 };
 
+String scheduleStatusLabel(dynamic status) => switch (status?.toString()) {
+  'scheduled' => 'Đã lên lịch',
+  'acknowledged' => 'Đã tiếp nhận',
+  'cancelled' => 'Đã hủy',
+  null || '' => '',
+  _ => 'Trạng thái không xác định',
+};
+
+String maintenanceStatusLabel(dynamic status) => switch (status?.toString()) {
+  'scheduled' => 'Đã lên lịch',
+  'in_progress' => 'Đang thực hiện',
+  'pending_review' => 'Chờ quản lý xác nhận',
+  'completed' => 'Đã xác nhận hoàn thành',
+  'cancelled' => 'Đã hủy',
+  null || '' => '',
+  _ => 'Trạng thái không xác định',
+};
+
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
@@ -176,15 +194,18 @@ class _AuthPageState extends State<AuthPage> {
                 controller: name,
                 decoration: const InputDecoration(labelText: 'Họ và tên'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: newEmail,
                 decoration: const InputDecoration(labelText: 'Email trường'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: newPassword,
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'Mật khẩu'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: confirmation,
                 obscureText: true,
@@ -2883,8 +2904,9 @@ class _ErrorCard extends StatelessWidget {
 enum TicketMode { admin, assigned, customer, reported }
 
 class TicketListPage extends StatefulWidget {
-  const TicketListPage({super.key, required this.mode});
+  const TicketListPage({super.key, required this.mode, this.standalone = false});
   final TicketMode mode;
+  final bool standalone;
   @override
   State<TicketListPage> createState() => _TicketListPageState();
 }
@@ -2998,7 +3020,12 @@ class _TicketListPageState extends State<TicketListPage> {
       'reopened': 'Mở lại',
     };
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: widget.standalone
+          ? Theme.of(context).scaffoldBackgroundColor
+          : Colors.transparent,
+      appBar: widget.standalone
+          ? AppBar(title: const Text('Chọn phiếu để phân công'))
+          : null,
       body: Column(
         children: [
           Padding(
@@ -4734,6 +4761,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     .toList(),
                 onChanged: (value) => update(() => durationMinutes = value ?? 60),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: note,
                 maxLines: 2,
@@ -5223,7 +5251,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                         subtitle: Text(
                           (asMap(s['staff'])['name']?.toString() ?? '') +
                               ' · ' +
-                              (s['status']?.toString() ?? ''),
+                              scheduleStatusLabel(s['status']),
                         ),
                         trailing: role == 'staff' &&
                                 app.canAccessPermission('work.schedule.acknowledge') &&
@@ -5624,6 +5652,7 @@ class _SchedulePageState extends State<SchedulePage> {
                       DropdownMenuItem(value: minutes, child: Text(minutes.toString() + ' phút'))).toList(),
                     onChanged: (value) => update(() => durationMinutes = value ?? 60),
                   ),
+                  const SizedBox(height: 12),
                   if (staffId != null) FutureBuilder<dynamic>(
                     future: state.api.get('/admin/schedule-availability',
                       query: {'date': dayString(selected), 'staff_id': staffId}),
@@ -5645,10 +5674,12 @@ class _SchedulePageState extends State<SchedulePage> {
                       );
                     },
                   ),
+                  if (staffId != null) const SizedBox(height: 12),
                   TextField(
                     controller: title, maxLength: 160,
                     decoration: const InputDecoration(labelText: 'Nội dung bảo trì'),
                   ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: instructions, maxLines: 2,
                     decoration: const InputDecoration(labelText: 'Hướng dẫn kiểm tra'),
@@ -6008,7 +6039,10 @@ class _SchedulePageState extends State<SchedulePage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const TicketListPage(mode: TicketMode.admin),
+                  builder: (_) => const TicketListPage(
+                    mode: TicketMode.admin,
+                    standalone: true,
+                  ),
                 ),
               ).then((_) => load());
             },
@@ -6046,7 +6080,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     '\n' +
                     (asMap(s['staff'])['name']?.toString() ?? '') +
                     ' · ' +
-                    (s['status']?.toString() ?? ''),
+                    scheduleStatusLabel(s['status']),
               ),
               isThreeLine: true,
               onTap: () => Navigator.push(
@@ -6080,7 +6114,7 @@ class _SchedulePageState extends State<SchedulePage> {
               (asMap(visit['campus'])['name']?.toString() ?? '') + ' · ' +
               (asMap(visit['staff'])['name']?.toString() ?? '') + '\n' +
               (visit['title']?.toString() ?? '') + ' · ' +
-              ({'scheduled': 'Đã lên lịch', 'in_progress': 'Đang thực hiện', 'pending_review': 'Chờ quản lý xác nhận', 'completed': 'Đã xác nhận hoàn thành'}[visit['status']?.toString()] ?? visit['status']?.toString() ?? '') +
+              maintenanceStatusLabel(visit['status']) +
               (visit['result'] == null ? '' : '\nKết quả: ' + visit['result'].toString()),
             ),
             isThreeLine: true,
@@ -6705,10 +6739,12 @@ class _CampusManagementPageState extends State<_CampusManagementPage> {
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(labelText: 'Mã cơ sở'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: name,
                 decoration: const InputDecoration(labelText: 'Tên cơ sở'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: description,
                 decoration: const InputDecoration(
@@ -6848,9 +6884,7 @@ class _CampusManagementPageState extends State<_CampusManagementPage> {
           return Card(
             child: ListTile(
               leading: Icon(
-                selected
-                    ? Icons.location_on_rounded
-                    : Icons.location_city_rounded,
+                Icons.location_city_rounded,
                 color: selected ? Theme.of(context).colorScheme.primary : null,
               ),
               title: Text(campus['name']?.toString() ?? 'Cơ sở'),
@@ -7139,20 +7173,23 @@ class _AdminListState extends State<_AdminList> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text(row == null ? 'Thêm danh mục' : 'Sửa danh mục'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Tên'),
-            ),
-            TextField(
-              controller: color,
-              decoration: const InputDecoration(
-                labelText: 'Màu HEX, ví dụ #1887D5',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(labelText: 'Tên'),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: color,
+                decoration: const InputDecoration(
+                  labelText: 'Màu HEX, ví dụ #1887D5',
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -7220,37 +7257,45 @@ class _AdminListState extends State<_AdminList> {
                   controller: name,
                   decoration: const InputDecoration(labelText: 'Họ tên'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: email,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(labelText: 'Email'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: phone,
                   keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(labelText: 'Điện thoại'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: password,
                   obscureText: true,
                   decoration: const InputDecoration(labelText: 'Mật khẩu'),
                 ),
-                DropdownButtonFormField<String>(
-                  initialValue: role,
-                  decoration: const InputDecoration(labelText: 'Vai trò'),
-                  items: [
-                    if (appState.canAccessPermission('staff.add'))
-                    const DropdownMenuItem(
-                      value: 'staff',
-                      child: Text('Kỹ thuật viên'),
-                    ),
-                    if (appState.canAccessPermission('manager.edit'))
-                    const DropdownMenuItem(
-                      value: 'admin',
-                      child: Text('Quản trị viên'),
-                    ),
-                  ],
-                  onChanged: (value) => update(() => role = value ?? 'staff'),
+                const SizedBox(height: 12),
+                ButtonTheme(
+                  alignedDropdown: true,
+                  child: DropdownButtonFormField<String>(
+                      initialValue: role,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Vai trò'),
+                      items: [
+                        if (appState.canAccessPermission('staff.add'))
+                          const DropdownMenuItem(
+                            value: 'staff',
+                            child: Text('Kỹ thuật viên'),
+                          ),
+                        if (appState.canAccessPermission('manager.edit'))
+                          const DropdownMenuItem(
+                            value: 'admin',
+                            child: Text('Quản trị viên'),
+                          ),
+                      ],
+                      onChanged: (value) => update(() => role = value ?? 'staff'),
+                  ),
                 ),
                 const Align(
                   alignment: Alignment.centerLeft,
@@ -7367,15 +7412,17 @@ class _AdminListState extends State<_AdminList> {
                   controller: code,
                   decoration: const InputDecoration(labelText: 'Mã tòa'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: name,
                   decoration: const InputDecoration(labelText: 'Tên'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: description,
                   decoration: const InputDecoration(labelText: 'Mô tả'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: campusId,
                   decoration: const InputDecoration(labelText: 'Cơ sở'),
