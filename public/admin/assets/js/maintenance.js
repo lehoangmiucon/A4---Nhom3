@@ -22,8 +22,8 @@
     roomHealth.classList.toggle('due', Boolean(info?.due));
     const countText = `${selected.length} phòng được chọn; chu kỳ sẽ áp dụng cho tất cả phòng.`;
     roomHealth.textContent = info?.days === null
-      ? `${countText} Phòng ${first.closest('label')?.textContent.trim()} chưa có lần bảo trì hoàn tất.`
-      : info ? `${countText} Phòng ${first.closest('label')?.textContent.trim()}: lần bảo trì gần nhất ${info.last}, ${info.days} ngày trước${info.due ? ' — đã đến hạn' : ''}.`
+      ? `${countText} ${first.closest('label')?.textContent.trim()} chưa có lần bảo trì hoàn tất.`
+      : info ? `${countText} ${first.closest('label')?.textContent.trim()}: lần bảo trì gần nhất ${info.last}, ${info.days} ngày trước${info.due ? ' — đã đến hạn' : ''}.`
         : countText;
   }
   function filterRooms() {

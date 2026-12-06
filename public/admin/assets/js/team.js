@@ -33,7 +33,6 @@
       adminRolePicker.hidden = Boolean(editingUserId) || isStaff;
       adminRolePicker.querySelectorAll('input').forEach((input) => {
         input.disabled = isStaff;
-        if (isStaff) input.checked = false;
       });
     }
     categoryPicker.disabled = !isStaff;
@@ -135,7 +134,7 @@
       return;
     }
     payload.campus_ids = campusIds;
-    if (!isEditing && adminRolePicker) {
+    if (!isEditing && role === 'admin' && adminRolePicker) {
       const roleIds = [...adminRolePicker.querySelectorAll('input:checked:not(:disabled)')].map((input) => Number(input.value));
       if (!roleIds.length) { showFeedback(feedback, 'Chọn ít nhất một vai trò quản lý.'); return; }
       payload.access_role_ids = roleIds;

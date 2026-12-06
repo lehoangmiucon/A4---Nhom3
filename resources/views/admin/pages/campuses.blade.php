@@ -10,7 +10,7 @@
     @endif
 </section>
 @if(session('campus_created') || session('campus_updated') || session('campus_error'))
-    <p class="api-feedback" role="{{ session('campus_error') ? 'alert' : 'status' }}">{{ session('campus_error') ?? session('campus_created') ?? session('campus_updated') }}</p>
+    <p class="api-feedback" @if(session('campus_error')) data-state="error" @endif role="{{ session('campus_error') ? 'alert' : 'status' }}">{{ session('campus_error') ?? session('campus_created') ?? session('campus_updated') }}</p>
 @endif
 @if($errors->any())<div class="api-feedback" role="alert">{{ $errors->first() }}</div>@endif
 <section class="campus-summary" aria-label="Tổng quan cơ sở">
