@@ -59,7 +59,9 @@ class LocationController extends Controller
         ]);
         if (isset($data['campus_id'])) {
             abort_unless($request->user()->accessibleCampusIds()->contains((int) $data['campus_id']), 403);
-            if ((int) $data['campus_id'] !== (int) $building->campus_id && $building->rooms()->whereHas('tickets')->exists()) {
+            if ((int) $data['campus_id'] !== (int) $building->campus_id && $building->rooms()
+                ->withoutGlobalScope('accessible_campuses')
+                ->whereHas('tickets', fn ($tickets) => $tickets->withoutGlobalScope('accessible_campuses'))->exists()) {
                 abort(422, 'Không thể chuyển cơ sở cho tòa nhà đã có phiếu sự cố; hãy giữ nguyên lịch sử xử lý.');
             }
         }
