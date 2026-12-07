@@ -22,6 +22,24 @@ String roleLabel(dynamic role) => switch (role?.toString()) {
   _ => '',
 };
 
+String scheduleStatusLabel(dynamic status) => switch (status?.toString()) {
+  'scheduled' => 'Đã lên lịch',
+  'acknowledged' => 'Đã tiếp nhận',
+  'cancelled' => 'Đã hủy',
+  null || '' => '',
+  _ => 'Trạng thái không xác định',
+};
+
+String maintenanceStatusLabel(dynamic status) => switch (status?.toString()) {
+  'scheduled' => 'Đã lên lịch',
+  'in_progress' => 'Đang thực hiện',
+  'pending_review' => 'Chờ quản lý xác nhận',
+  'completed' => 'Đã xác nhận hoàn thành',
+  'cancelled' => 'Đã hủy',
+  null || '' => '',
+  _ => 'Trạng thái không xác định',
+};
+
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
@@ -169,26 +187,35 @@ class _AuthPageState extends State<AuthPage> {
       builder: (dialog) => AlertDialog(
         title: const Text('Đăng ký tài khoản sinh viên'),
         content: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             spacing: 12,
             children: [
               TextField(
                 controller: name,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Họ và tên'),
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: newEmail,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Email trường'),
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: newPassword,
                 obscureText: true,
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Mật khẩu'),
               ),
+              const SizedBox(height: 14),
               TextField(
                 controller: confirmation,
                 obscureText: true,
+                textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
                   labelText: 'Nhập lại mật khẩu',
                 ),
@@ -235,6 +262,7 @@ class _AuthPageState extends State<AuthPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Nhập mã 6 số gửi tới ' + address),
+            const SizedBox(height: 14),
             TextField(
               controller: otp,
               maxLength: 6,
@@ -285,29 +313,39 @@ class _AuthPageState extends State<AuthPage> {
         builder: (context, update) => AlertDialog(
           title: const Text('Quên mật khẩu'),
           content: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: address,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: sent ? TextInputAction.next : TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Email'),
                 ),
                 if (sent) ...[
+                  const SizedBox(height: 14),
                   TextField(
                     controller: otp,
                     maxLength: 6,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(labelText: 'Mã OTP'),
                   ),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: next,
                     obscureText: true,
+                    textInputAction: TextInputAction.next,
                     decoration: const InputDecoration(
                       labelText: 'Mật khẩu mới',
                     ),
                   ),
+                  const SizedBox(height: 14),
                   TextField(
                     controller: confirm,
                     obscureText: true,
+                    textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
                       labelText: 'Nhập lại mật khẩu',
                     ),
@@ -2884,8 +2922,9 @@ class _ErrorCard extends StatelessWidget {
 enum TicketMode { admin, assigned, customer, reported }
 
 class TicketListPage extends StatefulWidget {
-  const TicketListPage({super.key, required this.mode});
+  const TicketListPage({super.key, required this.mode, this.standalone = false});
   final TicketMode mode;
+  final bool standalone;
   @override
   State<TicketListPage> createState() => _TicketListPageState();
 }
@@ -2999,7 +3038,12 @@ class _TicketListPageState extends State<TicketListPage> {
       'reopened': 'Mở lại',
     };
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: widget.standalone
+          ? Theme.of(context).scaffoldBackgroundColor
+          : Colors.transparent,
+      appBar: widget.standalone
+          ? AppBar(title: const Text('Chọn phiếu để phân công'))
+          : null,
       body: Column(
         children: [
           Padding(
@@ -3798,7 +3842,9 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
   }
 
   Widget locationStep(List<Map<String, dynamic>> roomOptions) {
-    return Column(
+    return ButtonTheme(
+      alignedDropdown: true,
+      child: Column(
       children: [
         sectionCard(
           icon: Icons.location_on_outlined,
@@ -3806,6 +3852,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
           child: Column(
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue:
                     buildings.any(
                       (item) => item['code']?.toString() == buildingCode,
@@ -3817,10 +3864,12 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                     .map(
                       (building) => DropdownMenuItem(
                         value: building['code']?.toString(),
-                        child: Text([
-                          asMap(building['campus'])['name'],
-                          building['name'] ?? building['code'],
-                        ].where((part) => part != null).join(' · ')),
+                        child: Text(
+                          [asMap(building['campus'])['name'], building['name'] ?? building['code']]
+                              .where((part) => part != null).join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     )
                     .toList(),
@@ -3832,6 +3881,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue:
                     roomOptions.any((room) => room['id']?.toString() == roomId)
                     ? roomId
@@ -3845,6 +3895,8 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                           room['name']?.toString() ??
                               room['code']?.toString() ??
                               '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     )
@@ -3878,6 +3930,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
           icon: Icons.category_outlined,
           title: 'Danh mục',
           child: DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue:
                 categories.any((item) => item['id']?.toString() == categoryId)
                 ? categoryId
@@ -3887,7 +3940,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                 .map(
                   (category) => DropdownMenuItem(
                     value: category['id']?.toString(),
-                    child: Text(category['name']?.toString() ?? ''),
+                    child: Text(category['name']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 )
                 .toList(),
@@ -3895,6 +3948,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
           ),
         ),
       ],
+      ),
     );
   }
 
@@ -4745,6 +4799,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     .toList(),
                 onChanged: (value) => update(() => durationMinutes = value ?? 60),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: note,
                 maxLines: 2,
@@ -5685,6 +5740,7 @@ class _SchedulePageState extends State<SchedulePage> {
                       DropdownMenuItem(value: minutes, child: Text(minutes.toString() + ' phút'))).toList(),
                     onChanged: (value) => update(() => durationMinutes = value ?? 60),
                   ),
+                  const SizedBox(height: 12),
                   if (staffId != null) FutureBuilder<dynamic>(
                     future: state.api.get('/admin/schedule-availability',
                       query: {'date': dayString(selected), 'staff_id': staffId}),
@@ -5706,10 +5762,12 @@ class _SchedulePageState extends State<SchedulePage> {
                       );
                     },
                   ),
+                  if (staffId != null) const SizedBox(height: 12),
                   TextField(
                     controller: title, maxLength: 160,
                     decoration: const InputDecoration(labelText: 'Nội dung bảo trì'),
                   ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: instructions, maxLines: 2,
                     decoration: const InputDecoration(labelText: 'Hướng dẫn kiểm tra'),
@@ -6241,7 +6299,10 @@ class _SchedulePageState extends State<SchedulePage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => const TicketListPage(mode: TicketMode.admin),
+                  builder: (_) => const TicketListPage(
+                    mode: TicketMode.admin,
+                    standalone: true,
+                  ),
                 ),
               ).then((_) => load());
             },
@@ -6313,7 +6374,7 @@ class _SchedulePageState extends State<SchedulePage> {
               (asMap(visit['campus'])['name']?.toString() ?? '') + ' · ' +
               (asMap(visit['staff'])['name']?.toString() ?? '') + '\n' +
               (visit['title']?.toString() ?? '') + ' · ' +
-              _scheduleStatusLabel(visit['status']) +
+              maintenanceStatusLabel(visit['status']) +
               (visit['result'] == null ? '' : '\nKết quả: ' + visit['result'].toString()),
             ),
             isThreeLine: true,
@@ -6939,10 +7000,12 @@ class _CampusManagementPageState extends State<_CampusManagementPage> {
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(labelText: 'Mã cơ sở'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: name,
                 decoration: const InputDecoration(labelText: 'Tên cơ sở'),
               ),
+              const SizedBox(height: 12),
               TextField(
                 controller: description,
                 decoration: const InputDecoration(
@@ -7082,7 +7145,7 @@ class _CampusManagementPageState extends State<_CampusManagementPage> {
           return Card(
             child: ListTile(
               leading: Icon(
-                Icons.apartment_rounded,
+                Icons.location_city_rounded,
                 color: selected ? Theme.of(context).colorScheme.primary : null,
               ),
               title: Text(campus['name']?.toString() ?? 'Cơ sở'),
@@ -7371,21 +7434,24 @@ class _AdminListState extends State<_AdminList> {
       context: context,
       builder: (dialog) => AlertDialog(
         title: Text(row == null ? 'Thêm danh mục' : 'Sửa danh mục'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 12,
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Tên'),
-            ),
-            TextField(
-              controller: color,
-              decoration: const InputDecoration(
-                labelText: 'Màu HEX, ví dụ #1887D5',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(labelText: 'Tên'),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: color,
+                decoration: const InputDecoration(
+                  labelText: 'Màu HEX, ví dụ #1887D5',
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -7454,37 +7520,45 @@ class _AdminListState extends State<_AdminList> {
                   controller: name,
                   decoration: const InputDecoration(labelText: 'Họ tên'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: email,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(labelText: 'Email'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: phone,
                   keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(labelText: 'Điện thoại'),
                 ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: password,
                   obscureText: true,
                   decoration: const InputDecoration(labelText: 'Mật khẩu'),
                 ),
-                DropdownButtonFormField<String>(
-                  initialValue: role,
-                  decoration: const InputDecoration(labelText: 'Vai trò'),
-                  items: [
-                    if (appState.canAccessPermission('staff.add'))
-                    const DropdownMenuItem(
-                      value: 'staff',
-                      child: Text('Kỹ thuật viên'),
-                    ),
-                    if (appState.canAccessPermission('manager.edit'))
-                    const DropdownMenuItem(
-                      value: 'admin',
-                      child: Text('Quản trị viên'),
-                    ),
-                  ],
-                  onChanged: (value) => update(() => role = value ?? 'staff'),
+                const SizedBox(height: 12),
+                ButtonTheme(
+                  alignedDropdown: true,
+                  child: DropdownButtonFormField<String>(
+                      initialValue: role,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Vai trò'),
+                      items: [
+                        if (appState.canAccessPermission('staff.add'))
+                          const DropdownMenuItem(
+                            value: 'staff',
+                            child: Text('Kỹ thuật viên'),
+                          ),
+                        if (appState.canAccessPermission('manager.edit'))
+                          const DropdownMenuItem(
+                            value: 'admin',
+                            child: Text('Quản trị viên'),
+                          ),
+                      ],
+                      onChanged: (value) => update(() => role = value ?? 'staff'),
+                  ),
                 ),
                 const Align(
                   alignment: Alignment.centerLeft,
@@ -7600,14 +7674,23 @@ class _AdminListState extends State<_AdminList> {
               children: [
                 TextField(
                   controller: code,
-                  decoration: const InputDecoration(labelText: 'Mã tòa'),
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                    labelText: 'Mã khu nhà',
+                    helperText: 'Mã riêng trên toàn hệ thống, ví dụ: A-CS2',
+                    helperMaxLines: 2,
+                  ),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: name,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Tên'),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: description,
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Mô tả'),
                 ),
                 DropdownButtonFormField<String>(
@@ -7849,21 +7932,28 @@ class _AdminListState extends State<_AdminList> {
         builder: (context, update) => AlertDialog(
           title: Text('Sửa nhân viên: ' + (staff['name']?.toString() ?? '')),
           content: SingleChildScrollView(
+            padding: const EdgeInsets.only(top: 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 TextField(
                   controller: name,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Họ tên'),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: phone,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Điện thoại'),
                 ),
+                const SizedBox(height: 14),
                 TextField(
                   controller: password,
                   obscureText: true,
+                  textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(
                     labelText: 'Mật khẩu mới (để trống nếu giữ nguyên)',
                   ),
