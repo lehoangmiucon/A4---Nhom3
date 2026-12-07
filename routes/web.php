@@ -84,9 +84,7 @@ Route::middleware(['auth', 'account.active'])->group(function () {
         abort_unless($request->user()->accessibleCampusIds()->contains($campus->id), 403);
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
         if (! $data['is_active'] && $campus->users()->whereIn('role', ['admin', 'staff'])->exists()) {
-            return redirect(url('/admin/pages/campuses'))->withErrors([
-                'campus_status' => 'Hãy chuyển thành viên sang cơ sở khác trước khi tạm dừng cơ sở này.',
-            ]);
+            return redirect(url('/admin/pages/campuses'))->with('campus_error', 'Hãy chuyển thành viên sang cơ sở khác trước khi tạm dừng cơ sở này.');
         }
         $campus->update(['is_active' => $data['is_active']]);
         return redirect(url('/admin/pages/campuses'))->with('campus_updated', 'Đã cập nhật trạng thái cơ sở.');

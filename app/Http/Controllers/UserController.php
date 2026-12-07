@@ -164,6 +164,7 @@ class UserController extends Controller
         if ($data['role'] === 'admin') abort_unless($request->user()->canAccessPermission('manager.edit'), 403);
         if ($data['role'] === 'staff') abort_unless($request->user()->canAccessPermission('staff.add'), 403);
         if (isset($data['access_role_ids'])) {
+            abort_if($data['role'] !== 'admin', 422);
             abort_unless($request->user()->is_system_admin, 403);
             abort_if(\App\Models\AccessRole::whereIn('id', $data['access_role_ids'])
                 ->where('audience', '!=', $data['role'])->exists(), 422);
@@ -185,9 +186,9 @@ class UserController extends Controller
             'email_verified_at' => now(),
         ]);
         $user->campuses()->sync($campusIds->all());
-        if ($user->role === 'admin') $user->accessRoles()->sync($data['access_role_ids'] ?? [\App\Models\AccessRole::where('name', 'Quản lý')->value('id')]);
+        if ($user->role === 'admin') $user->accessRoles()->sync($data['access_role_ids'] ?? [\App\Models\AccessRole::where('name', 'Quản lý')->where('audience', 'admin')->value('id')]);
         if ($user->role === 'staff') {
-            $user->accessRoles()->sync($data['access_role_ids'] ?? [\App\Models\AccessRole::where('name', 'Nhân viên kỹ thuật')->value('id')]);
+            $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Nhân viên kỹ thuật')->where('audience', 'staff')->value('id')]);
             $user->categories()->sync($data['category_ids']);
         }
         return response()->json([
@@ -347,9 +348,8 @@ class UserController extends Controller
     {
         $actor = $request->user();
         abort_unless($actor->is_system_admin || $actor->canAccessPermission('access.assign'), 403);
-        abort_unless(in_array($user->role, ['admin', 'staff'], true) && $actor->canManageCampusMember($user), 404);
+        abort_unless($user->role === 'admin' && $actor->canManageCampusMember($user), 404);
         abort_if($user->isProtectedSystemAccount() || $user->is($actor), 403);
-        abort_if(! $actor->is_system_admin && $user->role !== 'admin', 403);
         $data = $request->validate([
             'role_ids' => ['required', 'array', 'min:1'],
             'role_ids.*' => ['integer', 'distinct', 'exists:access_roles,id'],
@@ -363,14 +363,6 @@ class UserController extends Controller
             abort_if($user->accessRoles()->whereHas('permissions',
                 fn ($permissions) => $permissions->whereIn('slug', ['access.manage', 'access.assign']))->exists(), 403);
             abort_if($roles->contains(fn ($role) => $role->permissions->contains('slug', 'access.assign')), 403);
-        }
-        if ($user->role === 'staff' && $user->assignedTickets()
-            ->whereNotIn('status', ['closed', 'rejected'])->exists()) {
-            $newSlugs = $roles->flatMap(fn ($role) => $role->permissions->pluck('slug'))->unique();
-            foreach (['work.ticket.view', 'work.ticket.update', 'work.schedule.view', 'work.schedule.acknowledge'] as $required) {
-                abort_unless($newSlugs->contains($required), 422,
-                    'Nhân viên còn phiếu đang xử lý. Hãy chuyển phiếu trước khi gỡ quyền công việc.');
-            }
         }
         $previous = $user->accessRoles()->pluck('access_roles.id')->all();
         $user->accessRoles()->sync($roles->modelKeys());

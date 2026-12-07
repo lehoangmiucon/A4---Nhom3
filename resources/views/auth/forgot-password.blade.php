@@ -34,7 +34,7 @@
                 <h2>{{ $resetStep ? 'Đặt lại mật khẩu' : 'Quên mật khẩu?' }}</h2>
                 <p>{{ $resetStep ? 'Mã OTP chỉ dùng một lần. Mật khẩu mới cần ít nhất 8 ký tự.' : 'Nhập email tài khoản Helpdesk đã xác thực của bạn.' }}</p>
                 @if($resetStep)
-                <form class="role-form" action="#" method="post" data-api-endpoint="/password/reset" data-api-method="POST" data-success-redirect="login" data-reset-on-success="true" data-busy-label="Đang cập nhật…">
+                <form class="role-form" action="#" method="post" data-api-endpoint="/password/reset" data-api-method="POST" data-reset-on-success="true" data-redirect-after-success="login" data-busy-label="Đang cập nhật…">
                     <div class="role-field"><label for="email">Email tài khoản</label><input id="email" name="email" type="email" autocomplete="email" value="{{ request()->query('email') }}" readonly required></div>
                     <div class="role-field otp-field" data-reset-field>
                         <label id="otp-label">Mã OTP 6 chữ số</label>
@@ -65,7 +65,7 @@
         </section>
     </main>
     <script src="{{ url('/shared/js/validation-vi.js?v=20261127-validation1') }}" defer></script>
-    <script src="assets/js/auth.js?v=20261127-json-guard1"></script>
+    <script src="assets/js/auth.js?v=20261202-reset-redirect1"></script>
 </body>
 
 </html>

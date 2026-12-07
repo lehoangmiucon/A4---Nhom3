@@ -11,10 +11,18 @@
     </style>
 </head>
 <body>
+@php
+    $errorReturnUrl = match (auth()->user()?->role) {
+        'admin' => url('/admin/index'),
+        'staff' => url('/staff/index'),
+        'student', 'teacher' => url('/customer/portal'),
+        default => url('/auth/login'),
+    };
+@endphp
 <main>
     <h1>Không thể hoàn tất yêu cầu ({{ $status }})</h1>
     <p>{{ $message }}</p>
-    <a href="{{ url('/') }}">Quay về trang chủ</a>
+    <a href="{{ $errorReturnUrl }}">Quay lại hệ thống</a>
 </main>
 </body>
 </html>

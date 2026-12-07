@@ -544,6 +544,13 @@
                 });
             }
             if (form.dataset.resetOnSuccess === "true") form.reset();
+            if (form.dataset.redirectAfterSuccess) {
+                const destination = new URL(
+                    form.dataset.redirectAfterSuccess,
+                    document.baseURI,
+                );
+                window.setTimeout(() => window.location.assign(destination.href), 1800);
+            }
             if (
                 /\/(assign|status|close|reopen)$/.test(form.dataset.apiEndpoint)
             ) {

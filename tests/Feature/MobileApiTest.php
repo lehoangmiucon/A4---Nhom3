@@ -323,6 +323,24 @@ class MobileApiTest extends TestCase
         $this->assertSame('month', $invalid->viewData('incidentPeriod'));
     }
 
+    public function test_report_summary_works_with_bearer_token_and_campus_filter(): void
+    {
+        $first = \App\Models\Campus::firstOrFail();
+        $second = \App\Models\Campus::create(['code' => 'CS2', 'name' => 'Cơ sở 2', 'is_active' => true]);
+        $admin = $this->user('admin');
+        $admin->forceFill(['is_system_admin' => true])->save();
+        $admin->campuses()->sync([$first->id, $second->id]);
+        $reporter = $this->user('teacher');
+        $this->ticket($reporter)->forceFill(['campus_id' => $first->id])->save();
+        $this->ticket($reporter)->forceFill(['campus_id' => $second->id])->save();
+
+        $this->token($admin)->getJson('/api/admin/reports/summary?period=month')
+            ->assertOk()->assertJsonPath('total', 2)->assertJsonPath('teacher_reports', 2);
+        $this->getJson('/api/admin/reports/summary?period=month&campus_id='.$second->id)
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('teacher_reports', 1)
+            ->assertJsonPath('categories.0.tickets_count', 1);
+    }
+
     public function test_web_and_api_week_filters_include_only_monday_through_saturday(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-15 12:00:00'));

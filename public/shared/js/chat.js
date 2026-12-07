@@ -8,6 +8,8 @@
     const frame = document.querySelector('.chat-frame');
     const list = document.getElementById('chat-conversation-list');
     const count = document.getElementById('conversation-count');
+    const launcherUnread = document.getElementById('chat-launcher-unread');
+    const launcher = document.querySelector('.chat-widget-launcher');
     const search = document.getElementById('chat-search');
     const contacts = document.getElementById('chat-contact-results');
     const empty = document.getElementById('chat-empty');
@@ -37,6 +39,7 @@
     let lastMessageAt = null;
     let pollTimer = null;
     let conversationPollTimer = null;
+    let launcherPollTimer = null;
     let searchTimer = null;
     let conversationRevision = 0;
     let lastUserMessageBody = '';
@@ -227,7 +230,16 @@
                 .filter(Boolean).join(' ').toLocaleLowerCase('vi');
             return searchable.includes(query);
         }) : listedConversations;
-        const unreadTotal = visibleConversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0);
+        const unreadTotal = listedConversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0);
+        if (launcherUnread) {
+            launcherUnread.textContent = unreadTotal > 99 ? '99+' : String(unreadTotal);
+            launcherUnread.hidden = unreadTotal === 0;
+            launcherUnread.setAttribute('aria-label', `${unreadTotal} tin nhắn chưa đọc`);
+        }
+        if (launcher) {
+            launcher.setAttribute('aria-label', unreadTotal > 0 ? `${unreadTotal} tin nhắn chưa đọc. Mở khung tin nhắn` : 'Mở khung tin nhắn');
+            launcher.title = unreadTotal > 0 ? `${unreadTotal} tin nhắn chưa đọc` : 'Tin nhắn';
+        }
         count.textContent = unreadTotal > 99 ? '99+' : String(unreadTotal);
         count.hidden = unreadTotal === 0;
         count.setAttribute('aria-label', `${unreadTotal} tin nhắn chưa đọc`);
@@ -653,4 +665,7 @@
     } else {
         refreshConversations().catch((error) => showNotice(error.message));
     }
+    launcherPollTimer = window.setInterval(() => {
+        if (widget?.hidden && !document.hidden) refreshConversations().catch(() => {});
+    }, 15000);
 })();

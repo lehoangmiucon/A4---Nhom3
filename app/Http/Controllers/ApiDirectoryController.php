@@ -57,8 +57,7 @@ class ApiDirectoryController extends Controller
                     fn ($permission) => in_array($permission->slug, ['access.manage', 'access.assign'], true)
                 )
             );
-            $member->setAttribute('can_assign_roles', $canAssign && in_array($member->role, ['admin', 'staff'], true)
-                && ($member->role !== 'staff' || $actor->is_system_admin)
+            $member->setAttribute('can_assign_roles', $canAssign && $member->role === 'admin'
                 && ! $member->isProtectedSystemAccount() && ! $member->is($actor)
                 && ($actor->is_system_admin || (! $targetHasHighRole
                     && ! $member->can_manage_campuses && ! $member->can_manage_locations

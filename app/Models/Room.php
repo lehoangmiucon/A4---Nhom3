@@ -29,7 +29,9 @@ class Room extends Model
         });
     }
 
-    protected $fillable = ['building_id', 'code', 'name', 'floor', 'qr_code'];
+    protected $fillable = ['building_id', 'code', 'name', 'floor', 'qr_code', 'maintenance_interval_days'];
+
+    protected function casts(): array { return ['maintenance_interval_days' => 'integer']; }
     public function building(): BelongsTo
     {
         return $this->belongsTo(Building::class);
