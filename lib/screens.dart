@@ -3831,7 +3831,9 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
   }
 
   Widget locationStep(List<Map<String, dynamic>> roomOptions) {
-    return Column(
+    return ButtonTheme(
+      alignedDropdown: true,
+      child: Column(
       children: [
         sectionCard(
           icon: Icons.location_on_outlined,
@@ -3839,6 +3841,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
           child: Column(
             children: [
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue:
                     buildings.any(
                       (item) => item['code']?.toString() == buildingCode,
@@ -3850,10 +3853,12 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                     .map(
                       (building) => DropdownMenuItem(
                         value: building['code']?.toString(),
-                        child: Text([
-                          asMap(building['campus'])['name'],
-                          building['name'] ?? building['code'],
-                        ].where((part) => part != null).join(' · ')),
+                        child: Text(
+                          [asMap(building['campus'])['name'], building['name'] ?? building['code']]
+                              .where((part) => part != null).join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     )
                     .toList(),
@@ -3865,6 +3870,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue:
                     roomOptions.any((room) => room['id']?.toString() == roomId)
                     ? roomId
@@ -3878,6 +3884,8 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                           room['name']?.toString() ??
                               room['code']?.toString() ??
                               '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     )
@@ -3911,6 +3919,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
           icon: Icons.category_outlined,
           title: 'Danh mục',
           child: DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue:
                 categories.any((item) => item['id']?.toString() == categoryId)
                 ? categoryId
@@ -3920,7 +3929,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                 .map(
                   (category) => DropdownMenuItem(
                     value: category['id']?.toString(),
-                    child: Text(category['name']?.toString() ?? ''),
+                    child: Text(category['name']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 )
                 .toList(),
@@ -3928,6 +3937,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
           ),
         ),
       ],
+      ),
     );
   }
 
