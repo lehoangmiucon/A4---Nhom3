@@ -7428,7 +7428,11 @@ class _AdminListState extends State<_AdminList> {
                 TextField(
                   controller: code,
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Mã tòa'),
+                  decoration: const InputDecoration(
+                    labelText: 'Mã khu nhà',
+                    helperText: 'Mã riêng trên toàn hệ thống, ví dụ: A-CS2',
+                    helperMaxLines: 2,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextField(
