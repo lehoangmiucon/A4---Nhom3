@@ -27,6 +27,10 @@ void openPush(RemoteMessage message) {
             )
           : type == 'ticket' && ticketId != null && ticketId.isNotEmpty
           ? TicketDetailPage(ticket: {'id': ticketId})
+          : type == 'maintenance' &&
+                  (AppScope.current?.role == 'admin' ||
+                      AppScope.current?.role == 'staff')
+          ? SchedulePage(isAdmin: AppScope.current?.role == 'admin')
           : const NotificationsPage(),
     ),
   );
