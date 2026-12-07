@@ -4,6 +4,7 @@ namespace App\Models\Concerns;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use App\Models\Building;
 
 trait ScopesToAccessibleCampuses
 {
@@ -22,7 +23,11 @@ trait ScopesToAccessibleCampuses
             }
 
             $query->whereIn($column, $campusIds);
-            $requestedCampusId = request()->input('campus_id');
+            // The submitted campus is the destination when updating a building,
+            // not a filter for locating the existing building.
+            $movingBuilding = $model instanceof Building
+                && request()->route()?->getActionMethod() === 'updateBuilding';
+            $requestedCampusId = $movingBuilding ? null : request()->input('campus_id');
             if ($requestedCampusId === null && $user->role === 'admin') {
                 $requestedCampusId = request()->hasSession() ? request()->session()->get('admin_campus_id') : null;
             }

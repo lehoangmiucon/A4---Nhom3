@@ -95,7 +95,17 @@ Route::middleware(['auth', 'account.active'])->group(function () {
     Route::delete('/admin/access-roles/{role}', [\App\Http\Controllers\AccessRoleController::class, 'destroy']);
 });
 
-Route::get('/', fn () => redirect(url('/auth/login')));
+Route::get('/', function (Request $request) {
+    if (! Auth::check()) {
+        return redirect(url('/auth/login'));
+    }
+    $target = match ($request->user()->role) {
+        'admin' => '/admin/index',
+        'staff' => '/staff/index',
+        default => '/customer/index',
+    };
+    return redirect(url($target));
+});
 Route::get('/index.html', fn () => redirect(url('/auth/login')));
 Route::get('/auth/{page}', function (string $page) {
     abort_unless(in_array($page, ['login', 'register', 'verify-otp', 'forgot-password'], true), 404);

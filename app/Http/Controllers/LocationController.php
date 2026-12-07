@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
 
 class LocationController extends Controller
 {
@@ -28,12 +29,12 @@ class LocationController extends Controller
         $selectedCampusId = $request->session()->get('admin_campus_id');
         $uniqueCampusId = $selectedCampusId ?: $request->input('campus_id') ?: $request->user()->accessibleCampusIds()->first();
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:40', Rule::unique('buildings', 'code')->where('campus_id', $uniqueCampusId)],
+            'code' => ['required', 'string', 'max:40'],
             'name' => ['required', 'string', 'max:120', Rule::unique('buildings', 'name')->where('campus_id', $uniqueCampusId)],
             'description' => ['nullable', 'string', 'max:500'],
             'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')->where('is_active', true)],
         ]);
-        $selectedCampusId = $request->session()->get('admin_campus_id');
+        $selectedCampusId = $request->hasSession() ? $request->session()->get('admin_campus_id') : null;
         if ($selectedCampusId) {
             abort_unless($request->user()->accessibleCampusIds()->contains((int) $selectedCampusId), 403);
             abort_if(isset($data['campus_id']) && (int) $data['campus_id'] !== (int) $selectedCampusId, 422, 'Cơ sở gửi lên không khớp với cơ sở đang chọn.');
@@ -42,6 +43,9 @@ class LocationController extends Controller
             $data['campus_id'] = $data['campus_id'] ?? $request->user()->accessibleCampusIds()->first();
         }
         abort_unless($data['campus_id'] && $request->user()->accessibleCampusIds()->contains((int) $data['campus_id']), 403);
+        Validator::make($data, [
+            'code' => [Rule::unique('buildings', 'code')],
+        ], ['code.unique' => 'Mã khu nhà đã được sử dụng. Mỗi khu nhà cần có mã riêng trên toàn hệ thống.'])->validate();
         $building = Building::create($data);
         return response()->json(['message' => 'Đã tạo tòa nhà.', 'data' => $building->load('campus')], 201);
     }
@@ -50,17 +54,23 @@ class LocationController extends Controller
     {
         abort_unless($request->user()->canAccessPermission('location.edit'), 403);
         $data = $request->validate([
-            'code' => ['sometimes', 'required', 'string', 'max:40', Rule::unique('buildings', 'code')->where('campus_id', $request->input('campus_id', $building->campus_id))->ignore($building->id)],
+            'code' => ['sometimes', 'required', 'string', 'max:40'],
             'name' => ['sometimes', 'required', 'string', 'max:120', Rule::unique('buildings', 'name')->where('campus_id', $request->input('campus_id', $building->campus_id))->ignore($building->id)],
             'description' => ['nullable', 'string', 'max:500'],
             'campus_id' => ['sometimes', 'required', 'integer', Rule::exists('campuses', 'id')->where('is_active', true)],
         ]);
         if (isset($data['campus_id'])) {
             abort_unless($request->user()->accessibleCampusIds()->contains((int) $data['campus_id']), 403);
-            if ((int) $data['campus_id'] !== (int) $building->campus_id && $building->rooms()->whereHas('tickets')->exists()) {
+            if ((int) $data['campus_id'] !== (int) $building->campus_id && $building->rooms()
+                ->withoutGlobalScope('accessible_campuses')
+                ->whereHas('tickets', fn ($tickets) => $tickets->withoutGlobalScope('accessible_campuses'))->exists()) {
                 abort(422, 'Không thể chuyển cơ sở cho tòa nhà đã có phiếu sự cố; hãy giữ nguyên lịch sử xử lý.');
             }
         }
+        Validator::make(['code' => $data['code'] ?? $building->code], [
+            'code' => [Rule::unique('buildings', 'code')
+                ->ignore($building->id)],
+        ], ['code.unique' => 'Mã khu nhà đã được sử dụng. Mỗi khu nhà cần có mã riêng trên toàn hệ thống.'])->validate();
         $building->update($data);
         return response()->json(['message' => 'Đã cập nhật tòa nhà.', 'data' => $building->load('campus')]);
     }

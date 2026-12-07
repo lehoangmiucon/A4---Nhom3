@@ -33,7 +33,6 @@
       adminRolePicker.hidden = Boolean(editingUserId) || isStaff;
       adminRolePicker.querySelectorAll('input').forEach((input) => {
         input.disabled = isStaff;
-        if (isStaff) input.checked = false;
       });
     }
     categoryPicker.disabled = !isStaff;

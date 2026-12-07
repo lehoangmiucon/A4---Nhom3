@@ -288,5 +288,5 @@
 @endsection
 
 @section('scripts')
-<script src="../assets/js/team.js?v=20261203-staff-role-optional1"></script>
+<script src="../assets/js/team.js?v=20261207-staff-role-team-create-fix"></script>
 @endsection

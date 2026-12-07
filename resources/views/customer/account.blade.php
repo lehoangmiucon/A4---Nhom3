@@ -40,13 +40,18 @@
                     </div>
                 </div>
 
-                <form class="account-avatar-form" method="POST" action="{{ url('/account/profile') }}" enctype="multipart/form-data">
+                <form class="role-form account-avatar-form" method="POST" action="{{ url('/account/profile') }}" enctype="multipart/form-data">
                     @csrf
+                    <div class="role-field">
+                        <label for="customer-name">Tên hiển thị</label>
+                        <input id="customer-name" name="name" type="text" value="{{ old('name', $currentUser->name) }}" maxlength="120" required>
+                        @error('name')<small class="account-field-error">{{ $message }}</small>@enderror
+                    </div>
                     <label for="customer-avatar-upload">Ảnh đại diện</label>
-                    <input id="customer-avatar-upload" class="account-avatar-file" name="avatar" type="file" accept="image/*" required>
-                    <small class="account-field-hint">Chọn ảnh JPG, PNG hoặc WebP, tối đa 5 MB. Email không thể chỉnh sửa.</small>
+                    <input id="customer-avatar-upload" class="account-avatar-file" name="avatar" type="file" accept="image/*">
+                    <small class="account-field-hint">Chọn ảnh JPG, PNG hoặc WebP, tối đa 5 MB (không bắt buộc nếu chỉ đổi tên). Email không thể chỉnh sửa.</small>
                     @error('avatar')<small class="account-field-error">{{ $message }}</small>@enderror
-                    <button class="role-button account-submit" type="submit">Cập nhật ảnh đại diện</button>
+                    <button class="role-button account-submit" type="submit">Lưu hồ sơ</button>
                 </form>
                 <dl class="account-facts">
                     <div><dt>Họ và tên</dt><dd>{{ $currentUser->name }}</dd></div>
@@ -56,7 +61,7 @@
                     <div><dt>Ngày tạo tài khoản</dt><dd>{{ $currentUser->created_at?->format('d/m/Y') ?? '—' }}</dd></div>
                 </dl>
                 @if(session('status'))<p class="account-readonly-note" role="status" data-auto-dismiss>{{ session('status') }}</p>@endif
-                <p class="account-readonly-note">Bạn có thể tự cập nhật ảnh đại diện và đổi mật khẩu tại đây. Email không thể chỉnh sửa.</p>
+                <p class="account-readonly-note">Bạn có thể tự cập nhật tên hiển thị, ảnh đại diện và đổi mật khẩu tại đây. Email không thể chỉnh sửa.</p>
             </section>
 
             <section class="role-card account-password-card">
