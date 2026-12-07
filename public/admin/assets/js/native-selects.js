@@ -1,6 +1,7 @@
 (() => {
   const skip = (select) => select.multiple
     || select.size > 1
+    || select.hasAttribute('data-native-select')
     || select.classList.contains('period-select-native')
     || select.classList.contains('modal-custom-select-native')
     || select.classList.contains('staff-filter-native')

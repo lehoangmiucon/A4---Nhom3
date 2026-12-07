@@ -6,12 +6,16 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Models\Concerns\ScopesToAccessibleCampuses;
 
 class Ticket extends Model
 {
+    use ScopesToAccessibleCampuses;
+
     protected $fillable = [
         'ticket_number',
         'reporter_id',
+        'campus_id',
         'reporter_name',
         'reporter_email',
         'reporter_phone',
@@ -29,6 +33,8 @@ class Ticket extends Model
         'resolution_note',
         'resolved_at',
         'closed_at',
+        'rejection_reason',
+        'rejection_note',
     ];
 
     protected function casts(): array
@@ -49,6 +55,11 @@ class Ticket extends Model
             'urgent' => 'Khẩn cấp',
             default => 'Bình thường',
         };
+    }
+
+    public function campus(): BelongsTo
+    {
+        return $this->belongsTo(Campus::class);
     }
 
     public function reporter(): BelongsTo
@@ -94,5 +105,10 @@ class Ticket extends Model
     public function schedules(): HasMany
     {
         return $this->hasMany(TicketSchedule::class);
+    }
+
+    public function aiReview(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(TicketAiReview::class);
     }
 }

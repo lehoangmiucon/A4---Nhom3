@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
-use App\Models\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -28,7 +27,6 @@ class CategoryController extends Controller
         ]);
 
         $category = Category::create($data);
-        ActivityLog::record($request, 'category.created', $category, 'Created an issue category.', ['name' => $category->name]);
         return response()->json(['message' => 'Đã tạo danh mục lỗi.', 'data' => $category], 201);
     }
 
@@ -40,7 +38,6 @@ class CategoryController extends Controller
         ]);
 
         $category->update($data);
-        ActivityLog::record($request, 'category.updated', $category, 'Updated an issue category.', ['changed_fields' => array_keys($data)]);
         return response()->json(['message' => 'Đã cập nhật danh mục lỗi.', 'data' => $category->fresh()]);
     }
 
@@ -50,7 +47,6 @@ class CategoryController extends Controller
             return response()->json(['message' => 'Danh mục đang được phiếu hoặc thiết bị sử dụng, không thể xóa.'], 422);
         }
 
-        ActivityLog::record($request, 'category.deleted', $category, 'Deleted an issue category.', ['name' => $category->name]);
         $category->delete();
         return response()->json(['message' => 'Đã xóa danh mục lỗi.']);
     }

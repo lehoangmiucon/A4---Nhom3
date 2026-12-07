@@ -64,14 +64,14 @@
                     @php($notice = $notification->data)
                     @php($canOpenTicket = $group['ticket_id'] && $accessibleTicketIds->contains($group['ticket_id']))
                     <a class="notification-group sn-notification {{ $group['unread_count'] ? 'is-unread' : '' }}"
-                       href="{{ $canOpenTicket ? url('/staff/ticket-detail').'?ticket='.$group['ticket_id'] : '#' }}"
+                       href="{{ ($notice['type'] ?? '') === 'maintenance' ? url('/staff/schedule').'?week='.($notice['maintenance_date'] ?? today()->toDateString()).'#maintenance-'.($notice['maintenance_visit_id'] ?? '') : (($notice['type'] ?? '') === 'chat' && !empty($notice['conversation_id']) ? url('/messages').'?conversation_id='.$notice['conversation_id'] : ($canOpenTicket ? url('/staff/ticket-detail').'?ticket='.$group['ticket_id'] : '#')) }}"
                        data-notification-read-url="{{ $group['read_url'] }}"
                        data-notification-unread="{{ $group['unread_count'] }}">
                         <span class="sn-notification-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>
                         </span>
                         <span class="sn-notification-copy">
-                            <span class="sn-notification-title">{{ $notice['title'] ?? 'Cập nhật Helpdesk' }} @if($group['unread_count'])<span class="sn-unread-label">Mới</span>@endif</span>
+                            <span class="sn-notification-title">{{ $notice['notification_title'] ?? $notice['title'] ?? 'Cập nhật Helpdesk' }} @if($group['unread_count'])<span class="sn-unread-label">Mới</span>@endif</span>
                             <span class="sn-notification-message">{{ $notice['message'] ?? 'Có cập nhật mới cho công việc của bạn.' }}</span>
                             @if($group['ticket_id'] && !$canOpenTicket)
                                 <small>Phiếu không còn trong danh sách công việc của bạn.</small>

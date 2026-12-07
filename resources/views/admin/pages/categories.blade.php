@@ -45,9 +45,9 @@ Danh mục lỗi · Helpdesk trường học
                                                     default => 'fa-screwdriver-wrench',
                                                 };
                                             @endphp
-                                            <form class="category-edit-form" data-category-id="{{ $category->id }}"><span class="category-edit-icon" style="--category-color: {{ $category->color ?? '#3B82F6' }}" aria-hidden="true"><i class="fa-solid {{ $categoryIcon }}"></i></span><input type="color" class="category-color-input" name="color" value="{{ $category->color ?? '#3B82F6' }}" aria-label="Màu lịch cho {{ $category->name }}"><input class="category-edit-name" type="text" name="name" value="{{ $category->name }}" maxlength="100" required><button class="button button-secondary" type="submit"><i class="fa-solid fa-check" aria-hidden="true"></i> Lưu</button></form>
+                                            @if($currentUser->canAccessPermission('category.edit'))<form class="category-edit-form" data-category-id="{{ $category->id }}"><span class="category-edit-icon" style="--category-color: {{ $category->color ?? '#3B82F6' }}" aria-hidden="true"><i class="fa-solid {{ $categoryIcon }}"></i></span><input type="color" class="category-color-input" name="color" value="{{ $category->color ?? '#3B82F6' }}" aria-label="Màu lịch cho {{ $category->name }}"><input class="category-edit-name" type="text" name="name" value="{{ $category->name }}" maxlength="100" required><button class="button button-secondary" type="submit"><i class="fa-solid fa-check" aria-hidden="true"></i> Lưu</button></form>@else <strong>{{ $category->name }}</strong> @endif
                                         </td>
-                                        <td><button class="button button-danger category-delete-button" type="button" data-category-delete="{{ $category->id }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Xóa</button></td>
+                                        <td>@if($currentUser->canAccessPermission('category.delete'))<button class="button button-danger category-delete-button" type="button" data-category-delete="{{ $category->id }}"><i class="fa-regular fa-trash-can" aria-hidden="true"></i> Xóa</button>@endif</td>
                                     </tr>
                                     @empty
                                     <tr>
@@ -58,7 +58,7 @@ Danh mục lỗi · Helpdesk trường học
                             </table>
                         </div>
                     </section>
-                    <section class="panel detail-panel">
+                    @if($currentUser->canAccessPermission('category.add'))<section class="panel detail-panel">
                         <p class="eyebrow"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i> THÊM DANH MỤC</p>
                         <h2 class="section-heading">Danh mục mới</h2>
                         <form id="category-create-form" class="role-form category-create-form">
@@ -66,7 +66,7 @@ Danh mục lỗi · Helpdesk trường học
                             <label class="form-item"><span>Màu hiển thị <b>*</b></span><span class="category-color-field"><input class="category-color-input" type="color" name="color" value="#3B82F6" required><span>Ch&#7885;n m&#224;u ph&#226;n bi&#7879;t</span></span></label>
                             <button class="button button-primary" type="submit"><i class="fa-solid fa-plus" aria-hidden="true"></i> T&#7841;o danh m&#7909;c</button>
                         </form>
-                    </section>
+                    </section>@endif
                 </div>
 @endsection
 

@@ -4,8 +4,11 @@
     </a>
 
     <nav class="role-nav" aria-label="Điều hướng nhân viên">
-        <a class="{{ in_array($pagePath ?? '', ['index', 'ticket-detail'], true) ? 'current' : '' }}" href="index">Công việc</a>
-        <a class="{{ ($pagePath ?? '') === 'schedule' ? 'current' : '' }}" href="schedule">Lịch của tôi</a>
+        @if($currentUser->canAccessPermission('work.dashboard.view'))<a class="{{ in_array($pagePath ?? '', ['index', 'ticket-detail'], true) ? 'current' : '' }}" href="index">Công việc</a>@endif
+        @if($currentUser->canAccessPermission('work.schedule.view'))<a class="{{ ($pagePath ?? '') === 'schedule' ? 'current' : '' }}" href="schedule">Lịch của tôi</a>@endif
+        <a href="{{ url('/customer/tickets') }}">Phiếu đã gửi</a>
+        <a class="{{ request()->is('messages') ? 'current' : '' }}" href="#chat-widget-window" data-open-chat-widget aria-controls="chat-widget-window">Tin nhắn</a>
+        <a href="{{ url('/customer/portal') }}">Gửi sự cố</a>
         <a class="{{ ($pagePath ?? '') === 'notifications' ? 'current' : '' }}" href="notifications">Thông báo
             @if(($unreadNotificationCount ?? 0) > 0)<span class="role-nav-notification-badge" aria-label="{{ $unreadNotificationCount }} unread notifications">{{ min($unreadNotificationCount, 99) }}{{ $unreadNotificationCount > 99 ? '+' : '' }}</span>
             @endif
@@ -30,6 +33,8 @@
         </form>
     </section>
 </header>
+@include('shared.chat-widget')
 <script src="{{ url('/shared/js/logout.js?v=20261106-csrf1') }}" defer></script>
+<script src="{{ url('/shared/js/live-notifications.js?v=20261127-notify-types1') }}" data-api="{{ url('/api/notifications') }}" data-notifications-page="{{ url('/staff/notifications') }}" defer></script>
 <script src="{{ url('/shared/js/page-feedback.js?v=20261111-feedback-top1') }}" defer></script>
 <script src="{{ url('/admin/assets/js/native-selects.js?v=20261111-categorymenu2') }}" defer></script>

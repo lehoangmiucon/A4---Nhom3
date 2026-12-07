@@ -19,6 +19,10 @@
 .modal-event-details .modal-schedule-status{display:inline-flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;margin-top:7px;padding:5px 9px;border:1px solid;border-radius:7px;font-size:11px;font-weight:700;line-height:1.45;white-space:normal}
 .modal-event-details .modal-schedule-status.is-pending{background:#fff7ed;border-color:#fb923c;color:#9a3412}
 .modal-event-details .modal-schedule-status.is-acknowledged{background:#047857;border-color:#047857;color:#fff}
+.modal-event-details .modal-schedule-status.is-completed{background:#e6f6ed;border-color:#a5dbc0;color:#176b45}
+.modal-event-details .modal-schedule-status.is-awaiting-review{background:#f0ebff;border-color:#c8b9f7;color:#6745a1}
+.modal-event-details .modal-schedule-status.is-in-progress{background:#e8f3ff;border-color:#b9d8f7;color:#1a69a3}
+.modal-event-details .modal-schedule-status.is-rejected{background:#f3f4f6;border-color:#d1d5db;color:#6b7280}
 .modal-schedule-status-icon{flex:0 0 16px;width:16px;font-size:15px;line-height:1;text-align:center}
 @media(max-width:700px){
     .month-days .day-cell{height:142px;min-height:142px;max-height:142px;padding:5px 4px}
@@ -28,3 +32,12 @@
     .month-days .day-cell .cal-event .event-meta{margin-top:1px;font-size:8px;line-height:1.1}
     .day-more-events{position:relative;z-index:2;min-height:18px;margin-top:3px;padding:2px 4px;border-radius:999px;background:#edf6ff;color:#1978b7;font-size:8px;text-align:center;white-space:nowrap}
 }
+
+.schedule-overrun{margin:0 0 16px;padding:14px 18px;border:1px solid #f6c56e;background:#fff8eb;color:#744600}
+.schedule-overrun strong{font-size:15px}
+.schedule-overrun p{margin:7px 0;color:#855c22}
+.schedule-overrun-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:6px;max-height:132px;overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 2px 0}
+.schedule-overrun-list a{display:block;min-width:0;overflow:hidden;padding:7px 10px;border-radius:8px;background:#fff;border:1px solid #f3d799;color:#794500;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
+.schedule-overrun-list a:hover{border-color:#e8ad42;background:#fffdf8}
+.schedule-overrun-list a:focus-visible{outline:3px solid #d99220;outline-offset:1px}
+@media(max-width:700px){.schedule-overrun{padding:12px}.schedule-overrun-list{grid-template-columns:1fr;max-height:116px}}

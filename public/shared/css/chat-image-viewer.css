@@ -1,0 +1,33 @@
+.chat-image-button{display:block;max-width:100%;margin:8px 0 0;padding:0;border:0;border-radius:12px;background:transparent;cursor:zoom-in;overflow:hidden}
+.chat-image-button:focus-visible{outline:3px solid #21a7ff;outline-offset:3px}
+.chat-image-button .chat-message-image{display:block;margin:0}
+.chat-image-viewer{--viewer-bg:#f4f8fb;--viewer-panel:#e8eef5;--viewer-text:#18334e;--viewer-muted:#52677d;--viewer-control:#ffffffc9;--viewer-border:#18334e30;--viewer-hover:#18334e18;color-scheme:light;box-sizing:border-box;position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--viewer-bg);color:var(--viewer-text);font:14px Arial,sans-serif;overflow:hidden}
+@media(prefers-color-scheme:dark){.chat-image-viewer{--viewer-bg:#10233f;--viewer-panel:#183354;--viewer-text:#eaf3fa;--viewer-muted:#a9c1d5;--viewer-control:#ffffff12;--viewer-border:#ffffff30;--viewer-hover:#ffffff28;color-scheme:dark}}
+:is(html,body):is([data-theme="dark"],.dark,.dark-mode) .chat-image-viewer{--viewer-bg:#10233f;--viewer-panel:#183354;--viewer-text:#eaf3fa;--viewer-muted:#a9c1d5;--viewer-control:#ffffff12;--viewer-border:#ffffff30;--viewer-hover:#ffffff28;color-scheme:dark}
+:is(html,body):is([data-theme="light"],.light,.light-mode) .chat-image-viewer{--viewer-bg:#f4f8fb;--viewer-panel:#e8eef5;--viewer-text:#18334e;--viewer-muted:#52677d;--viewer-control:#ffffffc9;--viewer-border:#18334e30;--viewer-hover:#18334e18;color-scheme:light}
+.chat-image-viewer[open]{display:grid;grid-template-rows:64px minmax(0,1fr) 76px}
+.chat-image-viewer *{box-sizing:border-box}
+.chat-image-viewer:modal{overscroll-behavior:contain}
+.chat-image-viewer::backdrop{background:#000e;overflow:hidden;overscroll-behavior:contain}
+.chat-image-viewer header{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--viewer-panel)}
+.chat-image-viewer h1{flex:1;margin:0;font-size:16px}
+.chat-image-viewer button{flex:none;display:inline-grid;place-items:center;min-width:40px;height:40px;padding:0 10px;border:1px solid var(--viewer-border);border-radius:10px;background:var(--viewer-control);color:var(--viewer-text);font:inherit;cursor:pointer}
+.chat-image-viewer button:hover{background:var(--viewer-hover)}
+.chat-image-viewer button:focus-visible{outline:3px solid #66c7ff;outline-offset:2px}
+.chat-image-viewer button:disabled{opacity:.35;cursor:default}
+.chat-image-viewer form{margin:0}
+.chat-image-viewer-stage{position:relative;min-height:0;min-width:0;overflow:hidden}
+.chat-image-viewer-viewport{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-x pan-y}
+.chat-image-viewer-viewport.zoomed{cursor:grab}
+.chat-image-viewer-viewport.dragging{cursor:grabbing}
+.chat-image-viewer-canvas{display:grid;place-items:center;min-width:100%;min-height:100%;width:max-content;height:max-content}
+.chat-image-viewer-photo{display:block;object-fit:contain;user-select:none}
+.chat-image-viewer-photo[hidden]{display:none}
+.chat-image-viewer-status{position:absolute;inset:45% 60px auto;text-align:center;pointer-events:none}
+.chat-image-viewer .chat-image-viewer-prev,.chat-image-viewer .chat-image-viewer-next{position:absolute;top:calc(50% - 22px);border-radius:50%;background:var(--viewer-panel);font-size:28px}
+.chat-image-viewer-prev{left:12px}.chat-image-viewer-next{right:12px}
+.chat-image-viewer-thumbs{box-sizing:border-box;min-height:0;display:flex;align-items:center;justify-content:safe center;gap:8px;overflow-x:auto;overflow-y:hidden;padding:10px;background:var(--viewer-panel)}
+.chat-image-viewer .chat-image-viewer-thumbs button{position:relative;flex:0 0 48px;min-width:48px;width:48px;height:52px;min-height:0;max-height:52px;padding:0;overflow:hidden}
+.chat-image-viewer-thumbs button[aria-current="true"]{border:2px solid #62c6ff}
+.chat-image-viewer .chat-image-viewer-thumbs img{position:absolute;inset:2px;display:block;width:calc(100% - 4px);height:calc(100% - 4px);min-height:0;max-height:none;max-width:none;margin:0;object-fit:cover;border-radius:6px}
+@media(max-width:480px){.chat-image-viewer header{gap:5px;padding:8px}.chat-image-viewer h1{font-size:13px}.chat-image-viewer button{min-width:36px;padding:0 7px}}

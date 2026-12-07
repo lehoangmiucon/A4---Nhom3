@@ -3,6 +3,10 @@
 @section('title', 'Chi tiết phiếu · Helpdesk')
 @section('content_class', 'ticket-detail-page')
 
+@push('styles')
+<link rel="stylesheet" href="{{ url('/admin/assets/css/schedule-availability.css?v=20261202-availability1') }}">
+@endpush
+
 @section('content')
 @php
 $workflowEvents = $ticket->logs->sortBy([['created_at', 'asc'], ['id', 'asc']])->values();
@@ -15,7 +19,7 @@ $workflowEvents->push((object) [
 'note' => null,
 ]);
 }
-$workflowStatusClasses = ['new' => 'wait', 'assigned' => 'received', 'in_progress' => 'progress', 'resolved' => 'review', 'closed' => 'done', 'reopened' => 'reopened'];
+$workflowStatusClasses = ['new' => 'wait', 'assigned' => 'received', 'in_progress' => 'progress', 'resolved' => 'review', 'closed' => 'done', 'reopened' => 'reopened', 'rejected' => 'rejected'];
 $workflowSteps = [
 ['status' => 'new', 'title' => 'Gửi sự cố', 'description' => 'Báo cáo được tạo', 'icon' => 'fa-inbox'],
 ['status' => 'assigned', 'title' => 'Tiếp nhận & phân công', 'description' => 'Quản lý giao nhân viên', 'icon' => 'fa-user-check'],
@@ -42,6 +46,19 @@ $currentSchedule = $ticket->schedules
     ->whereNull('cancelled_at')
     ->sortByDesc('starts_at')
     ->first();
+$overdueInProgress = $ticket->status === 'in_progress'
+    && $currentSchedule?->ends_at
+    && $currentSchedule->ends_at->isPast();
+$canCloseOverdue = $ticket->status === 'in_progress'
+    && $currentSchedule?->status === 'acknowledged'
+    && $currentSchedule->ends_at?->isPast();
+$currentScheduleDuration = $currentSchedule?->starts_at && $currentSchedule?->ends_at
+    && $currentSchedule->ends_at->gt($currentSchedule->starts_at)
+        ? (int) $currentSchedule->starts_at->diffInMinutes($currentSchedule->ends_at)
+        : 60;
+$assignmentScheduledAt = $overdueInProgress
+    ? now()->addHour()->format('Y-m-d\\TH:i')
+    : $currentSchedule?->starts_at?->format('Y-m-d\\TH:i');
 @endphp
 
 <section class="page-title-row">
@@ -52,6 +69,12 @@ $currentSchedule = $ticket->schedules
     </div>
     <div class="title-actions">
         <a class="button button-secondary" href="incidents"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Danh sách phiếu</a>
+        @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true))
+        <a class="button button-danger" href="#reject-ticket-panel"><i class="fa-solid fa-ban" aria-hidden="true"></i> Từ chối phiếu</a>
+        @endif
+        @if($ticket->status === 'rejected')
+        <a class="button button-primary" href="#reopen-rejected-ticket"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Khôi phục phiếu</a>
+        @endif
         @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true))
         <a class="button button-primary" href="schedule"><i class="fa-solid fa-calendar-plus" aria-hidden="true"></i> Tiếp nhận &amp; phân công</a>
         @elseif($ticket->status === 'resolved')
@@ -79,10 +102,11 @@ $currentSchedule = $ticket->schedules
             </div>
             @endif
 
-            @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true))
+            @if((in_array($ticket->status, ['new', 'reopened', 'assigned'], true) || $overdueInProgress) && $currentUser->canAccessPermission('ticket.assign'))
             <form class="role-form assignment-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/assign" data-require-complete-assignment data-current-staff-id="{{ $ticket->assigned_to_id ?? '' }}" data-current-staff-name="{{ $ticket->assignee?->name ?? '' }}" data-ticket-number="{{ $ticket->ticket_number }}">
                 <input type="hidden" name="schedule_id" value="{{ $currentSchedule?->id }}">
-                <p class="assignment-form-title">{{ $ticket->assignee ? 'Cập nhật phân công hoặc lịch xử lý' : 'Chọn nhân viên và lịch xử lý' }}</p>
+                <p class="assignment-form-title">{{ $overdueInProgress ? 'Đổi nhân viên hoặc xếp lại lịch quá giờ' : ($ticket->assignee ? 'Cập nhật phân công hoặc lịch xử lý' : 'Chọn nhân viên và lịch xử lý') }}</p>
+                @if($overdueInProgress)<p class="assignment-help">Phiếu vẫn đang xử lý nhưng lịch cũ đã quá giờ. Lưu thay đổi sẽ tạo lịch mới và giữ lịch cũ trong lịch sử.</p>@endif
                 <label class="form-item assignment-staff-field"><span><i class="fa-solid fa-user-gear" aria-hidden="true"></i> Nhân viên kỹ thuật <b>*</b></span><select name="staff_id" required>
                         <option value="">Chọn nhân viên</option>
                         @foreach($staffMembers as $staffMember)
@@ -92,12 +116,27 @@ $currentSchedule = $ticket->schedules
                 @if($staffMembers->isEmpty())
                 <p class="assignment-no-staff">Chưa có nhân viên nào được gán danh mục <strong>{{ $ticket->category?->name ?? $ticket->equipment_label }}</strong>. <a href="team#technicians">Cập nhật chuyên môn nhân viên</a></p>
                 @endif
-                <label class="form-item assignment-date-field"><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> Thời gian xử lý <b>*</b></span><input id="assignment-scheduled-at" type="datetime-local" name="scheduled_at" value="{{ $currentSchedule?->starts_at?->format('Y-m-d\TH:i') }}" required><small class="assignment-help">Vui lòng chọn đầy đủ ngày và giờ xử lý.</small></label>
+                <label class="form-item assignment-date-field"><span><i class="fa-regular fa-calendar" aria-hidden="true"></i> Thời gian xử lý <b>*</b></span><input id="assignment-scheduled-at" type="datetime-local" name="scheduled_at" value="{{ $assignmentScheduledAt }}" required><small class="assignment-help">Vui lòng chọn đầy đủ ngày và giờ xử lý.</small></label>
+                <label class="form-item"><span>Thời lượng dự kiến <b>*</b></span><select name="duration_minutes" required>
+                    @for($minutes = 15; $minutes <= 480; $minutes += 15)
+                    <option value="{{ $minutes }}" @selected($currentScheduleDuration === $minutes)>{{ $minutes }} phút</option>
+                    @endfor
+                </select><small class="assignment-help">Hệ thống chừa thêm 15 phút giữa hai lịch.</small></label>
+                <div class="staff-availability" data-assignment-availability role="status" aria-live="polite"></div>
                 <label class="form-item assignment-note-field"><span><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i> Ghi chú phân công <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Nội dung cần chuẩn bị trước khi xử lý">{{ $currentSchedule?->note }}</textarea></label>
                 <div class="assignment-form-actions">
                     <small><i class="fa-regular fa-bell" aria-hidden="true"></i> Nhân viên sẽ nhận thông báo khi cập nhật phân công.</small>
                     <button class="button button-primary" type="submit" disabled><i class="fa-regular fa-floppy-disk" aria-hidden="true"></i> {{ $ticket->assignee ? 'Lưu thay đổi phân công' : 'Tiếp nhận và phân công' }}</button>
                 </div>
+                <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
+            </form>
+            @endif
+            @if($canCloseOverdue && $currentUser->canAccessPermission('ticket.close'))
+            <form class="role-form ticket-overdue-close-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-confirm="Đóng phiếu đang xử lý quá hạn này? Nhân viên và người báo sự cố sẽ nhận được thông báo." data-success-message="Đã đóng phiếu quá hạn và lưu lý do vào lịch sử." data-reload-on-success="true">
+                <p class="assignment-form-title">Đóng phiếu quá hạn</p>
+                <p class="assignment-help">Quản lý có thể đóng trực tiếp phiếu quá hạn. Ghi rõ lý do để lưu vào lịch sử và thông báo cho nhân viên cùng người báo sự cố.</p>
+                <label class="form-item"><span>Lý do đóng phiếu <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Ghi rõ kết quả xác minh hoặc lý do đóng phiếu"></textarea></label>
+                <button class="button button-danger full-button" type="submit"><i class="fa-solid fa-lock" aria-hidden="true"></i> Đóng phiếu quá hạn</button>
                 <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
             </form>
             @endif
@@ -109,6 +148,9 @@ $currentSchedule = $ticket->schedules
 
         <span class="workflow-current workflow-current-{{ $workflowCurrentClass }} ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}"><i class="fa-solid fa-circle" aria-hidden="true"></i>{{ $workflowCurrentLabel }}</span>
     </div>
+    @if($ticket->status === 'rejected')
+    <p class="assignment-no-staff">Phiếu này đã bị từ chối. Quản lí có thể xem lý do bên dưới hoặc khôi phục nếu từ chối nhầm.</p>
+    @else
     <ol class="workflow-process-steps">
         @foreach($workflowSteps as $index => $step)
         @php
@@ -123,6 +165,7 @@ $currentSchedule = $ticket->schedules
             </li>
             @endforeach
     </ol>
+    @endif
 </section>
 
 @php
@@ -134,6 +177,13 @@ $currentSchedule = $ticket->schedules
 'reopened' => ['fa-rotate-left', 'Phiếu đã được mở lại', 'Cần tiếp tục phân công nhân viên để xử lý phần chưa đạt.', 'reopened'],
 default => ['fa-clock', 'Phiếu đang chờ tiếp nhận', 'Quản lý cần tiếp nhận và phân công nhân viên kỹ thuật.', 'new'],
 };
+if ($ticket->status === 'rejected') {
+$stateIcon = 'fa-ban';
+$stateTitle = 'Phiếu đã bị từ chối';
+$reasonLabel = ['spam' => 'Spam/quảng cáo', 'false_report' => 'Thông tin không có thật', 'duplicate' => 'Báo cáo trùng lặp', 'other' => 'Lý do khác'][$ticket->rejection_reason] ?? 'Không xác định';
+$stateMessage = 'Lý do: '.$reasonLabel.'. '.($ticket->rejection_note ?? '');
+$stateStyle = 'rejected';
+}
 if ($ticket->status === 'assigned') {
 $stateTitle = $ticket->assignee
 ? ($currentSchedule ? 'Đã tiếp nhận và xếp lịch' : 'Đã tiếp nhận · Chưa xếp lịch')
@@ -161,7 +211,7 @@ $stateMessage = $ticket->assignee
         @if($ticket->reportAttachments->isNotEmpty())
         <div class="ticket-attachments evidence-card-attachments">
             @foreach($ticket->reportAttachments as $attachment)
-            <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh sinh viên gửi: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
+            <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh sinh viên gửi: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
             @endforeach
         </div>
         @else
@@ -181,7 +231,7 @@ $stateMessage = $ticket->assignee
         @if($ticket->repairAttachments->isNotEmpty())
         <div class="ticket-attachments evidence-card-attachments repair-evidence-attachments">
             @foreach($ticket->repairAttachments as $attachment)
-            <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
+            <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
             @endforeach
         </div>
         @else
@@ -219,22 +269,51 @@ $stateMessage = $ticket->assignee
     <div>
 
 
+        @if(in_array($ticket->status, ['new', 'assigned', 'reopened'], true) && $currentUser->canAccessPermission('ticket.reject'))
+        <article class="panel detail-panel ticket-review-actions" id="reject-ticket-panel">
+            <p class="eyebrow">QUẢN LÍ PHIẾU KHÔNG HỢP LỆ</p>
+            <h2 class="section-heading">Từ chối phiếu spam hoặc phiếu ảo</h2>
+            <p>Phiếu sẽ được đóng, gỡ phân công và lưu lý do vào nhật ký. Người gửi sẽ nhận được thông báo. Chỉ từ chối khi nhân viên chưa xác nhận lịch xử lý.</p>
+            <form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{{ $ticket->id }}/reject" data-confirm="Bạn có chắc muốn từ chối và đóng phiếu này? Người gửi sẽ nhận được lý do." data-success-message="Đã từ chối phiếu và lưu vào nhật ký thao tác." data-reload-on-success="true">
+                <label class="form-item"><span>Lý do từ chối <b>*</b></span><select name="reason" required><option value="">Chọn lý do</option><option value="spam">Spam/quảng cáo</option><option value="false_report">Phiếu ảo / thông tin không có thật</option><option value="duplicate">Báo cáo trùng lặp</option><option value="other">Lý do khác</option></select></label>
+                <label class="form-item"><span>Ghi chú gửi người báo <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Nêu ngắn gọn căn cứ từ chối để người gửi hiểu rõ"></textarea></label>
+                <button class="button button-danger full-button" type="submit"><i class="fa-solid fa-ban" aria-hidden="true"></i> Từ chối và đóng phiếu</button>
+                <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
+            </form>
+        </article>
+        @elseif($ticket->status === 'rejected' && $currentUser->canAccessPermission('ticket.reopen'))
+        <article class="panel detail-panel ticket-review-actions" id="reopen-rejected-ticket">
+            <p class="eyebrow">KHÔI PHỤC PHIẾU</p>
+            <h2 class="section-heading">Mở lại để tiếp tục xử lý</h2>
+            <p>Lý do từ chối được giữ trong nhật ký. Phiếu sẽ quay về trạng thái chờ tiếp nhận và người báo nhận được thông báo.</p>
+            <form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{{ $ticket->id }}/reopen" data-confirm="Khôi phục phiếu này để tiếp tục xử lý?" data-success-message="Đã khôi phục phiếu." data-reload-on-success="true">
+                <label class="form-item"><span>Lý do khôi phục <b>*</b></span><textarea name="note" maxlength="2000" required placeholder="Ví dụ: Đã xác minh đây là sự cố có thật"></textarea></label>
+                <button class="button button-primary full-button" type="submit"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Khôi phục phiếu</button>
+                <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
+            </form>
+        </article>
+        @endif
+
         @if($ticket->status === 'resolved')
         <article class="panel detail-panel ticket-review-actions" id="ticket-rework-panel">
             <p class="eyebrow">QUẢN LÝ XÁC NHẬN</p>
             <h2 class="section-heading">Kết quả sửa chữa</h2>
             @if($ticket->repairAttachments->isNotEmpty())
             <p>Kiểm tra ảnh minh chứng của nhân viên. Xác nhận để đóng phiếu, hoặc ghi rõ nội dung cần làm lại bên dưới.</p>
-            <form class="ticket-close-inline-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
+            @if($currentUser->canAccessPermission('ticket.close'))
+<form class="ticket-close-inline-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
                 <button class="button button-primary" type="submit"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Xác nhận hoàn thành</button>
                 <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
             </form>
-            <form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
+            @endif
+            @if($currentUser->canAccessPermission('ticket.reopen'))
+<form class="role-form ticket-rework-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
                 <p class="assignment-help">Ghi rõ phần chưa đạt. Lý do này sẽ lưu vào lịch sử phiếu và gửi cho nhân viên được phân công.</p>
                 <label class="form-item"><span>Yêu cầu nhân viên làm lại</span><textarea name="note" maxlength="2000" placeholder="Mô tả phần chưa đạt để nhân viên tiếp tục xử lý" aria-describedby="rework-note-error"></textarea><small class="field-validation-error" id="rework-note-error" role="alert" hidden><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Vui lòng ghi rõ lý do yêu cầu xử lý lại.</small></label>
                 <button class="button button-danger full-button" type="submit"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Yêu cầu xử lý lại</button>
                 <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
             </form>
+            @endif
             @else
             <p class="assignment-no-staff">Chưa thể xác nhận: nhân viên chưa gửi ảnh minh chứng sửa chữa.</p>
             @endif
@@ -262,6 +341,7 @@ $stateMessage = $ticket->assignee
 @endsection
 
 @section('scripts')
+<script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261202-availability1') }}"></script>
 <script src="{{ url('/admin/assets/js/api-client.js?v=20261113-required-assignment1') }}"></script>
 <script>
     const assignmentForm = document.querySelector('.assignment-form');

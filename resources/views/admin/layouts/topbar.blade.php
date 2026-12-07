@@ -1,27 +1,6 @@
-@php
-    $pagePath = $pagePath ?? 'index';
-    $topbarTitles = [
-        'index' => 'Tổng quan',
-        'pages/incidents' => 'Phiếu sự cố',
-        'pages/ticket-detail' => 'Chi tiết phiếu',
-        'pages/ticket-review' => 'Duyệt kết quả sửa chữa',
-        'pages/schedule' => 'Lịch phân công',
-        'pages/locations' => 'Địa điểm & thiết bị',
-        'pages/building-detail' => 'Chi tiết khu nhà',
-        'pages/room-detail' => 'Chi tiết phòng',
-        'pages/users' => 'Người báo sự cố',
-        'pages/user-detail' => 'Chi tiết sinh viên',
-        'pages/team-detail' => 'Chi tiết đội ngũ',
-        'pages/team' => 'Đội ngũ',
-        'pages/categories' => 'Danh mục lỗi',
-        'pages/reports' => 'Báo cáo',
-        'pages/notifications' => 'Thông báo',
-        'pages/account' => 'Tài khoản',
-    ];
-@endphp
 <header class="topbar">
     <label class="mobile-menu" for="nav-toggle" aria-label="Mở menu"><span></span><span></span><span></span></label>
-    <div class="breadcrumb"><strong>{{ $topbarTitles[$pagePath] ?? 'Quản trị' }}</strong></div>
+    <div class="breadcrumb"><strong>Tổng quan</strong></div>
     <div class="top-actions">
         <span class="today-label"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ now()->format('d/m/Y') }}</span>
         <div class="notification-menu" data-notification-menu>
@@ -38,9 +17,9 @@
                     @php($notification = $group['latest'])
                     @php($notice = $notification->data)
                     @php($ticketId = $group['ticket_id'])
-                    <a class="notification-popover-item {{ $group['unread_count'] ? 'is-unread' : '' }}" href="{{ $ticketId ? url('/admin/pages/ticket-detail?ticket='.$ticketId) : url('/admin/pages/notifications') }}" data-notification-read-url="{{ $group['read_url'] }}" data-notification-unread="{{ $group['unread_count'] }}">
+                    <a class="notification-popover-item {{ $group['unread_count'] ? 'is-unread' : '' }}" href="{{ ($notice['type'] ?? '') === 'maintenance' && $currentUser->canAccessPermission('maintenance.view') ? url('/admin/pages/maintenance-detail?visit='.($notice['maintenance_visit_id'] ?? '')) : ($ticketId ? url('/admin/pages/ticket-detail?ticket='.$ticketId) : url('/admin/pages/notifications')) }}" data-notification-read-url="{{ $group['read_url'] }}" data-notification-unread="{{ $group['unread_count'] }}">
                         <span class="notification-popover-icon"><i class="fa-solid fa-bell" aria-hidden="true"></i></span>
-                        <span class="notification-popover-copy"><strong>{{ $notice['title'] ?? 'Cập nhật Helpdesk' }}</strong><small>{{ $notice['message'] ?? '' }}</small><time>{{ $notification->created_at->format('d/m/Y H:i') }} · {{ $group['count_label'] }}</time></span>
+                        <span class="notification-popover-copy"><strong>{{ $notice['notification_title'] ?? $notice['title'] ?? 'Cập nhật Helpdesk' }}</strong><small>{{ $notice['message'] ?? '' }}</small><time>{{ $notification->created_at->format('d/m/Y H:i') }} · {{ $group['count_label'] }}</time></span>
                     </a>
                 @empty
                     <p class="notification-popover-empty">Chưa có thông báo.</p>
@@ -67,4 +46,5 @@
     </div>
 </header>
 <script src="{{ url('/shared/js/logout.js?v=20261106-csrf1') }}" defer></script>
+<script src="{{ url('/shared/js/live-notifications.js?v=20261127-notify-types1') }}" data-api="{{ url('/api/notifications') }}" data-notifications-page="{{ url('/admin/pages/notifications') }}" defer></script>
 <script src="{{ url('/shared/js/page-feedback.js?v=20261110-report-toast-center1') }}" defer></script>

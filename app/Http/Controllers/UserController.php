@@ -24,7 +24,9 @@ class UserController extends Controller
             'status' => ['nullable', Rule::in(['active', 'unverified', 'locked'])],
             'category' => ['nullable', 'integer', 'exists:categories,id'],
         ]);
-        $query = User::query()->whereIn('role', ['admin', 'staff']);
+        $query = User::query()->whereIn('role', ['admin', 'staff'])
+            ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $request->user()->accessibleCampusIds()))
+            ->whereDoesntHave('campuses', fn ($campuses) => $campuses->whereNotIn('campuses.id', $request->user()->accessibleCampusIds()));
         if (!empty($filters['role'])) $query->where('role', $filters['role']);
         if (!empty($filters['status'])) {
             match ($filters['status']) {
@@ -64,6 +66,20 @@ class UserController extends Controller
                 ->where('name', 'like', '%' . $request->string('search') . '%')
                 ->orWhere('email', 'like', '%' . $request->string('search') . '%')
                 ->orWhere('phone', 'like', '%' . $request->string('search') . '%')));
+        if ($request->filled('role') && in_array((string) $request->string('role'), ['admin', 'staff'], true)) {
+            $query->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $request->user()->accessibleCampusIds()))
+                ->whereDoesntHave('campuses', fn ($campuses) => $campuses->whereNotIn('campuses.id', $request->user()->accessibleCampusIds()));
+        } elseif (! $request->filled('role')) {
+            $query->where(function ($users) use ($request): void {
+                $ids = $request->user()->accessibleCampusIds();
+                $users->whereNotIn('role', ['admin', 'staff'])
+                    ->orWhere(function ($team) use ($ids): void {
+                        $team->whereIn('role', ['admin', 'staff'])
+                            ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $ids))
+                            ->whereDoesntHave('campuses', fn ($campuses) => $campuses->whereNotIn('campuses.id', $ids));
+                    });
+            });
+        }
         if (!empty($filters['status'])) {
             match ($filters['status']) {
                 'locked' => $query->where('is_deleted', true),
@@ -74,13 +90,22 @@ class UserController extends Controller
         return response()->json($query->orderBy('name')->paginate($filters['per_page'] ?? 25)->withQueryString());
     }
 
-    public function staff(): JsonResponse
+    public function staff(Request $request): JsonResponse
     {
-        return response()->json(['data' => User::with('categories:id,name,color')->where('role', 'staff')->where('is_deleted', false)->orderBy('name')->get(['id', 'name', 'email', 'phone', 'avatar_path'])]);
+        $query = User::with(['categories:id,name,color', 'campuses:id,name'])->where('role', 'staff')->where('is_deleted', false)
+            ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.ticket.view'))
+            ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.ticket.update'))
+            ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.schedule.view'))
+            ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.schedule.acknowledge'))
+            ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $request->user()->accessibleCampusIds()))
+            ->whereDoesntHave('campuses', fn ($campuses) => $campuses->whereNotIn('campuses.id', $request->user()->accessibleCampusIds()));
+        if ($request->filled('campus_id')) $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($request->integer('campus_id')));
+        return response()->json(['data' => $query->orderBy('name')->get(['id', 'name', 'email', 'phone', 'avatar_path'])]);
     }
 
     public function createStaff(Request $request): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('staff.add'), 403);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
@@ -88,7 +113,12 @@ class UserController extends Controller
             'password' => ['required', 'string', 'min:8'],
             'category_ids' => ['required', 'array', 'min:1'],
             'category_ids.*' => ['required', 'integer', 'distinct', 'exists:categories,id'],
+            'campus_ids' => ['sometimes', 'array', 'min:1'],
+            'campus_ids.*' => ['required', 'integer', 'distinct', 'exists:campuses,id'],
         ]);
+        $campusIds = collect($data['campus_ids'] ?? [$request->input('campus_id') ?? $request->user()->accessibleCampusIds()->first()])
+            ->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        abort_if($campusIds->isEmpty() || $campusIds->diff($request->user()->accessibleCampusIds())->isNotEmpty(), 403);
         $user = User::create([
             'name' => $data['name'],
             'email' => mb_strtolower($data['email']),
@@ -97,8 +127,9 @@ class UserController extends Controller
             'role' => 'staff',
             'email_verified_at' => now(),
         ]);
+        $user->campuses()->sync($campusIds->all());
         $user->categories()->sync($data['category_ids']);
-        ActivityLog::record($request, 'user.created', $user, 'Created a staff account.', ['role' => $user->role]);
+        $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Nhân viên kỹ thuật')->value('id')]);
         return response()->json(['message' => 'Đã tạo tài khoản nhân viên.', 'data' => $user->only('id', 'name', 'email', 'role')], 201);
     }
 
@@ -110,9 +141,36 @@ class UserController extends Controller
             'phone' => ['nullable', 'string', 'max:40'],
             'password' => ['required', 'string', 'min:8'],
             'role' => ['required', Rule::in(['admin', 'staff'])],
-            'category_ids' => ['required_if:role,staff', 'array'],
+            'category_ids' => ['required_if:role,staff', 'array', 'min:1'],
             'category_ids.*' => ['required', 'integer', 'distinct', 'exists:categories,id'],
+            'campus_ids' => ['sometimes', 'required', 'array', 'min:1'],
+            'campus_ids.*' => ['required', 'integer', 'distinct', Rule::exists('campuses', 'id')->where('is_active', true)],
+            'access_role_ids' => ['sometimes', 'array', 'min:1'],
+            'access_role_ids.*' => ['integer', 'distinct', 'exists:access_roles,id'],
         ]);
+        $campusIds = collect($data['campus_ids'] ?? [$request->input('campus_id') ?? $request->user()->accessibleCampusIds()->first()])
+            ->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        $allowedCampusIds = $request->user()->accessibleCampusIds();
+        if ($campusIds->isEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'campus_ids' => 'Chọn ít nhất một cơ sở được cấp quyền.',
+            ]);
+        }
+        if ($campusIds->diff($allowedCampusIds)->isNotEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'campus_ids' => 'Bạn chỉ có thể cấp quyền tại các cơ sở mình quản lý.',
+            ]);
+        }
+        if ($data['role'] === 'admin') abort_unless($request->user()->canAccessPermission('manager.edit'), 403);
+        if ($data['role'] === 'staff') abort_unless($request->user()->canAccessPermission('staff.add'), 403);
+        if (isset($data['access_role_ids'])) {
+            abort_if($data['role'] !== 'admin', 422);
+            abort_unless($request->user()->is_system_admin, 403);
+            abort_if(\App\Models\AccessRole::whereIn('id', $data['access_role_ids'])
+                ->where('audience', '!=', $data['role'])->exists(), 422);
+            abort_if(\App\Models\AccessRole::whereIn('id', $data['access_role_ids'])
+                ->whereHas('permissions', fn ($permissions) => $permissions->where('slug', 'access.manage'))->exists(), 403);
+        }
         if ($data['role'] === 'staff' && empty($data['category_ids'])) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'category_ids' => 'Chọn ít nhất một danh mục sự cố cho nhân viên.',
@@ -127,20 +185,82 @@ class UserController extends Controller
             'role' => $data['role'],
             'email_verified_at' => now(),
         ]);
+        $user->campuses()->sync($campusIds->all());
+        if ($user->role === 'admin') $user->accessRoles()->sync($data['access_role_ids'] ?? [\App\Models\AccessRole::where('name', 'Quản lý')->where('audience', 'admin')->value('id')]);
         if ($user->role === 'staff') {
+            $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Nhân viên kỹ thuật')->where('audience', 'staff')->value('id')]);
             $user->categories()->sync($data['category_ids']);
         }
-        ActivityLog::record($request, 'user.created', $user, 'Created a team account.', ['role' => $user->role]);
-
         return response()->json([
             'message' => $data['role'] === 'admin' ? 'Đã tạo tài khoản quản lý.' : 'Đã tạo tài khoản nhân viên.',
-            'data' => $user->only('id', 'name', 'email', 'role'),
+            'data' => $user->load('campuses:id,code,name')->only('id', 'name', 'email', 'role', 'campuses'),
         ], 201);
+    }
+
+    public function updateTeamAccount(Request $request, User $user): JsonResponse
+    {
+        abort_unless(in_array($user->role, ['admin', 'staff'], true), 404);
+        abort_if($user->isProtectedSystemAccount(), 403, 'Không thể chỉnh sửa thông tin tài khoản quản trị hệ thống.');
+        abort_unless($request->user()->canManageCampusMember($user), 404);
+        if ($user->role === 'staff') abort_unless($request->user()->canAccessPermission('staff.edit'), 403);
+        if ($user->role === 'admin') {
+            abort_unless($request->user()->canAccessPermission('manager.edit'), 403);
+        }
+        abort_if($user->is($request->user()), 422, 'Không thể tự thay đổi phạm vi cơ sở của tài khoản đang đăng nhập.');
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'password' => ['nullable', 'string', 'min:8'],
+            'category_ids' => [$user->role === 'staff' ? 'required' : 'nullable', 'array', ...($user->role === 'staff' ? ['min:1'] : [])],
+            'category_ids.*' => ['required', 'integer', 'distinct', 'exists:categories,id'],
+            'campus_ids' => ['required', 'array', 'min:1'],
+            'campus_ids.*' => ['required', 'integer', 'distinct', Rule::exists('campuses', 'id')->where('is_active', true)],
+        ]);
+        if ($user->role === 'staff' && empty($data['category_ids'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'category_ids' => 'Chọn ít nhất một danh mục sự cố cho nhân viên.',
+            ]);
+        }
+        $campusIds = collect($data['campus_ids'])->map(fn ($id) => (int) $id)->unique()->values();
+        if ($campusIds->diff($request->user()->accessibleCampusIds())->isNotEmpty()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'campus_ids' => 'Bạn chỉ có thể cấp quyền tại các cơ sở mình quản lý.',
+            ]);
+        }
+
+        if ($user->role === 'staff') {
+            $openTickets = $user->assignedTickets()->whereNotIn('status', ['closed', 'rejected']);
+            abort_if((clone $openTickets)->whereNotIn('campus_id', $campusIds->all())->exists(), 422,
+                'Nhân viên còn phiếu mở ở cơ sở bị bỏ chọn. Hãy chuyển phiếu trước.');
+            abort_if((clone $openTickets)->whereNotIn('category_id', $data['category_ids'])->exists(), 422,
+                'Nhân viên còn phiếu mở thuộc danh mục bị bỏ chọn. Hãy chuyển phiếu trước.');
+        }
+        DB::transaction(function () use ($request, $user, $data, $campusIds): void {
+            $user->fill(['name' => $data['name'], 'phone' => $data['phone'] ?? null]);
+            if (! empty($data['password'])) {
+                PasswordPolicy::ensureDifferent($data['password'], $user->password);
+                $user->password = Hash::make($data['password']);
+            }
+            $user->save();
+            $user->campuses()->sync($campusIds->all());
+            if ($user->role === 'staff') $user->categories()->sync($data['category_ids'] ?? []);
+            ActivityLog::record($request, 'team.campuses_updated', $user, 'Updated team campus access.', [
+                'campus_ids' => $campusIds->all(),
+            ]);
+        });
+
+        return response()->json([
+            'message' => 'Đã cập nhật thông tin và phạm vi cơ sở.',
+            'data' => $user->fresh()->load('campuses:id,code,name', 'categories:id,name,color'),
+        ]);
     }
 
     public function updateStaff(Request $request, User $user): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('staff.edit'), 403);
         abort_unless($user->role === 'staff', 404);
+        abort_if($user->isProtectedSystemAccount(), 403, 'Không thể chỉnh sửa tài khoản quản trị hệ thống.');
+        abort_unless($request->user()->canManageCampusMember($user), 404);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -150,67 +270,149 @@ class UserController extends Controller
             'category_ids.*' => ['required', 'integer', 'distinct', 'exists:categories,id'],
         ]);
 
-        $passwordChanged = ! empty($data['password']);
-        DB::transaction(function () use ($user, $data, $passwordChanged): void {
-            // Token issuance takes the same lock before checking credentials.
-            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
-            abort_unless($lockedUser->role === 'staff', 404);
-            if ($passwordChanged) {
-                PasswordPolicy::ensureDifferent($data['password'], $lockedUser->password);
-                $lockedUser->password = $data['password'];
-                $lockedUser->setRememberToken(Str::random(60));
-            }
-            $lockedUser->fill(['name' => $data['name'], 'phone' => $data['phone'] ?? null])->save();
-            $lockedUser->categories()->sync($data['category_ids']);
-            if ($passwordChanged) {
-                $lockedUser->tokens()->delete();
-                if (config('session.driver') === 'database') {
-                    DB::connection(config('session.connection'))->table(config('session.table', 'sessions'))
-                        ->where('user_id', $lockedUser->id)->delete();
-                }
-            }
-        });
-
-        ActivityLog::record($request, 'staff.updated', $user, 'Updated staff account and issue categories.', [
-            'category_ids' => array_map('intval', $data['category_ids']),
-            'password_changed' => ! empty($data['password']),
+        abort_if($user->assignedTickets()->whereNotIn('status', ['closed', 'rejected'])
+            ->whereNotIn('category_id', $data['category_ids'])->exists(), 422,
+            'Nhân viên còn phiếu mở thuộc danh mục bị bỏ chọn. Hãy chuyển phiếu trước.');
+        $previousCategoryIds = $user->categories()->pluck('categories.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        if (! empty($data['password'])) {
+            PasswordPolicy::ensureDifferent($data['password'], $user->password);
+        }
+        $user->fill([
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? null,
         ]);
+        if (! empty($data['password'])) {
+            $user->password = Hash::make($data['password']);
+        }
+        $user->save();
+        $user->categories()->sync($data['category_ids']);
+        $newCategoryIds = array_map('intval', $data['category_ids']);
+        sort($newCategoryIds);
+        if ($previousCategoryIds !== $newCategoryIds) {
+            ActivityLog::record($request, 'staff.categories_updated', $user, 'Updated staff issue categories.', [
+                'old_values' => ['category_ids' => $previousCategoryIds],
+                'new_values' => ['category_ids' => $newCategoryIds],
+            ]);
+        }
 
         return response()->json([
-            'message' => $passwordChanged
-                ? 'Đã đổi mật khẩu và đăng xuất nhân viên khỏi các thiết bị.'
-                : 'Đã cập nhật thông tin và danh mục xử lý của nhân viên.',
+            'message' => 'Đã cập nhật thông tin, mật khẩu và danh mục xử lý của nhân viên.',
             'data' => $user->fresh()->load('categories:id,name,color')->only('id', 'name', 'email', 'role', 'is_deleted', 'categories'),
         ]);
     }
 
     public function updateRole(Request $request, User $user): JsonResponse
     {
+        if (in_array($user->role, ['admin', 'staff'], true)) {
+            abort_unless($request->user()->canManageCampusMember($user), 404);
+        }
+        abort_if($user->isProtectedSystemAccount(), 403, 'Không thể thay đổi vai trò tài khoản quản trị hệ thống.');
         abort_if($user->is($request->user()), 422, 'Không thể tự đổi vai trò tài khoản đang đăng nhập.');
         $data = $request->validate(['role' => ['required', Rule::in(['admin', 'staff', 'student', 'teacher'])]]);
-        $previousRole = $user->role;
-        DB::transaction(function () use ($user, $data): void {
+        if ($user->role === 'admin' || $data['role'] === 'admin') abort_unless($request->user()->canAccessPermission('manager.edit'), 403);
+        else abort_unless($request->user()->canAccessPermission('user.edit'), 403);
+        if (in_array($data['role'], ['admin', 'staff'], true) && ! in_array($user->role, ['admin', 'staff'], true)) {
+            $campusId = $request->user()->accessibleCampusIds()->first();
+            abort_if(! $campusId, 422, 'Tài khoản quản lý hiện tại chưa có cơ sở để cấp cho thành viên mới.');
+            $user->campuses()->sync([$campusId]);
+        }
+        $wasAdmin = $user->role === 'admin';
+        $wasStaff = $user->role === 'staff';
+        abort_if($wasStaff && $data['role'] !== 'staff' && $user->assignedTickets()
+            ->whereNotIn('status', ['closed', 'rejected'])->exists(), 422,
+            'Nhân viên còn phiếu đang xử lý. Hãy chuyển phiếu trước khi đổi loại tài khoản.');
+        DB::transaction(function () use ($user, $data, $wasAdmin, $wasStaff): void {
             $user->update(['role' => $data['role']]);
+            if ($data['role'] === 'admin' && ! $wasAdmin) {
+                $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Quản lý')->value('id')]);
+            } elseif ($data['role'] === 'staff' && $wasAdmin) {
+                $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Nhân viên kỹ thuật')->value('id')]);
+            } elseif ($data['role'] === 'staff' && $user->accessRoles()->where('audience', 'staff')->doesntExist()) {
+                $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Nhân viên kỹ thuật')->value('id')]);
+            } elseif ($data['role'] !== 'admin' && $data['role'] !== 'staff' && ($wasAdmin || $wasStaff)) {
+                $user->accessRoles()->detach();
+                $user->update(['can_manage_campuses' => false, 'can_manage_locations' => false, 'can_manage_manager_accounts' => false]);
+            }
 
             if ($data['role'] === 'teacher') {
                 $user->reportedTickets()
                     ->whereIn('priority', ['low', 'normal'])
-                    ->update(['priority' => 'high']);
+                    ->get()
+                    ->each(fn ($ticket) => $ticket->update(['priority' => 'high']));
             }
         });
-        ActivityLog::record($request, 'user.role_updated', $user, 'Changed a user role.', [
-            'from_role' => $previousRole,
-            'to_role' => $user->role,
-        ]);
         return response()->json(['message' => 'Đã cập nhật vai trò.', 'data' => $user->only('id', 'name', 'email', 'role')]);
+    }
+
+    public function updateAccessRoles(Request $request, User $user): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->is_system_admin || $actor->canAccessPermission('access.assign'), 403);
+        abort_unless($user->role === 'admin' && $actor->canManageCampusMember($user), 404);
+        abort_if($user->isProtectedSystemAccount() || $user->is($actor), 403);
+        $data = $request->validate([
+            'role_ids' => ['required', 'array', 'min:1'],
+            'role_ids.*' => ['integer', 'distinct', 'exists:access_roles,id'],
+        ]);
+        $roles = \App\Models\AccessRole::with('permissions:id,slug')->whereIn('id', $data['role_ids'])->get();
+        abort_unless($roles->count() === count($data['role_ids']) &&
+            $roles->every(fn ($role) => $role->audience === $user->role), 422, 'Vai trò không phù hợp với loại tài khoản.');
+        abort_if($roles->contains(fn ($role) => $role->permissions->contains('slug', 'access.manage')), 403);
+        if (! $actor->is_system_admin) {
+            abort_if($user->can_manage_campuses || $user->can_manage_locations || $user->can_manage_manager_accounts, 403);
+            abort_if($user->accessRoles()->whereHas('permissions',
+                fn ($permissions) => $permissions->whereIn('slug', ['access.manage', 'access.assign']))->exists(), 403);
+            abort_if($roles->contains(fn ($role) => $role->permissions->contains('slug', 'access.assign')), 403);
+        }
+        $previous = $user->accessRoles()->pluck('access_roles.id')->all();
+        $user->accessRoles()->sync($roles->modelKeys());
+        ActivityLog::record($request, 'team.roles_updated', $user, 'Updated team access roles.', [
+            'old_values' => ['role_ids' => $previous], 'new_values' => ['role_ids' => $roles->modelKeys()],
+        ]);
+        return response()->json(['message' => 'Đã cập nhật vai trò.', 'data' => $user->load('accessRoles:id,name,audience')]);
+    }
+
+    public function updatePermissions(Request $request, User $user): JsonResponse
+    {
+        abort_unless($request->user()->is_system_admin, 403);
+        abort_unless($user->role === 'admin' && $request->user()->canManageCampusMember($user), 404);
+        abort_if($user->isProtectedSystemAccount(), 403);
+        $data = $request->validate([
+            'is_system_admin' => ['required', 'boolean'],
+            'can_manage_campuses' => ['required', 'boolean'],
+            'can_manage_locations' => ['required', 'boolean'],
+            'can_manage_manager_accounts' => ['required', 'boolean'],
+        ]);
+        if ($user->is($request->user()) && ! $data['is_system_admin']) {
+            abort(422, 'Không thể tự gỡ quyền quản trị hệ thống.');
+        }
+        abort_if((bool) $data['is_system_admin'] !== (bool) $user->is_system_admin, 403);
+        $previous = $user->only(array_keys($data));
+        $user->update($data);
+        ActivityLog::record($request, 'manager.permissions_updated', $user, 'Updated manager permissions.', [
+            'old_values' => $previous, 'new_values' => $data,
+        ]);
+        return response()->json(['message' => 'Đã cập nhật quyền quản lý.', 'data' => $user->only('id', 'name', ...array_keys($data))]);
     }
 
     public function updateStatus(Request $request, User $user): JsonResponse
     {
+        if (in_array($user->role, ['admin', 'staff'], true)) {
+            abort_unless($request->user()->canManageCampusMember($user), 404);
+        }
+        if ($user->role === 'staff') abort_unless($request->user()->canAccessPermission('staff.status'), 403);
+        if (! in_array($user->role, ['admin', 'staff'], true)) abort_unless($request->user()->canAccessPermission('user.status'), 403);
+        if ($user->role === 'admin') {
+            abort_unless($request->user()->canAccessPermission('manager.status'), 403);
+            abort_if($user->isProtectedSystemAccount(), 403, 'Không thể khóa tài khoản quản trị hệ thống.');
+        }
         abort_if($user->role === 'super_admin', 403, 'Tai khoan quan ly toi cao khong the bi khoa.');
         abort_if($user->is($request->user()), 422, 'Khong the tu khoa tai khoan dang dang nhap.');
 
         $data = $request->validate(['is_deleted' => ['required', 'boolean']]);
+        abort_if($user->role === 'staff' && (bool) $data['is_deleted'] &&
+            $user->assignedTickets()->whereNotIn('status', ['closed', 'rejected'])->exists(), 422,
+            'Nhân viên còn phiếu mở. Hãy chuyển phiếu trước khi khóa tài khoản.');
         $wasLocked = (bool) $user->is_deleted;
         $user->update(['is_deleted' => (bool) $data['is_deleted']]);
 
@@ -221,14 +423,6 @@ class UserController extends Controller
                 DB::table('sessions')->where('user_id', $user->id)->delete();
             }
         }
-
-        ActivityLog::record(
-            $request,
-            $user->is_deleted ? 'user.locked' : 'user.unlocked',
-            $user,
-            $user->is_deleted ? 'Locked a user account.' : 'Unlocked a user account.',
-            ['is_deleted' => (int) $user->is_deleted],
-        );
 
         return response()->json([
             'message' => $user->is_deleted ? 'Da khoa tai khoan.' : 'Da mo khoa tai khoan.',

@@ -4,12 +4,12 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>window.HELPDESK_CONFIG={apiEnabled:true,appUrl:@json(url('/')),apiBase:"/api"};</script>
     <meta charset="utf-8">
-    <link rel="stylesheet" href="{{ url('/shared/fontawesome/css/all.min.css?v=7.3.1') }}" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Công việc kỹ thuật · Helpdesk</title>
-    <link rel="stylesheet" href="assets/css/staff.css?v=20261106-local-fonts1">
+    <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
-    <link rel="stylesheet" href="assets/css/dashboard-refresh.css?v=20261111-categoryfilter1">
+    <link rel="stylesheet" href="assets/css/dashboard-refresh.css?v=20261203-maintenance-calendar1">
     <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-pagination1">
     <link rel="stylesheet" href="{{ url('/shared/css/ticket-category.css?v=20261111-color1') }}">
 </head>
@@ -63,7 +63,7 @@
                             $nextSchedule = $ticket->schedules->first();
                             $ticketFilter = in_array($ticket->status, ['new', 'reopened', 'assigned'], true) ? 'assigned' : (in_array($ticket->status, ['resolved', 'closed'], true) ? 'completed' : $ticket->status);
                         @endphp
-                        <article class="staff-ticket-item" data-ticket-status="{{ $ticketFilter }}" data-ticket-category="{{ $ticket->category_id ?? '' }}" style="--category-color: {{ $categoryColor }}">
+                        <article class="staff-ticket-item" data-ticket-id="{{ $ticket->id }}" data-ticket-status="{{ $ticketFilter }}" data-ticket-category="{{ $ticket->category_id ?? '' }}" style="--category-color: {{ $categoryColor }}">
                             <div class="staff-ticket-item-top">
                                 <a class="staff-ticket-number" href="ticket-detail?ticket={{ $ticket->id }}">{{ $ticket->ticket_number }}</a>
                                 <span class="role-badge ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span>
@@ -85,7 +85,7 @@
                 </div>
             </section>
 
-            <aside class="role-card staff-calendar-panel">
+            <aside class="role-card staff-calendar-panel" id="staff-calendar-panel" aria-live="polite">
                 <div class="staff-panel-heading">
                     <div><span class="role-kicker">LỊCH ĐIỀU PHỐI</span><h2>{{ $calendarPeriod === 'week' ? 'Lịch tuần' : 'Lịch tháng' }}</h2></div>
                     <a class="staff-today-link" href="{{ url('/staff/index') }}?{{ http_build_query(['period' => $calendarPeriod, 'day' => today()->format('Y-m-d'), 'month' => today()->format('Y-m')]) }}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Hôm nay</a>
@@ -111,25 +111,28 @@
                     @endforeach
                     @foreach($calendarDays as $calendarDay)
                         @php($day = $calendarDay['date'])
-                        <a class="staff-calendar-day {{ $calendarDay['in_month'] ? '' : 'is-outside' }} {{ $calendarDay['is_today'] ? 'is-today' : '' }} {{ $calendarDay['is_selected'] ? 'is-selected' : '' }} {{ $calendarDay['schedules']->isNotEmpty() ? 'has-schedules' : '' }}"
+                        @php($dayEventCount = $calendarDay['schedules']->count() + $calendarDay['maintenance_visits']->count())
+                        <a class="staff-calendar-day {{ $calendarDay['in_month'] ? '' : 'is-outside' }} {{ $calendarDay['is_today'] ? 'is-today' : '' }} {{ $calendarDay['is_selected'] ? 'is-selected' : '' }} {{ $dayEventCount ? 'has-schedules' : '' }}"
                            href="{{ url('/staff/index') }}?{{ http_build_query(['period' => $calendarPeriod, 'month' => $calendarMonth->format('Y-m'), 'day' => $day->format('Y-m-d')]) }}"
-                           aria-label="{{ $day->format('d/m/Y') }}, {{ $calendarDay['schedules']->count() }} lịch">
+                           aria-label="{{ $day->format('d/m/Y') }}, {{ $dayEventCount }} lịch">
                             <span class="staff-calendar-date">{{ $day->day }}</span>
-                            @if($calendarDay['schedules']->isNotEmpty())
+                            @if($dayEventCount)
                                 <span class="staff-calendar-dots" aria-hidden="true">
                                     @foreach($calendarDay['schedules']->take(4) as $schedule)<i style="--category-color: {{ $schedule->ticket->category?->color ?? '#94A3B8' }}"></i>@endforeach
+                                    @foreach($calendarDay['maintenance_visits']->take(4) as $visit)<i class="staff-maintenance-dot"></i>@endforeach
                                 </span>
-                                <small>{{ $calendarDay['schedules']->count() }}</small>
+                                <small>{{ $dayEventCount }}</small>
                             @endif
                         </a>
                     @endforeach
                 </div>
                 <div class="staff-calendar-legend">
                     @foreach($calendarCategories as $category)<span><i style="--category-color: {{ $category->color ?? '#94A3B8' }}"></i>{{ $category->name }}</span>@endforeach
-                    @if(!$hasCalendarSchedules)<span class="staff-no-events">{{ $calendarPeriod === 'week' ? 'Chưa có lịch trong tuần này' : 'Chưa có lịch trong tháng này' }}</span>@endif
+                    @if($calendarMaintenanceVisits->isNotEmpty())<span><i class="staff-maintenance-dot"></i>Bảo trì</span>@endif
+                    @if(!$hasCalendarEvents)<span class="staff-no-events">{{ $calendarPeriod === 'week' ? 'Chưa có lịch trong tuần này' : 'Chưa có lịch trong tháng này' }}</span>@endif
                 </div>
                 <div class="staff-selected-day">
-                    <div class="staff-selected-day-heading"><h3>{{ $selectedDate->locale('vi')->translatedFormat('l, d/m/Y') }}</h3><span>{{ $selectedDaySchedules->count() }} lịch</span></div>
+                    <div class="staff-selected-day-heading"><h3>{{ $selectedDate->locale('vi')->translatedFormat('l, d/m/Y') }}</h3><span>{{ $selectedDaySchedules->count() + $selectedDayMaintenanceVisits->count() }} lịch</span></div>
                     @forelse($selectedDaySchedules as $schedule)
                         @php($scheduleColor = $schedule->ticket->category?->color ?? '#94A3B8')
                         <a class="staff-day-event" style="--category-color: {{ $scheduleColor }}" href="ticket-detail?ticket={{ $schedule->ticket_id }}">
@@ -137,8 +140,15 @@
                             <span><strong>{{ $schedule->ticket->ticket_number }} · {{ $schedule->ticket->title }}</strong><small>{{ $schedule->ticket->category?->name ?? 'Chưa phân loại' }} · {{ $schedule->ticket->room?->building?->name }} · {{ $schedule->ticket->room?->name }}</small></span>
                         </a>
                     @empty
-                        <p class="staff-no-day-events">Không có lịch xử lý trong ngày này.</p>
+                        @if($selectedDayMaintenanceVisits->isEmpty())<p class="staff-no-day-events">Không có lịch trong ngày này.</p>@endif
                     @endforelse
+                    @foreach($selectedDayMaintenanceVisits as $visit)
+                        @php($maintenanceTime = $visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59' ? 'Cả ngày' : $visit->starts_at->format('H:i'))
+                        <a class="staff-day-event staff-day-maintenance" style="--category-color:#d97706" href="{{ url('/staff/schedule') }}?week={{ $visit->starts_at->toDateString() }}#maintenance-{{ $visit->id }}">
+                            <time>{{ $maintenanceTime }}</time>
+                            <span><strong>Bảo trì · {{ $visit->building_name }} · {{ $visit->room_name }}</strong><small>{{ $visit->title }} · {{ ['scheduled' => 'Đã lên lịch', 'in_progress' => 'Đang thực hiện', 'pending_review' => 'Chờ quản lý xác nhận', 'completed' => 'Đã xác nhận hoàn thành'][$visit->status] ?? $visit->status }}</small></span>
+                        </a>
+                    @endforeach
                 </div>
             </aside>
         </div>
@@ -151,11 +161,14 @@
 (function () {
     var cards = Array.from(document.querySelectorAll('.staff-ticket-item'));
     var list = document.getElementById('staff-ticket-list');
-    if (!list || !cards.length) return;
+    if (!list) return;
     var pageSize = 15;
     var page = 1;
     var filter = 'all';
+    var serverIds = null;
+    var requestSequence = 0;
     var categoryFilter = document.getElementById('staff-category-filter');
+    var listError = document.getElementById('staff-list-error');
     var nav = document.createElement('nav');
     nav.className = 'ticket-pagination staff-ticket-pagination';
     nav.setAttribute('aria-label', 'Phân trang phiếu kỹ thuật');
@@ -165,7 +178,8 @@
         var selectedCategory = categoryFilter ? categoryFilter.value : '';
         var matching = cards.filter(function (card) {
             return (filter === 'all' || card.dataset.ticketStatus === filter)
-                && (!selectedCategory || card.dataset.ticketCategory === selectedCategory);
+                && (!selectedCategory || card.dataset.ticketCategory === selectedCategory)
+                && (!serverIds || serverIds.has(String(card.dataset.ticketId)));
         });
         var pages = Math.max(1, Math.ceil(matching.length / pageSize));
         page = Math.min(page, pages);
@@ -189,6 +203,35 @@
         for (var number = Math.max(1, page - 2); number <= Math.min(pages, page + 2); number++) button(String(number), number, false, number === page);
         button('›', page + 1, page === pages, false);
     }
+    async function loadFilters() {
+        var sequence = ++requestSequence;
+        var params = new URLSearchParams({ filter: filter });
+        if (categoryFilter && categoryFilter.value) params.set('category_id', categoryFilter.value);
+        var appUrl = new URL(window.HELPDESK_CONFIG?.appUrl || '/', window.location.origin);
+        var apiBase = (appUrl.pathname.replace(/\/$/, '') + (window.HELPDESK_CONFIG?.apiBase || '/api')).replace(/\/$/, '');
+        list.setAttribute('aria-busy', 'true');
+        if (listError) listError.hidden = true;
+        try {
+            var response = await fetch(apiBase + '/staff/tickets/filter?' + params.toString(), {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            var payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Không thể lọc danh sách phiếu.');
+            if (sequence !== requestSequence) return;
+            serverIds = new Set((payload.data?.ids || []).map(String));
+            page = 1;
+            render();
+        } catch (error) {
+            if (sequence !== requestSequence) return;
+            if (listError) {
+                listError.textContent = error.message || 'Không thể lọc danh sách phiếu.';
+                listError.hidden = false;
+            }
+        } finally {
+            if (sequence === requestSequence) list.removeAttribute('aria-busy');
+        }
+    }
     document.querySelectorAll('[data-staff-filter]').forEach(function (tab) {
         tab.addEventListener('click', function () {
             filter = tab.dataset.staffFilter;
@@ -198,12 +241,13 @@
                 item.classList.toggle('is-active', active);
                 item.setAttribute('aria-selected', active ? 'true' : 'false');
             });
-            render();
+            loadFilters();
         });
     });
-    if (categoryFilter) categoryFilter.addEventListener('change', function () { page = 1; render(); });
-    render();
+    if (categoryFilter) categoryFilter.addEventListener('change', function () { page = 1; loadFilters(); });
+    loadFilters();
 })();
 </script>
+<script src="assets/js/staff-dashboard-ajax.js?v=20261121-calendar-ajax1"></script>
 </body>
 </html>

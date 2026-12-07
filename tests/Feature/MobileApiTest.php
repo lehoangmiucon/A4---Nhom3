@@ -54,6 +54,80 @@ class MobileApiTest extends TestCase
         ]);
     }
 
+    #[\PHPUnit\Framework\Attributes\DataProvider('roomQrRoutes')]
+    public function test_room_qr_opens_login_and_keeps_the_room_after_login(string $route, string $role): void
+    {
+        $student = $this->user($role);
+        $room = $this->ticket($student)->room()->with('building')->firstOrFail();
+        $target = url('/customer/portal').'?'.http_build_query([
+            'room_code' => $room->qr_code,
+            'room_name' => $room->name,
+            'building_code' => $room->building->code,
+            'building_name' => $room->building->name,
+        ]);
+
+        $this->get($route.$room->qr_code)->assertRedirect(url('/auth/login'))
+            ->assertSessionHas('url.intended', $target);
+        $this->get('/auth/login')->assertOk()->assertSessionHas('url.intended', $target);
+        $this->postJson('/login', ['email' => $student->email, 'password' => 'Password123!'])
+            ->assertOk()->assertJsonPath('redirect', $target);
+        $this->assertAuthenticatedAs($student, 'web');
+        $this->get($target)->assertOk()->assertViewIs('customer.portal');
+        $this->get($route.$room->qr_code)->assertRedirect($target);
+    }
+
+    public static function roomQrRoutes(): array
+    {
+        return [
+            ['/r/', 'student'], ['/report/', 'student'],
+            ['/r/', 'teacher'], ['/report/', 'teacher'],
+            ['/r/', 'staff'], ['/report/', 'staff'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('reporterRoles')]
+    public function test_staff_and_teacher_can_submit_photos_and_follow_their_own_reports(string $role): void
+    {
+        Storage::fake('public');
+        $reporter = $this->user($role);
+        $seed = $this->ticket($reporter);
+        $seed->update(['status' => 'closed']);
+        $payload = [
+            'room_code' => $seed->room->code, 'room_id' => $seed->room_id,
+            'building_code' => $seed->room->building->code, 'category_id' => $seed->category_id,
+            'title' => 'New reported issue', 'description' => 'Equipment needs checking',
+        ];
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a9uoAAAAASUVORK5CYII=');
+        $response = $this->token($reporter)->postJson('/api/tickets', $payload + [
+            'attachments' => [UploadedFile::fake()->createWithContent('issue.png', $png)],
+        ])->assertCreated()->assertJsonPath('data.reporter_id', $reporter->id)
+            ->assertJsonPath('data.status', 'new')
+            ->assertJsonPath('data.priority', $role === 'teacher' ? 'high' : 'normal');
+        $created = Ticket::findOrFail($response->json('data.id'));
+        Storage::disk('public')->assertExists($created->reportAttachments()->sole()->path);
+        $this->postJson('/api/tickets/'.$created->id, array_replace($payload, ['title' => 'Updated report']))
+            ->assertOk()->assertJsonPath('data.title', 'Updated report');
+        $other = $this->ticket($this->user('student'), $role === 'staff' ? $reporter : null);
+        $this->postJson('/api/tickets/'.$other->id, $payload)->assertForbidden();
+
+        $this->actingAs($reporter, 'web');
+        $this->get('/customer/portal')->assertOk()->assertViewIs('customer.portal');
+        $this->get('/admin/portal?room_code='.$seed->room->code)
+            ->assertRedirect(url('/customer/portal').'?room_code='.$seed->room->code);
+        $page = $this->get('/customer/tickets')->assertOk();
+        $this->assertEqualsCanonicalizing([$seed->id, $created->id], $page->viewData('tickets')->pluck('id')->all());
+        $this->get('/customer/ticket-detail?ticket='.$created->id)->assertOk();
+        $this->get('/customer/ticket-detail?ticket='.$other->id)->assertNotFound();
+        if ($role === 'staff') {
+            $this->get('/staff/index')->assertOk()->assertSee('Gửi sự cố')->assertSee('Phiếu đã gửi');
+        }
+    }
+
+    public static function reporterRoles(): array
+    {
+        return [['staff'], ['teacher']];
+    }
+
     public function test_registration_otp_and_bearer_login_work_without_web_session(): void
     {
         Mail::fake();
@@ -249,6 +323,24 @@ class MobileApiTest extends TestCase
         $this->assertSame('month', $invalid->viewData('incidentPeriod'));
     }
 
+    public function test_report_summary_works_with_bearer_token_and_campus_filter(): void
+    {
+        $first = \App\Models\Campus::firstOrFail();
+        $second = \App\Models\Campus::create(['code' => 'CS2', 'name' => 'Cơ sở 2', 'is_active' => true]);
+        $admin = $this->user('admin');
+        $admin->forceFill(['is_system_admin' => true])->save();
+        $admin->campuses()->sync([$first->id, $second->id]);
+        $reporter = $this->user('teacher');
+        $this->ticket($reporter)->forceFill(['campus_id' => $first->id])->save();
+        $this->ticket($reporter)->forceFill(['campus_id' => $second->id])->save();
+
+        $this->token($admin)->getJson('/api/admin/reports/summary?period=month')
+            ->assertOk()->assertJsonPath('total', 2)->assertJsonPath('teacher_reports', 2);
+        $this->getJson('/api/admin/reports/summary?period=month&campus_id='.$second->id)
+            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('teacher_reports', 1)
+            ->assertJsonPath('categories.0.tickets_count', 1);
+    }
+
     public function test_web_and_api_week_filters_include_only_monday_through_saturday(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-15 12:00:00'));
@@ -333,6 +425,29 @@ class MobileApiTest extends TestCase
         $this->actingAs($admin, 'web');
         $this->getJson('/api/admin/dashboard', ['Referer' => 'http://localhost/admin/index'])
             ->assertOk();
+    }
+
+    public function test_mobile_schedules_show_latest_start_time_first_before_pagination(): void
+    {
+        $staff = $this->user('staff');
+        $ticket = $this->ticket($this->user('student'), $staff);
+        $ids = [];
+        foreach (['2026-11-03 16:30:00', '2026-11-25 09:00:00', '2026-11-25 16:30:00', '2026-11-25 16:30:00'] as $startsAt) {
+            $ids[] = TicketSchedule::create([
+                'ticket_id' => $ticket->id, 'staff_id' => $staff->id,
+                'starts_at' => $startsAt, 'status' => 'scheduled',
+            ])->id;
+        }
+
+        foreach (['staff' => $staff, 'admin' => $this->user('admin')] as $role => $user) {
+            $url = "/api/{$role}/schedules?from=2026-11-01&to=2026-11-30&per_page=2";
+            $this->token($user)->getJson($url)->assertOk()
+                ->assertJsonPath('data.0.id', $ids[3])->assertJsonPath('data.1.id', $ids[2]);
+            $this->getJson($url.'&page=2')->assertOk()
+                ->assertJsonPath('data.0.id', $ids[1])->assertJsonPath('data.1.id', $ids[0]);
+            $this->getJson("/api/{$role}/schedules?from=2026-11-25&to=2026-11-25")
+                ->assertOk()->assertJsonCount(3, 'data')->assertJsonPath('data.0.id', $ids[3]);
+        }
     }
 
     public function test_schedule_id_can_be_used_to_acknowledge_and_other_staff_are_denied(): void
@@ -622,7 +737,6 @@ class MobileApiTest extends TestCase
     public function test_full_mobile_workflow_upload_assign_acknowledge_resolve_close_and_notifications(): void
     {
         Storage::fake('public');
-        Storage::fake('repair-evidence');
         $teacher = $this->user('teacher');
         $staff = $this->user('staff');
         $admin = $this->user('admin');
@@ -656,8 +770,7 @@ class MobileApiTest extends TestCase
         $this->assertSame(basename($repairImage->path), $repairImage->original_name);
         $this->assertNotSame($reportImage->original_name, $repairImage->original_name);
         Storage::disk('public')->assertExists($reportImage->path);
-        Storage::disk('public')->assertMissing($repairImage->path);
-        Storage::disk('repair-evidence')->assertExists($repairImage->path);
+        Storage::disk('public')->assertExists($repairImage->path);
         $this->token($admin)->postJson("/api/admin/tickets/{$id}/close")->assertOk()->assertJsonPath('data.status', 'closed');
         $this->token($teacher)->getJson('/api/notifications')->assertOk()
             ->assertJsonStructure(['unread_count', 'data' => [['payload', 'ticket_id']]]);

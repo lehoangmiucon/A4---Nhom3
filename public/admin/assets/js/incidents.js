@@ -12,7 +12,6 @@
   const config = window.HELPDESK_CONFIG || {};
   const appBase = new URL(config.appUrl || '/', window.location.origin).pathname.replace(/\/+$/, '');
   let requestSequence = 0;
-  let filterController = null;
   let noResultsRow = null;
   let currentPage = 1;
   let matchingRows = rows;
@@ -69,7 +68,7 @@
     const value = initialFilters.get(key);
     if (select && value && [...select.options].some((option) => option.value === value)) {
       select.value = value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+
     }
   });
 
@@ -81,28 +80,8 @@
     if (originalEmptyRow) originalEmptyRow.hidden = true;
   }
 
-  function renderRows(matchingIds) {
-    let visibleCount = 0;
-
-    rows.forEach((row) => {
-      const detailLink = row.querySelector('.ticket-code');
-      const ticketId = detailLink ? new URL(detailLink.href).searchParams.get('ticket') : '';
-      const matches = !matchingIds || matchingIds.has(String(ticketId));
-      row.hidden = !matches;
-      if (matches) visibleCount += 1;
-    });
-
-    if (noResultsRow) noResultsRow.hidden = visibleCount > 0;
-    if (resultCount) resultCount.textContent = rows.length
-      ? `Hiển thị ${visibleCount} / ${rows.length} phiếu sự cố`
-      : 'Hiển thị 0 phiếu sự cố';
-    delete filterBar.dataset.filterError;
-    filterBar.removeAttribute('aria-description');
-  }
-
   async function applyFilters() {
     const sequence = ++requestSequence;
-    filterController?.abort();
     const params = new URLSearchParams();
     if (searchInput?.value.trim()) params.set('search', searchInput.value.trim());
     if (statusSelect?.value) params.set('status', statusSelect.value);
@@ -111,15 +90,9 @@
     if (reporterRoleSelect?.value) params.set('reporter_role', reporterRoleSelect.value);
     if (periodSelect?.value && periodSelect.value !== 'all') params.set('period', periodSelect.value);
 
-    if (!params.toString()) {
-      renderRows(null);
-      return;
-    }
-    filterController = new AbortController();
     try {
       const response = await fetch(`${appBase}/api/admin/tickets/filter?${params.toString()}`, {
         credentials: 'same-origin',
-        signal: filterController.signal,
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       });
       const result = await response.json();
@@ -133,7 +106,6 @@
       delete filterBar.dataset.filterError;
       filterBar.removeAttribute('aria-description');
     } catch (error) {
-      if (error.name === 'AbortError') return;
       if (sequence === requestSequence) {
         filterBar.dataset.filterError = error.message || 'Không thể kết nối máy chủ.';
         filterBar.setAttribute('aria-description', filterBar.dataset.filterError);

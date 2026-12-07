@@ -1,0 +1,15 @@
+.chat-widget .chat-conversation-list,.chat-conversation-list{display:grid;grid-template-columns:minmax(0,1fr) 36px;align-content:start;align-items:center;gap:5px}
+.chat-widget .chat-conversation-list .chat-empty-list,.chat-conversation-list .chat-empty-list{grid-column:1/-1}
+.chat-widget .chat-conversation-remove,.chat-conversation-remove{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:#75869b;font:24px/1 Arial,sans-serif;cursor:pointer}
+.chat-widget .chat-conversation-remove:hover,.chat-conversation-remove:hover{background:#fff0f0;color:#b42332}
+.chat-conversation-remove:focus-visible{outline:2px solid #1686df;outline-offset:2px}
+.chat-conversation-remove:disabled{opacity:.4;cursor:wait}
+.chat-remove-dialog{box-sizing:border-box;width:min(420px,calc(100vw - 32px));padding:24px;border:1px solid #dce6f0;border-radius:16px;background:#fff;color:#18334e;font:14px/1.6 Arial,sans-serif}
+.chat-remove-dialog:modal{overscroll-behavior:contain}
+.chat-remove-dialog::backdrop{background:#10233f88;overflow:hidden;overscroll-behavior:contain}
+.chat-remove-dialog h1{margin:0 0 12px;font-size:20px}
+.chat-remove-dialog p{overflow-wrap:anywhere}
+.chat-remove-dialog form{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.chat-remove-dialog button{min-height:42px;padding:8px 16px;border:1px solid #c9d7e6;border-radius:10px;background:#f4f8fb;color:#18334e;font:600 14px Arial,sans-serif;cursor:pointer}
+.chat-remove-dialog button[value="remove"]{border-color:#b42332;background:#b42332;color:#fff}
+.chat-remove-dialog button:focus-visible{outline:3px solid #1686df;outline-offset:2px}

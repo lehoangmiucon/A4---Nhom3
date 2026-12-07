@@ -31,6 +31,11 @@ Tổng quan · Helpdesk trường học
                             </p>
                         </div>
                     </section>
+                    @if($currentUser->canAccessPermission('schedule.view') || $currentUser->canAccessPermission('maintenance.view'))
+                    <div data-schedule-delay-alerts data-url="{{ url('/api/admin/schedule-delay-alerts') }}">
+                        @include('admin.partials.schedule-delay-alerts')
+                    </div>
+                    @endif
                     <section class="dashboard-period-row" aria-label="Phạm vi thống kê">
                         <div>
                             <span class="eyebrow">PHẠM VI THỐNG KÊ</span>
@@ -226,7 +231,7 @@ Tổng quan · Helpdesk trường học
                                 @php
                                     $buildingAccents = ['#1686df', '#806ce0', '#159b83', '#d98b2b', '#d66a72', '#5273c7'];
                                     $openTicketCounts = $dashboardBuildings->mapWithKeys(fn ($building) => [
-                                        $building->id => $building->rooms->sum('open_tickets_count'),
+                                        $building->id => $building->rooms->sum(fn ($room) => $room->tickets->whereNotIn('status', ['closed', 'rejected'])->count()),
                                     ]);
                                     $maxOpenTickets = max(1, (int) $openTicketCounts->max());
                                 @endphp

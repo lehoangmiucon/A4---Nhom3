@@ -9,21 +9,39 @@
         window.HELPDESK_CONFIG = {
             apiEnabled: true,
             appUrl: @json(url('/')),
-            apiBase: "/api"
+            apiBase: "/api",
+            campusId: @json($selectedCampusId ?? null)
         };
+        (() => {
+            const campusId = window.HELPDESK_CONFIG.campusId;
+            if (!campusId) return;
+            const originalFetch = window.fetch.bind(window);
+            const appPath = new URL(window.HELPDESK_CONFIG.appUrl || '/', window.location.origin).pathname.replace(/\/+$/, '');
+            window.fetch = (resource, init) => {
+                const requestUrl = new URL(resource instanceof Request ? resource.url : resource, window.location.href);
+                const adminApiPrefix = appPath + '/api/admin/';
+                const isCampusManagement = requestUrl.pathname === adminApiPrefix + 'campuses' || requestUrl.pathname.startsWith(adminApiPrefix + 'campuses/');
+                if (requestUrl.pathname.startsWith(adminApiPrefix) && !isCampusManagement) {
+                    requestUrl.searchParams.set('campus_id', campusId);
+                }
+                return originalFetch(resource instanceof Request ? new Request(requestUrl, resource) : requestUrl.toString(), init);
+            };
+        })();
     </script>
     <title>@yield('title', 'Helpdesk quản trị')</title>
     <link rel="stylesheet" href="{{ url('/admin/assets/css/style.css?v=20261103-admin-layout1') }}">
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/extra.css?v=20261114-hide-notification-scrollbar1') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/extra.css?v=20261203-overdue-close1') }}">
     @if(in_array($pagePath ?? '', ['pages/categories', 'pages/team', 'pages/ticket-review', 'pages/notifications'], true))
-        <link rel="stylesheet" href="{{ url('/admin/assets/css/roles.css?v=20261106-local-fonts1') }}">
+        <link rel="stylesheet" href="{{ url('/admin/assets/css/roles.css') }}">
     @endif
     <link rel="stylesheet" href="{{ url('/admin/assets/css/ticket-status.css?v=20261104-status2') }}">
     @if(($pagePath ?? '') === 'pages/notifications')
-        <link rel="stylesheet" href="{{ url('/admin/assets/css/notifications.css?v=20261110-read-all1') }}">
+        <link rel="stylesheet" href="{{ url('/admin/assets/css/notifications.css?v=20261127-category1') }}">
     @endif
-    <link rel="stylesheet" href="{{ url('/shared/fontawesome/css/all.min.css?v=7.3.1') }}" crossorigin="anonymous">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
     @stack('styles')
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/campuses.css?v=20261202-campus4') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/schedule-delay-alerts.css?v=20261202-compact-dropdown1') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/ticket-category.css?v=20261111-color1') }}">
 </head>
 <body>
@@ -39,10 +57,12 @@
         </main>
     </div>
     <label class="nav-scrim" for="nav-toggle" aria-label="Đóng menu"></label>
+    @include('shared.chat-widget')
     @yield('scripts')
+    <script src="{{ url('/admin/assets/js/schedule-delay-alerts.js?v=20261202-compact-dropdown1') }}"></script>
     <script src="{{ url('/admin/assets/js/image-lightbox.js?v=20261104-lightbox1') }}"></script>
     <script src="{{ url('/admin/assets/js/period-select.js?v=20261103-period-menu2') }}"></script>
     <script src="{{ url('/admin/assets/js/notification-groups.js?v=20261110-read-all1') }}"></script>
-    <script src="{{ url('/admin/assets/js/native-selects.js?v=20261111-categorymenu2') }}"></script>
+    <script src="{{ url('/admin/assets/js/native-selects.js?v=20261202-native-maintenance1') }}"></script>
 </body>
 </html>

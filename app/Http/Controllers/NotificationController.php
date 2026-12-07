@@ -13,7 +13,7 @@ class NotificationController extends Controller
         $page->getCollection()->transform(fn($notification) => [
             'id' => $notification->id,
             'ticket_id' => $notification->data['ticket_id'] ?? null,
-            'title' => $notification->data['title'] ?? 'Cập nhật Helpdesk',
+            'title' => $notification->data['notification_title'] ?? $notification->data['title'] ?? 'Cập nhật Helpdesk',
             'body' => $notification->data['message'] ?? '',
             'status' => $notification->data['status'] ?? null,
             'payload' => $notification->data,

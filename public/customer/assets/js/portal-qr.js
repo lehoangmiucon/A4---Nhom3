@@ -5,6 +5,7 @@
     const buildingSelect = document.querySelector("#building");
     const roomSelect = document.querySelector("#room");
     const buildingCode = document.querySelector("#building-code");
+    const campusId = document.querySelector("#campus-id");
     const roomId = document.querySelector("#room-id");
     const roomCode = document.querySelector("#room-code");
     const roomContext = document.querySelector("#room-context");
@@ -43,17 +44,15 @@
     };
 
     let rooms = [];
-    let roomsLoaded = false;
-    let pendingSupportRoomId = null;
     const roomsUrl = new URL(`${appUrl}/api/rooms`, window.location.origin);
 
-    const fillRooms = (buildingCodeValue, selectedRoomId = null) => {
+    const fillRooms = (buildingId, selectedRoomId = null) => {
         setPlaceholder(roomSelect, "Chọn phòng học");
         roomId.value = "";
         roomCode.value = "";
 
         const matches = rooms.filter(
-            (room) => room.building?.code === buildingCodeValue,
+            (room) => String(room.building?.id) === String(buildingId),
         );
         matches.forEach((room) =>
             addOption(
@@ -92,18 +91,21 @@
             ? selectedRoom.qr_code || selectedRoom.code
             : "";
         showRoomMessage(selectedRoom ? `Mã phòng: ${selectedRoom.code}` : "");
+        if (campusId) campusId.value = selectedRoom?.building?.campus_id || "";
         updateManualNotice(
             selectedRoom
                 ? "Đã chọn vị trí báo cáo"
                 : "Đang chọn vị trí thủ công",
             selectedRoom
-                ? `${selectedRoom.building?.name || ""} · ${selectedRoom.name || selectedRoom.code}`
+                ? `${selectedRoom.building?.campus?.name || "Chưa gán cơ sở"} · ${selectedRoom.building?.name || ""} · ${selectedRoom.name || selectedRoom.code}`
                 : "Chọn tòa nhà rồi chọn phòng học để tiếp tục.",
         );
     };
 
     buildingSelect.addEventListener("change", () => {
-        buildingCode.value = buildingSelect.value;
+        const option = buildingSelect.selectedOptions[0];
+        buildingCode.value = option?.dataset.code || "";
+        if (campusId) campusId.value = option?.dataset.campusId || "";
         updateManualNotice(
             "Đang chọn vị trí thủ công",
             "Chọn phòng học thuộc tòa nhà này.",
@@ -114,16 +116,17 @@
     roomSelect.addEventListener("change", syncSelectedRoom);
 
     const lockQrLocation = (room) => {
-        buildingSelect.value = room.building.code;
+        buildingSelect.value = String(room.building.id);
         buildingCode.value = room.building.code;
-        fillRooms(room.building.code, room.id);
+        if (campusId) campusId.value = room.building.campus_id || "";
+        fillRooms(room.building.id, room.id);
         buildingSelect.disabled = true;
         roomSelect.disabled = true;
         buildingSelect.classList.add("qr-prefilled");
         roomSelect.classList.add("qr-prefilled");
 
         const roomName = room.name || room.code;
-        locationName.textContent = `${room.building.name} · ${roomName}`;
+        locationName.textContent = `${room.building.campus?.name || "Chưa gán cơ sở"} · ${room.building.name} · ${roomName}`;
         showRoomMessage(
             `Mã phòng ${room.code} · Vị trí được nhận diện từ mã QR`,
         );
@@ -133,39 +136,11 @@
         locationCard.querySelector("h3").textContent =
             "Vị trí nhận diện từ mã QR";
         locationCard.querySelector(".report-location-heading p").textContent =
-            "Tòa nhà và phòng đã được điền tự động.";
+            "Cơ sở, tòa nhà và phòng đã được điền tự động.";
         if (roomInstruction)
             roomInstruction.textContent =
                 "Vị trí đã được điền và xác nhận từ mã QR.";
     };
-
-    // Use the same location state for QR, manual selection and support-session drafts.
-    const selectSupportRoom = () => {
-        const room = rooms.find((item) => String(item.id) === String(pendingSupportRoomId));
-        pendingSupportRoomId = null;
-        banner.hidden = true;
-        locationCard.classList.remove("is-qr");
-        buildingSelect.classList.remove("qr-prefilled");
-        roomSelect.classList.remove("qr-prefilled");
-        buildingSelect.disabled = false;
-        if (manualNotice) manualNotice.hidden = false;
-        locationCard.querySelector("h3").textContent = "Vị trí báo cáo sự cố";
-        locationCard.querySelector(".report-location-heading p").textContent = "Kiểm tra tòa nhà và phòng trước khi gửi.";
-        if (roomInstruction) roomInstruction.textContent = "Vị trí được chọn từ phiên hỗ trợ. Bạn có thể thay đổi trước khi gửi.";
-        buildingSelect.value = room?.building?.code || "";
-        buildingCode.value = buildingSelect.value;
-        fillRooms(buildingSelect.value, room?.id);
-        if (!room) showRoomMessage("Phòng của phiên không còn tồn tại. Vui lòng chọn lại vị trí.", true);
-    };
-
-    document.addEventListener("helpdesk:select-room", (event) => {
-        pendingSupportRoomId = event.detail?.roomId ?? "";
-        // Never leave a previous room ID submittable while loading the new location.
-        roomId.value = "";
-        roomCode.value = "";
-        roomSelect.value = "";
-        if (roomsLoaded) selectSupportRoom();
-    });
 
     fetch(roomsUrl, {
         headers: { Accept: "application/json" },
@@ -178,23 +153,22 @@
         })
         .then((payload) => {
             rooms = Array.isArray(payload.data) ? payload.data : [];
-            roomsLoaded = true;
-            if (pendingSupportRoomId !== null) {
-                selectSupportRoom();
-                return;
+            const aiTitle = params.get("ai_title");
+            const aiDescription = params.get("ai_description");
+            const aiCategoryId = params.get("ai_category_id");
+            const titleInput = document.querySelector("#title");
+            const descriptionInput = document.querySelector("#description");
+            const categorySelect = document.querySelector("#category_id");
+            if (aiTitle && titleInput) titleInput.value = aiTitle.slice(0, 180);
+            if (aiDescription && descriptionInput) descriptionInput.value = aiDescription.slice(0, 5000);
+            if (aiCategoryId && categorySelect && [...categorySelect.options].some((option) => option.value === aiCategoryId)) {
+                categorySelect.value = aiCategoryId;
             }
-            const roomValue =
-                params.get("room_code") ||
-                params.get("room") ||
-                params.get("room_id");
-            const qrRoom =
-                roomValue &&
-                rooms.find(
-                    (room) =>
-                        String(room.id) === roomValue ||
-                        room.code === roomValue ||
-                        room.qr_code === roomValue,
-                );
+            const roomIdValue = params.get("room_id");
+            const roomValue = params.get("room_code") || params.get("room");
+            const qrRoom = (roomIdValue && rooms.find((room) => String(room.id) === roomIdValue))
+                || (roomValue && rooms.find((room) => room.qr_code === roomValue))
+                || (roomValue && rooms.find((room) => room.code === roomValue));
 
             if (qrRoom?.building) {
                 lockQrLocation(qrRoom);
@@ -204,7 +178,7 @@
             buildingSelect.disabled = false;
             roomSelect.disabled = true;
             if (manualNotice) manualNotice.hidden = false;
-            if (roomValue) {
+            if (roomValue || roomIdValue) {
                 showRoomMessage(
                     "Không tìm thấy phòng từ mã QR. Vui lòng chọn lại vị trí trong danh sách.",
                     true,

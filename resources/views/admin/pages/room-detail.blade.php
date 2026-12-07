@@ -4,7 +4,7 @@
 @section('content_class', 'room-detail-page')
 
 @push('styles')
-<link rel="stylesheet" href="{{ url('/admin/assets/css/room-print.css?v=20261103-print-qr-blue1') }}">
+<link rel="stylesheet" href="{{ url('/admin/assets/css/room-print.css?v=20261123-print-qr-blue2') }}">
 @endpush
 
 @section('content')
@@ -15,7 +15,7 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
     <div>
         <p class="eyebrow">CHI TIẾT PHÒNG HỌC</p>
         <h1>{{ $room->name }}</h1>
-        <p>{{ $room->building?->name }} · Mã phòng {{ $room->code }}</p>
+        <p>{{ $room->building?->campus?->name }} · {{ $room->building?->name }} · Mã phòng {{ $room->code }}</p>
     </div>
     <div class="title-actions">
         <a class="button button-secondary" href="building-detail?code={{ urlencode($room->building?->code ?? '') }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Danh sách phòng</a>
@@ -33,6 +33,10 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
                 <dd>{{ $room->code }}</dd>
             </div>
             <div>
+                <dt>Cơ sở</dt>
+                <dd>{{ $room->building?->campus?->name ?? '—' }}</dd>
+            </div>
+            <div>
                 <dt>Khu nhà</dt>
                 <dd>{{ $room->building?->name ?? '—' }}</dd>
             </div>
@@ -42,10 +46,9 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
             </div>
             <div>
                 <dt>Sự cố đang mở</dt>
-                <dd>{{ $room->tickets->whereNotIn('status', ['closed'])->count() }}</dd>
+                <dd>{{ $room->tickets->whereNotIn('status', ['closed', 'rejected'])->count() }}</dd>
             </div>
         </dl>
-        <a class="button button-secondary" href="{{ $reportUrl }}" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i> Mở biểu mẫu báo sự cố</a>
     </article>
 
     <article class="panel room-qr-card" id="room-qr-print-area">
@@ -56,7 +59,7 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
         <p class="eyebrow">MÃ QR BÁO SỰ CỐ</p>
         <h2>Quét mã để báo sự cố tại phòng {{ $room->code }}</h2>
         <img id="room-qr-image" data-qr-value="{{ $reportUrl }}" alt="Mã QR báo sự cố tại phòng {{ $room->code }}" width="240" height="240">
-        <p>{{ $room->building?->name }} · {{ $room->name }}</p>
+        <p>{{ $room->building?->campus?->name }} · {{ $room->building?->name }} · {{ $room->name }}</p>
         <p class="room-qr-scan-help">Dùng camera điện thoại để quét và gửi báo cáo sự cố.</p>
         <code>{{ $reportUrl }}</code>
         <button class="button button-primary room-qr-print-button" type="button" onclick="window.print()"><i class="fa-solid fa-print" aria-hidden="true"></i> In mã QR</button>

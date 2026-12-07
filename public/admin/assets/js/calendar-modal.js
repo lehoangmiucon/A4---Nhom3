@@ -14,8 +14,12 @@
   const cancelScheduleButton = modal.querySelector('[data-modal-cancel-schedule]');
   const saveAssignmentButton = modal.querySelector('[data-modal-save]');
   const assignmentTime = modal.querySelector('#modal-assignment-time');
+  const assignmentDuration = modal.querySelector('#modal-assignment-duration');
+  const availabilityPanel = modal.querySelector('[data-calendar-availability]');
   const assignmentNote = modal.querySelector('#modal-assignment-note');
   const assignmentFeedback = modal.querySelector('[data-modal-feedback]');
+  const canAssign = modal.dataset.canAssign === '1';
+  const canCancel = modal.dataset.canCancel === '1';
   const addAssignmentButton = modal.querySelector('[data-modal-add]');
   const openAssignmentButton = document.querySelector('[data-open-assignment]');
   const ticketSelect = modal.querySelector('#modal-ticket');
@@ -29,12 +33,29 @@
     try { return JSON.parse(document.querySelector('#schedule-event-data')?.textContent || '[]'); }
     catch (_) { return []; }
   })();
+  const maintenanceEvents = (() => {
+    try { return JSON.parse(document.querySelector('#maintenance-event-data')?.textContent || '[]'); }
+    catch (_) { return []; }
+  })();
+  let availabilityTimer;
+  function refreshAvailability() {
+    if (!availabilityPanel || !window.HelpdeskScheduleAvailability || assignmentPanel.hidden) return;
+    window.clearTimeout(availabilityTimer);
+    availabilityTimer = window.setTimeout(() => window.HelpdeskScheduleAvailability.render(availabilityPanel, {
+      staffId: technicianSelect.value,
+      date: selectedDate,
+      start: assignmentTime.value ? `${selectedDate}T${assignmentTime.value}` : '',
+      durationMinutes: assignmentDuration.value || 60,
+      excludeScheduleId: selectedScheduleId,
+    }), 120);
+  }
   let selectedDate = '';
   let selectedScheduleId = '';
   let selectedScheduleStatus = '';
   let assignmentLocked = false;
   let assignmentSaving = false;
   let assignmentValidationShown = false;
+  let assignmentDraft = null;
   let dayHasEvents = false;
   let remoteScheduleIds = null;
   let filterRequestSequence = 0;
@@ -50,6 +71,7 @@
     }
     if (!assignmentTime.value) errors.push({ field: assignmentTime, message: 'Vui lòng chọn giờ bắt đầu.' });
     else if (!assignmentTime.checkValidity()) errors.push({ field: assignmentTime, message: 'Giờ bắt đầu không hợp lệ.' });
+    if (!assignmentDuration.value) errors.push({ field: assignmentDuration, message: 'Vui l?ng ch?n th?i l??ng d? ki?n.' });
     if (!assignmentNote.value.trim()) errors.push({ field: assignmentNote, message: 'Vui lòng nhập ghi chú phân công.' });
     else if (!assignmentNote.checkValidity() || assignmentNote.value.length > 2000)
       errors.push({ field: assignmentNote, message: 'Ghi chú không được vượt quá 2000 ký tự.' });
@@ -66,7 +88,7 @@
 
   function renderAssignmentErrors() {
     const errors = assignmentErrors();
-    [ticketSelect, technicianSelect, assignmentTime, assignmentNote].forEach((field) =>
+    [ticketSelect, technicianSelect, assignmentTime, assignmentDuration, assignmentNote].forEach((field) =>
       markAssignmentField(field, errors.some((error) => error.field === field))
     );
     assignmentFeedback.textContent = errors.map((error) => error.message).join(' ');
@@ -78,7 +100,7 @@
     assignmentValidationShown = false;
     assignmentFeedback.hidden = true;
     assignmentFeedback.textContent = '';
-    [ticketSelect, technicianSelect, assignmentTime, assignmentNote].forEach((field) => markAssignmentField(field, false));
+    [ticketSelect, technicianSelect, assignmentTime, assignmentDuration, assignmentNote].forEach((field) => markAssignmentField(field, false));
   }
 
   function showAssignmentFeedback(message) {
@@ -88,7 +110,7 @@
   }
 
   function updateSaveButton() {
-    saveAssignmentButton.disabled = assignmentSaving || assignmentLocked || assignmentPanel.hidden
+    saveAssignmentButton.disabled = !canAssign || assignmentSaving || assignmentLocked || assignmentPanel.hidden
       || !selectedDate || isPastDate(selectedDate);
   }
 
@@ -100,18 +122,22 @@
   function filterTechnicians() {
     const hasSelectedTicket = Boolean(ticketSelect.value);
     const categoryId = ticketSelect.selectedOptions[0]?.dataset.categoryId || '';
+    const campusId = ticketSelect.selectedOptions[0]?.dataset.campusId || '';
     let eligibleCount = 0;
     [...technicianSelect.options].slice(1).forEach((option) => {
       let categoryIds = [];
+      let campusIds = [];
       try { categoryIds = JSON.parse(option.dataset.categoryIds || '[]').map(String); } catch (_) { /* Hide invalid category data. */ }
-      const eligible = hasSelectedTicket && Boolean(categoryId) && categoryIds.includes(String(categoryId));
+      try { campusIds = JSON.parse(option.dataset.campusIds || '[]').map(String); } catch (_) { /* Hide invalid campus data. */ }
+      const eligible = hasSelectedTicket && Boolean(campusId) && campusIds.includes(String(campusId))
+        && Boolean(categoryId) && categoryIds.includes(String(categoryId));
       option.hidden = !eligible;
       option.disabled = !eligible;
       if (eligible) eligibleCount += 1;
     });
     technicianSelect.options[0].textContent = eligibleCount
-      ? 'Chọn nhân viên phù hợp với danh mục'
-      : 'Chưa có nhân viên phù hợp với danh mục này';
+      ? 'Chọn nhân viên đúng cơ sở và chuyên môn'
+      : 'Chưa có nhân viên phù hợp tại cơ sở này';
     if (technicianSelect.selectedOptions[0]?.disabled) technicianSelect.value = '';
     technicianSelect.disabled = !hasSelectedTicket || eligibleCount === 0 || assignmentLocked;
     const technicianTrigger = modal.querySelector('.modal-custom-select-technician .modal-select-trigger');
@@ -289,7 +315,7 @@
 
   function eventsForDate(date) {
     const key = dateKey(date);
-    return allEvents.filter((item) => item.date === key && (!remoteScheduleIds || remoteScheduleIds.has(String(item.id)))).map((item) => {
+    const ticketEvents = allEvents.filter((item) => item.date === key && (!remoteScheduleIds || remoteScheduleIds.has(String(item.id)))).map((item) => {
       const event = document.createElement('div');
       event.className = 'cal-event category-event';
       event.style.setProperty('--category-color', item.category_color || '#64748B');
@@ -298,7 +324,7 @@
         ticketStatus: item.ticket_status || '', ticketId: item.ticket_id, scheduleId: item.id,
         ticketNumber: item.ticket_number || '', ticketTitle: item.title || '',
         scheduleStatus: item.schedule_status || '', staffId: item.staff_id || '',
-        note: item.note || '',
+        note: item.note || '', durationMinutes: item.duration_minutes || 60,
         roomName: item.room_name || item.room || 'Chưa xác định phòng',
         staffName: item.staff_name || '', categoryName: item.category_name || 'Chưa phân loại',
       });
@@ -311,6 +337,24 @@
       event.append(time, title, meta);
       return event;
     });
+    const visits = maintenanceEvents.filter(item => item.date === key && item.status !== 'cancelled').map(item => {
+      const event = document.createElement('div');
+      event.className = 'cal-event maintenance-event';
+      event.style.setProperty('--category-color', '#16a394');
+      Object.assign(event.dataset, {
+        kind: 'maintenance', staffName: item.staff_name || '', status: item.status,
+        campusName: item.campus_name || '', buildingName: item.building || '',
+        roomName: item.room || '', visitId: item.id,
+      });
+      const time = document.createElement('time'); time.className = 'event-time'; time.textContent = item.time;
+      const title = document.createElement('strong'); title.className = 'event-title';
+      title.textContent = 'Bảo trì · ' + (item.room || '');
+      const meta = document.createElement('small'); meta.className = 'event-meta';
+      meta.textContent = (item.staff_name || '') + ' · ' + (item.campus_name || '');
+      event.append(time, title, meta);
+      return event;
+    });
+    return ticketEvents.concat(visits);
   }
 
   function labelDate(date) {
@@ -373,7 +417,7 @@
       if (dateKey(date) === dateKey(todayDate)) number.classList.add('today-number');
 
       cell.append(number);
-      if (!isPastDate(cell.dataset.date) && viewMode !== 'day') {
+      if (canAssign && !isPastDate(cell.dataset.date) && viewMode !== 'day') {
         const addButton = document.createElement('button');
         addButton.className = 'day-schedule-add';
         addButton.type = 'button';
@@ -571,17 +615,19 @@
   function resetModalView() {
     clearAssignmentFeedback();
     assignmentPanel.hidden = true;
+    modal.querySelector('[data-modal-maintenance]').hidden = true;
+    modal.querySelector('[data-modal-maintenance-actions]').hidden = true;
     detailsActions.hidden = false;
     assignmentActions.hidden = true;
     eventList.hidden = false;
     emptyState.hidden = dayHasEvents;
-    if (addAssignmentButton) addAssignmentButton.hidden = isPastDate(selectedDate);
+    if (addAssignmentButton) addAssignmentButton.hidden = !canAssign || isPastDate(selectedDate);
     if (isPastDate(selectedDate) && !dayHasEvents) emptyState.textContent = 'Ngày này không có lịch xử lý.';
     updateSaveButton();
   }
 
   function openAssignment(eventInfo = {}) {
-    if (!selectedDate || isPastDate(selectedDate)) {
+    if ((!canAssign && (!canCancel || !eventInfo.scheduleId)) || !selectedDate || isPastDate(selectedDate)) {
       resetModalView();
       return;
     }
@@ -591,19 +637,22 @@
       .forEach((option) => option.remove());
     selectedScheduleId = eventInfo.scheduleId || '';
     selectedScheduleStatus = eventInfo.scheduleStatus || '';
-    cancelScheduleButton.hidden = !selectedScheduleId;
+    cancelScheduleButton.hidden = !canCancel || !selectedScheduleId;
     const scheduleLocked = selectedScheduleStatus === 'acknowledged';
-    assignmentLocked = scheduleLocked;
-    ticketSelect.disabled = scheduleLocked;
-    technicianSelect.disabled = scheduleLocked;
-    assignmentTime.disabled = scheduleLocked;
-    modal.querySelector('#modal-assignment-note').disabled = scheduleLocked;
-    modal.querySelectorAll('.modal-select-trigger').forEach((trigger) => { trigger.disabled = scheduleLocked; });
+    assignmentLocked = scheduleLocked || !canAssign;
+    ticketSelect.disabled = assignmentLocked;
+    technicianSelect.disabled = assignmentLocked;
+    assignmentTime.disabled = assignmentLocked;
+    assignmentDuration.disabled = assignmentLocked;
+    modal.querySelector('#modal-assignment-note').disabled = assignmentLocked;
+    modal.querySelectorAll('.modal-select-trigger').forEach((trigger) => { trigger.disabled = assignmentLocked; });
     eventList.hidden = false;
     eventList.querySelectorAll('.modal-event.is-selected').forEach((row) => row.classList.remove('is-selected'));
     eventInfo.sourceRow?.classList.add('is-selected');
     emptyState.hidden = dayHasEvents;
     assignmentPanel.hidden = false;
+    modal.querySelector('[data-modal-maintenance]').hidden = true;
+    modal.querySelector('[data-modal-maintenance-actions]').hidden = true;
     detailsActions.hidden = true;
     assignmentActions.hidden = false;
     const eventTime = typeof eventInfo === 'string'
@@ -611,6 +660,7 @@
       : eventInfo.time;
     const eventTitle = typeof eventInfo === 'string' ? eventInfo : (eventInfo.title || '');
     assignmentTime.value = eventTime || '';
+    assignmentDuration.value = String(eventInfo.durationMinutes || 60);
     assignmentNote.value = eventInfo.note || '';
 
     if (eventInfo.ticketId && ![...ticketSelect.options].some((option) => option.value === String(eventInfo.ticketId))) {
@@ -635,12 +685,15 @@
     technicianSelect.value = matchingStaff?.value || '';
     refreshTechnicianDropdown();
     updateSaveButton();
+    refreshAvailability();
   }
 
   function openDay(cell) {
+    assignmentDraft = null;
     const date = getCellDate(cell);
     if (!date) return;
     selectedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    modal.dataset.selectedDate = selectedDate;
     const title = date.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     dateHeading.textContent = title.charAt(0).toLocaleUpperCase('vi-VN') + title.slice(1);
     resetModalView();
@@ -656,6 +709,29 @@
         ? 'Ngày này không có lịch xử lý.'
         : 'Ng\u00e0y n\u00e0y ch\u01b0a c\u00f3 l\u1ecbch x\u1eed l\u00fd. B\u1ea1n c\u00f3 th\u1ec3 x\u1ebfp l\u1ecbch m\u1edbi.');
     events.forEach((event) => {
+      if (event.dataset.kind === 'maintenance') {
+        const row = document.createElement('article');
+        row.className = 'modal-event maintenance-modal-event';
+        const time = document.createElement('time');
+        time.textContent = event.querySelector('.event-time')?.textContent || '';
+        const details = document.createElement('div');
+        details.className = 'modal-event-details';
+        const title = document.createElement('strong');
+        title.textContent = 'Bảo trì · ' + (event.dataset.roomName || '');
+        const meta = document.createElement('small');
+        meta.textContent = [event.dataset.campusName, event.dataset.buildingName, event.dataset.staffName].filter(Boolean).join(' · ');
+        const badge = document.createElement('span');
+        badge.className = 'modal-schedule-status';
+        badge.textContent = event.dataset.status === 'completed' ? 'Đã hoàn thành' : event.dataset.status === 'in_progress' ? 'Đang thực hiện' : 'Đã lên lịch';
+        const link = document.createElement('a');
+        link.className = 'button button-secondary modal-edit';
+        link.textContent = 'Xem lịch bảo trì';
+        link.href = appBase + '/admin/pages/maintenance-detail?visit=' + encodeURIComponent(event.dataset.visitId || '');
+        details.append(title, meta, badge);
+        row.append(time, details, link);
+        eventList.append(row);
+        return;
+      }
       const rawParts = event.textContent.split('\u00b7').map((part) => part.trim());
       const time = event.querySelector('.event-time')?.textContent.trim() || rawParts[0] || '';
       const eventTitle = event.querySelector('.event-title')?.textContent.trim() || rawParts.slice(1).join(' \u00b7 ');
@@ -674,19 +750,28 @@
       titleLabel.textContent = eventTitle || 'L\u1ecbch x\u1eed l\u00fd s\u1ef1 c\u1ed1';
       const meta = document.createElement('small');
       const category = event.dataset.categoryName || '';
+      const ticketStatus = event.dataset.ticketStatus || '';
       const acknowledged = event.dataset.scheduleStatus === 'acknowledged';
-      const scheduleStatus = acknowledged
-        ? 'Nhân viên đã xác nhận · đang trên đường'
-        : 'Chờ nhân viên xác nhận';
-      meta.textContent = [category, technician ? `K\u1ef9 thu\u1eadt vi\u00ean: ${technician}` : ''].filter(Boolean).join(' · ');
+      const status = ticketStatus === 'closed'
+        ? { label: 'Hoàn thành', style: 'is-completed', icon: '✓' }
+        : ticketStatus === 'resolved'
+          ? { label: 'Chờ quản lý xác nhận', style: 'is-awaiting-review', icon: '✓' }
+          : ticketStatus === 'in_progress'
+            ? { label: 'Đang xử lý', style: 'is-in-progress', icon: '◷' }
+            : ticketStatus === 'rejected'
+              ? { label: 'Đã từ chối', style: 'is-rejected', icon: '×' }
+              : acknowledged
+                ? { label: 'Nhân viên đã xác nhận · đang trên đường', style: 'is-acknowledged', icon: '✓' }
+                : { label: 'Chờ nhân viên xác nhận', style: 'is-pending', icon: '◷' };
+      meta.textContent = [category, technician ? `Kỹ thuật viên: ${technician}` : ''].filter(Boolean).join(' · ');
       const statusBadge = document.createElement('span');
-      statusBadge.className = `modal-schedule-status ${acknowledged ? 'is-acknowledged' : 'is-pending'}`;
+      statusBadge.className = `modal-schedule-status ${status.style}`;
       const statusIcon = document.createElement('span');
       statusIcon.className = 'modal-schedule-status-icon';
       statusIcon.setAttribute('aria-hidden', 'true');
-      statusIcon.textContent = acknowledged ? '✓' : '◷';
+      statusIcon.textContent = status.icon;
       const statusText = document.createElement('span');
-      statusText.textContent = scheduleStatus;
+      statusText.textContent = status.label;
       statusBadge.append(statusIcon, statusText);
       const ticketId = event.dataset.ticketId || '';
       const detailLink = document.createElement('a');
@@ -697,7 +782,7 @@
         : `${appBase}/admin/pages/incidents`;
       detailLink.addEventListener('click', (clickEvent) => clickEvent.stopPropagation());
       row.addEventListener('click', () => {
-        if (isPastDate(selectedDate)) {
+        if (['closed', 'resolved', 'rejected'].includes(ticketStatus) || isPastDate(selectedDate) || (!canAssign && !canCancel)) {
           window.location.assign(detailLink.href);
           return;
         }
@@ -715,6 +800,7 @@
         scheduleId: event.dataset.scheduleId || '',
         scheduleStatus: event.dataset.scheduleStatus || 'scheduled',
         note: event.dataset.note || '',
+        durationMinutes: event.dataset.durationMinutes || 60,
         sourceRow: row,
         });
       });
@@ -779,9 +865,22 @@
   }));
 
   modal.querySelector('[data-modal-add]')?.addEventListener('click', () => openAssignment());
+  modal.addEventListener('helpdesk:clear-assignment-draft', () => { assignmentDraft = null; });
+  modal.addEventListener('helpdesk:save-assignment-draft', () => {
+    assignmentDraft = {
+      ticketId: ticketSelect.value,
+      staffId: technicianSelect.value,
+      time: assignmentTime.value,
+      durationMinutes: assignmentDuration.value,
+      note: assignmentNote.value,
+      scheduleId: selectedScheduleId,
+      scheduleStatus: selectedScheduleStatus,
+    };
+  });
+  modal.addEventListener('helpdesk:show-assignment', () => openAssignment(assignmentDraft || {}));
   modal.querySelector('[data-modal-cancel]')?.addEventListener('click', resetModalView);
   cancelScheduleButton?.addEventListener('click', async () => {
-    if (!selectedScheduleId || isPastDate(selectedDate)) return;
+    if (!canCancel || !selectedScheduleId || isPastDate(selectedDate)) return;
     const warning = selectedScheduleStatus === 'acknowledged'
       ? 'Nhân viên đã xác nhận và đang trên đường. Hủy lịch này? Nhân viên và người báo sự cố sẽ được thông báo.'
       : 'Hủy lịch xử lý này? Nhân viên và người báo sự cố sẽ được thông báo.';
@@ -809,10 +908,15 @@
   ticketSelect.addEventListener('change', () => {
     technicianSelect.value = '';
     filterTechnicians();
+    refreshAvailability();
   });
   [technicianSelect, assignmentTime, assignmentNote].forEach((field) => {
     field.addEventListener('input', updateAssignmentForm);
     field.addEventListener('change', updateAssignmentForm);
+  });
+  [technicianSelect, assignmentTime, assignmentDuration].forEach((field) => {
+    field.addEventListener('input', refreshAvailability);
+    field.addEventListener('change', refreshAvailability);
   });
   assignmentTime.addEventListener('click', () => {
     if (assignmentTime.disabled || assignmentTime.readOnly) return;
@@ -824,7 +928,7 @@
   });
   modal.querySelector('[data-modal-save]')?.addEventListener('click', async () => {
     let saved = false;
-    if (assignmentSaving) return;
+    if (!canAssign || assignmentSaving) return;
     if (assignmentLocked || !selectedDate || isPastDate(selectedDate)) {
       resetModalView();
       return;
@@ -850,6 +954,7 @@
           staff_id: technicianSelect.value,
           schedule_id: selectedScheduleId || null,
           scheduled_at: `${selectedDate}T${assignmentTime.value}`,
+          duration_minutes: Number(assignmentDuration.value),
           note: assignmentNote.value.trim(),
         }),
       });

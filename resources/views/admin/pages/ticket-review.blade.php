@@ -28,7 +28,7 @@
         <p class="detail-description">Ảnh gốc được gửi cùng phiếu để đối chiếu tình trạng trước khi sửa.</p>
         <div class="ticket-attachments">
             @forelse($ticket->reportAttachments as $attachment)
-            <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh sinh viên gửi: {{ $attachment->original_name }}" loading="lazy"></a>
+            <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh sinh viên gửi: {{ $attachment->original_name }}" loading="lazy"></a>
             @empty
             <p>Phiếu này không có ảnh ban đầu.</p>
             @endforelse
@@ -41,7 +41,7 @@
         <p class="detail-description">{{ $ticket->resolution_note ?: 'Nhân viên chưa gửi ghi chú kết quả.' }}</p>
         <div class="ticket-attachments">
             @forelse($ticket->repairAttachments as $attachment)
-            <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}" loading="lazy"></a>
+            <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}" loading="lazy"></a>
             @empty
             <p>Chưa có ảnh minh chứng sửa chữa.</p>
             @endforelse
@@ -54,18 +54,22 @@
     <h2 class="section-heading">Kết quả kiểm tra</h2>
     @if($ticket->status === 'resolved' && $ticket->repairAttachments->isNotEmpty())
     <p>Đối chiếu ảnh sinh viên gửi với ảnh sau sửa chữa. Nếu đã khắc phục, xác nhận đóng phiếu; nếu chưa đạt, ghi rõ nội dung cần làm lại.</p>
-    <form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
+    @if($currentUser->canAccessPermission('ticket.close'))
+<form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
         <label class="form-item"><span>Ghi chú xác nhận (không bắt buộc)</span><textarea name="note" maxlength="2000" placeholder="Ghi nhận kết quả kiểm tra"></textarea></label>
         <button class="button button-primary" type="submit">Xác nhận hoàn thành</button>
         <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
     </form>
+    @endif
     <hr>
-    <form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
+    @if($currentUser->canAccessPermission('ticket.reopen'))
+<form class="role-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/reopen" data-success-message="Đã yêu cầu nhân viên tiếp tục xử lý.">
         <p class="assignment-help">Ghi rõ phần chưa đạt. Lý do này sẽ lưu vào lịch sử phiếu và gửi cho nhân viên được phân công.</p>
         <label class="form-item"><span>Yêu cầu làm lại <b>*</b></span><textarea name="note" required maxlength="2000" placeholder="Mô tả phần chưa đạt để nhân viên tiếp tục xử lý"></textarea></label>
         <button class="button button-danger" type="submit">Yêu cầu xử lý lại</button>
         <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
     </form>
+    @endif
     @elseif($ticket->status === 'closed')
     <p>Phiếu này đã được quản lý xác nhận hoàn thành và đóng.</p>
     @else

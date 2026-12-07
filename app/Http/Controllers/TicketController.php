@@ -9,9 +9,11 @@ use App\Models\Ticket;
 use App\Models\TicketAttachment;
 use App\Models\TicketLog;
 use App\Models\TicketSchedule;
+use App\Support\ScheduleAvailability;
 use App\Models\User;
 use App\Notifications\TicketActivity;
 use App\Services\ImageStorage;
+use App\Services\ChatConversationService;
 use App\Support\PeriodRange;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -26,12 +28,14 @@ class TicketController extends Controller
 {
     public function rooms(): JsonResponse
     {
-        return response()->json(['data' => Room::with('building:id,code,name')->orderBy('code')->get()]);
+        return response()->json(['data' => Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name'])->orderBy('code')->get()]);
     }
 
     public function room(string $code): JsonResponse
     {
-        $room = Room::with(['building:id,code,name', 'equipment'])->where('qr_code', $code)->orWhere('code', $code)->firstOrFail();
+        $room = Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name', 'equipment'])
+            ->where(fn ($query) => $query->where('qr_code', $code)->orWhere('code', $code))
+            ->firstOrFail();
         return response()->json(['data' => $room]);
     }
 
@@ -45,6 +49,7 @@ class TicketController extends Controller
             'room_code' => ['required', 'string', 'max:80'],
             'room_id' => ['nullable', 'integer', Rule::exists('rooms', 'id')],
             'building_code' => ['nullable', 'string', Rule::exists('buildings', 'code')],
+            'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')],
             'title' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:5000'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
@@ -60,9 +65,50 @@ class TicketController extends Controller
         }
         $room = $roomQuery->first();
         if (!$room) throw ValidationException::withMessages(['room_code' => 'Mã QR không gắn với phòng học hợp lệ.']);
+        if (isset($data['campus_id']) && (int) $data['campus_id'] !== (int) $room->building?->campus_id) {
+            throw ValidationException::withMessages(['campus_id' => 'Cơ sở không khớp với phòng được nhận diện từ mã QR.']);
+        }
 
         $category = \App\Models\Category::findOrFail($data['category_id']);
-        $reportResult = app(\App\Services\TicketCreationService::class)->create($request->user(), $room, $category, $data, $request->file('attachments', []));
+        $reportResult = DB::transaction(function () use ($request, $data, $room, $category) {
+            Room::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            $existingTicket = in_array($request->user()->role, ['student', 'teacher'], true) ? Ticket::query()
+                ->where('room_id', $room->id)
+                ->where('category_id', $category->id)
+                ->whereIn('status', ['new', 'reopened', 'assigned', 'in_progress'])
+                ->latest()
+                ->lockForUpdate()
+                ->first() : null;
+            if ($existingTicket) {
+                return ['duplicate' => $existingTicket];
+            }
+
+            $ticket = Ticket::create([
+                'ticket_number' => 'HD-' . now()->format('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3))),
+                'reporter_id' => $request->user()->id,
+                'reporter_name' => $request->user()->name,
+                'reporter_email' => $request->user()->email,
+                'reporter_phone' => $data['phone'] ?? null,
+                'room_id' => $room->id,
+                'campus_id' => $room->building?->campus_id,
+                'room_label' => $room->name,
+                'building_label' => $room->building?->name,
+                'category_id' => $category->id,
+                'equipment_label' => $category->name,
+                'title' => $data['title'],
+                'description' => $data['description'],
+                'priority' => $request->user()->role === 'teacher'
+                    ? (($data['priority'] ?? null) === 'urgent' ? 'urgent' : 'high')
+                    : $this->priority($data['priority'] ?? 'normal'),
+                'status' => 'new',
+            ]);
+            TicketLog::create(['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'to_status' => 'new', 'note' => 'Người báo sự cố đã gửi báo cáo.']);
+            foreach ($request->file('attachments', []) as $file) {
+                $path = ImageStorage::attachment($file, $ticket, 'report');
+                TicketAttachment::create(['ticket_id' => $ticket->id, 'uploaded_by_id' => $request->user()->id, 'path' => $path, 'original_name' => basename($path), 'attachment_type' => 'report']);
+            }
+            return ['ticket' => $ticket];
+        });
         if (isset($reportResult['duplicate'])) {
             return response()->json([
                 'message' => 'Lỗi này đã có người báo cáo trước đó và chúng tôi đã tiếp nhận. Cảm ơn bạn đã gửi báo cáo cho chúng tôi.',
@@ -70,31 +116,83 @@ class TicketController extends Controller
             ]);
         }
         $ticket = $reportResult['ticket'];
-        ActivityLog::record($request, 'ticket.created', $ticket, 'Created a ticket.', [
-            'ticket_number' => $ticket->ticket_number,
-            'status' => $ticket->status,
-        ]);
+        app(ChatConversationService::class)->notifyTicketCreated($ticket);
+        $campusName = $ticket->campus?->name ?? 'cơ sở';
 
         $payload = [
             'ticket_id' => $ticket->id,
             'ticket_number' => $ticket->ticket_number,
+            'campus_id' => $ticket->campus_id,
+            'campus_name' => $campusName,
+            'notification_title' => 'Cơ sở ' . $campusName . ' · Có báo cáo mới',
             'title' => $ticket->title,
             'status' => 'new',
-            'message' => $request->user()->role === 'teacher'
-                ? 'Có báo cáo ưu tiên cao từ giáo viên cần được tiếp nhận.'
-                : 'Có phiếu sự cố mới cần tiếp nhận.',
+            'message' => ($request->user()->role === 'teacher' ? 'Báo cáo ưu tiên cao' : 'Báo cáo mới') . ' tại cơ sở ' . $campusName . ' cần tiếp nhận · ' . $ticket->ticket_number . ' · ' . $ticket->title,
         ];
-        Notification::send(User::where('role', 'admin')->get(), new TicketActivity($payload));
-        return response()->json(['message' => 'Đã gửi báo cáo. Phiếu đang chờ quản lý tiếp nhận.', 'data' => $ticket], 201);
+        $managers = User::query()
+            ->where('role', 'admin')
+            ->where('is_deleted', false)
+            ->where(function ($query) use ($ticket): void {
+                $query->whereHas('campuses', fn ($campuses) => $campuses
+                    ->where('campuses.is_active', true)
+                    ->where('campuses.id', $ticket->campus_id))
+                    ->orWhereDoesntHave('campuses');
+            })
+            ->get();
+        Notification::send($managers, new TicketActivity($payload));
+        return response()->json([
+            'message' => 'Đã gửi báo cáo. Phiếu đang chờ quản lý tiếp nhận.',
+            'data' => $ticket->load(['campus:id,code,name', 'room.building.campus:id,code,name']),
+        ], 201);
     }
 
     public function index(Request $request): JsonResponse
     {
+        if ($request->user()->role === 'admin') abort_unless($request->user()->canAccessPermission('ticket.view'), 403);
+        if ($request->user()->role === 'staff') abort_unless($request->user()->canAccessPermission('work.ticket.view'), 403);
         $query = Ticket::with(['room.building:id,code,name', 'assignee:id,name', 'category:id,name,color'])
             ->latest('updated_at')->orderByDesc('id');
         $this->scopeTickets($query, $request->user());
         $this->filteredTickets($request, $query);
         return response()->json($query->paginate($request->integer('per_page', 15))->withQueryString());
+    }
+
+    /** Return tickets reported by the signed-in user, including staff reports. */
+    public function reportedByMe(Request $request): JsonResponse
+    {
+        if (! $request->filled('search') && $request->has('q')) {
+            $request->merge(['search' => $request->input('q')]);
+        }
+
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:200'],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'status' => ['nullable', Rule::in(['new', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'rejected'])],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+
+        $query = Ticket::with(['room.building:id,code,name', 'assignee:id,name', 'category:id,name,color'])
+            ->where('reporter_id', $request->user()->id)
+            ->when($filters['category_id'] ?? null, fn (Builder $tickets, $categoryId) => $tickets->where('category_id', $categoryId))
+            ->when($filters['status'] ?? null, fn (Builder $tickets, $status) => $tickets->where('status', $status))
+            ->when($filters['search'] ?? null, function (Builder $tickets, $search) {
+                $tickets->where(function (Builder $matches) use ($search) {
+                    $matches->where('ticket_number', 'like', "%{$search}%")
+                        ->orWhere('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%")
+                        ->orWhere('room_label', 'like', "%{$search}%")
+                        ->orWhere('building_label', 'like', "%{$search}%")
+                        ->orWhere('equipment_label', 'like', "%{$search}%")
+                        ->orWhereHas('room', fn (Builder $room) => $room
+                            ->where('name', 'like', "%{$search}%")
+                            ->orWhere('code', 'like', "%{$search}%"))
+                        ->orWhereHas('room.building', fn (Builder $building) => $building->where('name', 'like', "%{$search}%"))
+                        ->orWhereHas('category', fn (Builder $category) => $category->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->latest('updated_at')->orderByDesc('id');
+
+        return response()->json($query->paginate($filters['per_page'] ?? 15)->withQueryString());
     }
 
     public function filterIncidents(Request $request): JsonResponse
@@ -110,24 +208,32 @@ class TicketController extends Controller
         }
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:200'],
-            'status' => ['nullable', Rule::in(['new', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened'])],
+            'status' => ['nullable', Rule::in(['new', 'assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'rejected', 'pending_assignment'])],
             'category' => ['nullable', 'string', 'max:180'],
             'building' => ['nullable', 'string', Rule::exists('buildings', 'code')],
             'reporter_role' => ['nullable', Rule::in(['student', 'teacher', 'staff', 'admin'])],
             'period' => ['nullable', Rule::in(['day', 'week', 'month', 'year'])],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'room_id' => ['nullable', 'integer', 'exists:rooms,id'],
+            'campus_id' => ['nullable', 'integer', 'exists:campuses,id'],
             'priority' => ['nullable', Rule::in(['low', 'normal', 'high', 'urgent'])],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
+        if (!empty($filters['campus_id'])) $query->where('campus_id', $filters['campus_id']);
         foreach (['category_id', 'room_id', 'priority'] as $field) {
             if (!empty($filters[$field])) $query->where($field, $filters[$field]);
         }
         if (!empty($filters['from'])) $query->where('created_at', '>=', $filters['from'].' 00:00:00');
         if (!empty($filters['to'])) $query->where('created_at', '<=', $filters['to'].' 23:59:59');
-        if (!empty($filters['status'])) $query->where('status', $filters['status']);
+        if (!empty($filters['status'])) {
+            if ($filters['status'] === 'pending_assignment') {
+                $query->pendingAssignment();
+            } else {
+                $query->where('status', $filters['status']);
+            }
+        }
         if (!empty($filters['category'])) $query->where('equipment_label', $filters['category']);
         if (!empty($filters['reporter_role'])) {
             $query->whereHas('reporter', fn($reporter) => $reporter->where('role', $filters['reporter_role']));
@@ -168,9 +274,13 @@ class TicketController extends Controller
         $filters = $request->validate([
             'staff' => ['nullable', 'string', 'max:120'],
             'category' => ['nullable', 'integer'],
-            'status' => ['nullable', Rule::in(['assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'new'])],
+            'status' => ['nullable', Rule::in(['assigned', 'in_progress', 'resolved', 'closed', 'reopened', 'new', 'rejected'])],
+            'campus_id' => ['nullable', 'integer', 'exists:campuses,id'],
         ]);
         $query = TicketSchedule::query()->where('status', '!=', 'cancelled');
+        if (!empty($filters['campus_id'])) {
+            $query->whereHas('ticket', fn ($ticket) => $ticket->where('campus_id', $filters['campus_id']));
+        }
         if (!empty($filters['staff'])) $query->whereHas('staff', fn($staff) => $staff->where('name', $filters['staff']));
         if (!empty($filters['category'])) $query->whereHas('ticket', fn($ticket) => $ticket->where('category_id', $filters['category']));
         if (!empty($filters['status'])) $query->whereHas('ticket', fn($ticket) => $ticket->where('status', $filters['status']));
@@ -178,9 +288,31 @@ class TicketController extends Controller
         return response()->json(['data' => ['ids' => $ids, 'count' => $ids->count()]]);
     }
 
+    public function filterStaffTickets(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'filter' => ['required', Rule::in(['all', 'assigned', 'in_progress', 'completed'])],
+            'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+        ]);
+        $query = Ticket::query();
+        $this->scopeTickets($query, $request->user());
+        if (!empty($filters['category_id'])) {
+            $query->where('category_id', $filters['category_id']);
+        }
+        match ($filters['filter']) {
+            'assigned' => $query->whereIn('status', ['new', 'assigned', 'reopened']),
+            'in_progress' => $query->where('status', 'in_progress'),
+            'completed' => $query->whereIn('status', ['resolved', 'closed']),
+            default => null,
+        };
+
+        $ids = $query->orderByDesc('updated_at')->orderByDesc('id')->pluck('id');
+        return response()->json(['data' => ['ids' => $ids, 'count' => $ids->count()]]);
+    }
+
     public function updateReport(Request $request, Ticket $ticket): JsonResponse
     {
-        abort_unless(in_array($request->user()?->role, ['student', 'teacher'], true) && (int) $ticket->reporter_id === (int) $request->user()->id, 403, 'Bạn không có quyền sửa phiếu này.');
+        abort_unless(in_array($request->user()?->role, ['staff', 'student', 'teacher'], true) && (int) $ticket->reporter_id === (int) $request->user()->id, 403, 'Bạn không có quyền sửa phiếu này.');
         abort_unless($ticket->status === 'new', 422, 'Chỉ có thể sửa phiếu khi đang chờ tiếp nhận.');
 
         $data = $request->validate([
@@ -188,6 +320,7 @@ class TicketController extends Controller
             'room_code' => ['required', 'string', 'max:80'],
             'room_id' => ['required', 'integer', Rule::exists('rooms', 'id')],
             'building_code' => ['required', 'string', Rule::exists('buildings', 'code')],
+            'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')],
             'title' => ['required', 'string', 'max:180'],
             'description' => ['required', 'string', 'max:5000'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
@@ -202,16 +335,21 @@ class TicketController extends Controller
             ->whereHas('building', fn($query) => $query->where('code', $data['building_code']))
             ->first();
         if (! $room) throw ValidationException::withMessages(['room_code' => 'Phòng học không khớp với tòa nhà đã chọn.']);
+        if (isset($data['campus_id']) && (int) $data['campus_id'] !== (int) $room->building?->campus_id) {
+            throw ValidationException::withMessages(['campus_id' => 'Cơ sở không khớp với phòng đã chọn.']);
+        }
         $category = \App\Models\Category::findOrFail($data['category_id']);
 
         $replacedPaths = [];
-        DB::transaction(function () use ($request, $ticket, $data, $room, $category, &$replacedPaths) {
+        $attachmentChanges = null;
+        DB::transaction(function () use ($request, $ticket, $data, $room, $category, &$replacedPaths, &$attachmentChanges) {
             $lockedTicket = Ticket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
             abort_unless((int) $lockedTicket->reporter_id === (int) $request->user()->id && $lockedTicket->status === 'new', 422, 'Phiếu đã được tiếp nhận nên không thể chỉnh sửa.');
 
             $lockedTicket->update([
                 'reporter_phone' => $data['phone'] ?? null,
                 'room_id' => $room->id,
+                'campus_id' => $room->building?->campus_id,
                 'room_label' => $room->name,
                 'building_label' => $room->building?->name,
                 'category_id' => $category->id,
@@ -224,9 +362,12 @@ class TicketController extends Controller
             if ($request->hasFile('attachments') || $request->boolean('remove_attachments')) {
                 $oldAttachments = $lockedTicket->reportAttachments()->get();
                 $replacedPaths = $oldAttachments->pluck('path')->all();
+                $oldNames = $oldAttachments->pluck('original_name')->all();
                 $lockedTicket->reportAttachments()->delete();
+                $newNames = [];
                 foreach ($request->file('attachments', []) as $file) {
                     $path = ImageStorage::attachment($file, $lockedTicket, 'report');
+                    $newNames[] = basename($path);
                     TicketAttachment::create([
                         'ticket_id' => $lockedTicket->id,
                         'uploaded_by_id' => $request->user()->id,
@@ -235,12 +376,17 @@ class TicketController extends Controller
                         'attachment_type' => 'report',
                     ]);
                 }
+                $attachmentChanges = ['old_names' => $oldNames, 'new_names' => $newNames];
             }
         });
 
         foreach ($replacedPaths as $path) Storage::disk('public')->delete($path);
-        ActivityLog::record($request, 'ticket.report_updated', $ticket, 'Reporter updated a waiting ticket.', ['ticket_number' => $ticket->ticket_number]);
-
+        if ($attachmentChanges !== null) {
+            ActivityLog::record($request, 'ticket.attachments_updated', $ticket, 'Updated report attachments.', [
+                'old_values' => ['files' => $attachmentChanges['old_names']],
+                'new_values' => ['files' => $attachmentChanges['new_names']],
+            ]);
+        }
         return response()->json(['message' => 'Đã lưu các thay đổi của phiếu.', 'data' => $ticket->fresh()->load(['room.building', 'category', 'reportAttachments'])]);
     }
 
@@ -265,6 +411,11 @@ class TicketController extends Controller
         }
         if ($request->user()->role === 'admin') {
             $data['eligible_staff'] = User::with('categories:id,name,color')->where('role', 'staff')->where('is_deleted', false)
+                ->whereHas('campuses', fn ($campuses) => $campuses->whereKey($ticket->campus_id))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.ticket.view'))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.ticket.update'))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.schedule.view'))
+                ->whereHas('accessRoles.permissions', fn ($permissions) => $permissions->where('slug', 'work.schedule.acknowledge'))
                 ->when($ticket->category_id, fn ($staff) => $staff->whereHas('categories', fn ($categories) =>
                     $categories->whereKey($ticket->category_id)
                 ))->orderBy('name')->get(['id', 'name', 'email', 'phone', 'avatar_path']);
@@ -293,6 +444,7 @@ class TicketController extends Controller
         $data = $request->validate([
             'staff_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'staff')->where('is_deleted', 0)],
             'scheduled_at' => ['required', 'date', 'after_or_equal:now'],
+            'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:480', 'multiple_of:15'],
             'note' => ['required', 'string', 'max:2000'],
             'schedule_id' => ['nullable', 'integer', Rule::exists('ticket_schedules', 'id')->where('ticket_id', $ticket->id)],
         ], [
@@ -300,42 +452,102 @@ class TicketController extends Controller
             'scheduled_at.required' => 'Vui lòng chọn ngày và giờ xử lý.',
             'note.required' => 'Vui lòng nhập ghi chú phân công.',
         ]);
-        if ($ticket->category_id && ! User::findOrFail($data['staff_id'])->categories()->whereKey($ticket->category_id)->exists()) {
+        $assignedStaff = User::findOrFail($data['staff_id']);
+        foreach (['work.ticket.view', 'work.ticket.update', 'work.schedule.view', 'work.schedule.acknowledge'] as $permission) {
+            if (! $assignedStaff->canAccessPermission($permission)) {
+                throw ValidationException::withMessages([
+                    'staff_id' => 'Nhân viên chưa được cấp đủ quyền xem phiếu, xử lý và xác nhận lịch.',
+                ]);
+            }
+        }
+        if (! $assignedStaff->campuses()->whereKey($ticket->campus_id)->exists()) {
+            throw ValidationException::withMessages([
+                'staff_id' => 'Nhân viên chưa được cấp quyền làm việc tại cơ sở của phiếu này.',
+            ]);
+        }
+        if ($ticket->category_id && ! $assignedStaff->categories()->whereKey($ticket->category_id)->exists()) {
             throw ValidationException::withMessages([
                 'staff_id' => 'Nhân viên này chưa được gán danh mục sự cố phù hợp với phiếu.',
             ]);
         }
-        abort_unless(in_array($ticket->status, ['new', 'reopened', 'assigned'], true), 422, 'Chỉ có thể phân công phiếu đang chờ tiếp nhận hoặc cần xử lý lại.');
         $oldStatus = $ticket->status;
         $previousStaffId = $ticket->assigned_to_id;
         $selectedSchedule = null;
+        $overdueReassignment = false;
         if (!empty($data['schedule_id'])) {
             $selectedSchedule = $ticket->schedules()->findOrFail($data['schedule_id']);
-            abort_if($selectedSchedule->starts_at?->lt(today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể thay đổi phân công.');
-            if ($selectedSchedule->status === 'cancelled') abort(422, 'Lịch này đã bị hủy. Hãy tạo lịch mới cho phiếu.');
+            if ($selectedSchedule->status === 'cancelled' || $selectedSchedule->cancelled_at) {
+                abort(422, 'Lịch này đã bị hủy. Hãy tạo lịch mới cho phiếu.');
+            }
+            if ($selectedSchedule->ends_at?->lt(now()) && $ticket->status === 'in_progress') {
+                // The old acknowledged slot remains in history; a reassignment gets a fresh slot.
+                $overdueReassignment = true;
+                $selectedSchedule = null;
+                $data['schedule_id'] = null;
+            } else {
+                abort_if($selectedSchedule->starts_at?->lt(today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể thay đổi phân công.');
+            }
         }
+        abort_unless(in_array($ticket->status, ['new', 'reopened', 'assigned'], true) || $overdueReassignment, 422, 'Chỉ có thể phân công phiếu đang chờ tiếp nhận hoặc phiếu đang xử lý đã quá giờ.');
 
         $staffChanged = $previousStaffId && (int) $previousStaffId !== (int) $data['staff_id'];
         $scheduleTimeChanged = filled($data['scheduled_at'] ?? null)
             && (! $selectedSchedule
                 || ! $selectedSchedule->starts_at
                 || ! $selectedSchedule->starts_at->equalTo(\Illuminate\Support\Carbon::parse($data['scheduled_at'])));
+        $durationChanged = isset($data['duration_minutes']) && $selectedSchedule?->ends_at
+            && (int) $selectedSchedule->starts_at->diffInMinutes($selectedSchedule->ends_at) !== (int) $data['duration_minutes'];
         $acknowledgedScheduleIsBeingChanged = $selectedSchedule?->status === 'acknowledged'
-            && ($staffChanged || (int) $selectedSchedule->staff_id !== (int) $data['staff_id'] || $scheduleTimeChanged);
+            && ($staffChanged || (int) $selectedSchedule->staff_id !== (int) $data['staff_id'] || $scheduleTimeChanged || $durationChanged);
 
         if ($acknowledgedScheduleIsBeingChanged || ($staffChanged && $ticket->schedules()
             ->where('status', 'acknowledged')
             ->whereNull('cancelled_at')
+            ->where(function ($query) {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>=', now());
+            })
             ->exists())) {
             abort(422, 'Nhân viên đã xác nhận đang trên đường. Hãy hủy lịch đã xác nhận trước khi phân công lại.');
         }
-        DB::transaction(function () use ($ticket, $data, $oldStatus, $previousStaffId, $request) {
-            $ticket->update(['assigned_to_id' => $data['staff_id'], 'status' => 'assigned']);
+        $start = \Illuminate\Support\Carbon::parse($data['scheduled_at']);
+        $previousDuration = $selectedSchedule?->ends_at && $selectedSchedule?->starts_at
+            ? (int) $selectedSchedule->starts_at->diffInMinutes($selectedSchedule->ends_at)
+            : 60;
+        $duration = (int) ($data['duration_minutes'] ?? $previousDuration);
+        $end = $start->copy()->addMinutes($duration);
+        $nextStatus = $oldStatus === 'in_progress' ? 'in_progress' : 'assigned';
+        DB::transaction(function () use ($ticket, $data, $oldStatus, $nextStatus, $previousStaffId, $scheduleTimeChanged, $request, $start, $end) {
+            // Serialize changes for one technician so simultaneous managers cannot book the same slot.
+            User::whereKey($data['staff_id'])->lockForUpdate()->firstOrFail();
+            $candidateSlots = [[$start, $end]];
             if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
                 $ticket->schedules()->where('status', '!=', 'cancelled')
-                    ->whereDate('starts_at', '>=', today())->update(['staff_id' => $data['staff_id']]);
+                    ->whereDate('starts_at', '>=', today())->get()
+                    ->each(function (TicketSchedule $schedule) use (&$candidateSlots, $data): void {
+                        if ((int) $schedule->id === (int) ($data['schedule_id'] ?? 0)) return;
+                        $slotStart = $schedule->starts_at;
+                        $slotEnd = $schedule->ends_at ?? $slotStart->copy()->addHour();
+                        $candidateSlots[] = [$slotStart, $slotEnd];
+                    });
             }
-            if ($oldStatus !== 'assigned' || (int) $previousStaffId !== (int) $data['staff_id']) TicketLog::create(['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'from_status' => $oldStatus, 'to_status' => 'assigned', 'note' => $data['note'] ?? 'Quản lý đã phân công nhân viên.']);
+            foreach ($candidateSlots as [$slotStart, $slotEnd]) {
+                $conflict = ScheduleAvailability::findConflict((int) $data['staff_id'], $slotStart, $slotEnd, $ticket->id);
+                if ($conflict) {
+                    throw ValidationException::withMessages(['scheduled_at' => sprintf(
+                        'Nhân viên đã có lịch %s từ %s đến %s. Vui lòng chọn giờ hoặc nhân viên khác (cần cách nhau 15 phút).',
+                        $conflict->ticket?->ticket_number ?? '#'.$conflict->ticket_id,
+                        $conflict->starts_at->format('d/m H:i'),
+                        ($conflict->ends_at ?? $conflict->starts_at->copy()->addHour())->format('H:i')
+                    )]);
+                }
+            }
+            $ticket->update(['assigned_to_id' => $data['staff_id'], 'status' => $nextStatus]);
+            if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
+                $ticket->schedules()->where('status', '!=', 'cancelled')
+                    ->whereDate('starts_at', '>=', today())->get()
+                    ->each(fn (TicketSchedule $schedule) => $schedule->update(['staff_id' => $data['staff_id']]));
+            }
+            if ($oldStatus !== $nextStatus || (int) $previousStaffId !== (int) $data['staff_id'] || $scheduleTimeChanged) TicketLog::create(['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'from_status' => $oldStatus, 'to_status' => $nextStatus, 'note' => $data['note'] ?? 'Quản lý đã phân công nhân viên.']);
             if (!empty($data['scheduled_at'])) {
                 $schedule = !empty($data['schedule_id'])
                     ? $ticket->schedules()->findOrFail($data['schedule_id'])
@@ -345,25 +557,30 @@ class TicketController extends Controller
                 }
                 $schedule->fill([
                     'staff_id' => $data['staff_id'],
-                    'starts_at' => $data['scheduled_at'],
-                    'ends_at' => now()->parse($data['scheduled_at'])->addHour(),
+                    'starts_at' => $start,
+                    'ends_at' => $end,
                     'note' => $data['note'] ?? null,
                 ])->save();
             }
+            app(ChatConversationService::class)->syncTicketAssignment(
+                $ticket,
+                $request->user(),
+                User::findOrFail($data['staff_id']),
+                $oldStatus !== 'assigned' || (int) $previousStaffId !== (int) $data['staff_id'],
+            );
         });
-        $payload = ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'assigned', 'message' => 'Bạn được phân công xử lý phiếu.'];
+        $payload = ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => $nextStatus, 'message' => 'Bạn được phân công xử lý phiếu.'];
         Notification::send(User::whereKey($data['staff_id'])->get(), new TicketActivity([...$payload, 'message' => empty($data['scheduled_at']) ? 'Bạn được phân công xử lý phiếu.' : 'Bạn được phân công và có lịch xử lý mới.']));
+        if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
+            Notification::send(User::whereKey($previousStaffId)->get(), new TicketActivity([...$payload, 'message' => 'Lịch xử lý phiếu này đã được chuyển cho nhân viên khác.']));
+        }
         Notification::send(User::whereKey($ticket->reporter_id)->get(), new TicketActivity([...$payload, 'message' => 'Quản lý đã tiếp nhận và phân công phiếu của bạn.']));
-        ActivityLog::record($request, 'ticket.assigned', $ticket, 'Assigned ticket to staff.', [
-            'staff_id' => $data['staff_id'],
-            'scheduled_at' => $data['scheduled_at'] ?? null,
-        ]);
-
         return response()->json(['message' => 'Đã phân công nhân viên.', 'data' => $ticket->fresh()->load('assignee:id,name')]);
     }
 
     public function acknowledgeSchedule(Request $request, TicketSchedule $schedule): JsonResponse
     {
+        abort_unless($request->user()->canAccessPermission('work.schedule.acknowledge'), 403);
         abort_unless($request->user()->role === 'staff' && (int) $schedule->staff_id === (int) $request->user()->id, 403);
         abort_unless($schedule->status !== 'cancelled', 422, 'Lịch này đã bị quản lý hủy.');
         $ticket = $schedule->ticket;
@@ -398,10 +615,6 @@ class TicketController extends Controller
         ];
         Notification::send(User::where('role', 'admin')->get(), new TicketActivity($payload));
         Notification::send(User::whereKey($ticket->reporter_id)->get(), new TicketActivity($payload));
-        ActivityLog::record($request, 'schedule.acknowledged', $schedule, 'Staff confirmed arrival and started working on the ticket.', [
-            'ticket_id' => $ticket->id,
-            'starts_at' => $schedule->starts_at?->toIso8601String(),
-        ]);
 
         return response()->json(['message' => 'Đã xác nhận lịch. Quản lý và người báo sự cố đã được thông báo.', 'data' => $schedule->fresh()]);
     }
@@ -453,11 +666,6 @@ class TicketController extends Controller
         ];
         Notification::send(User::whereKey($schedule->staff_id)->get(), new TicketActivity($payload));
         Notification::send(User::whereKey($ticket->reporter_id)->get(), new TicketActivity($payload));
-        ActivityLog::record($request, 'schedule.cancelled', $schedule, 'Manager cancelled a ticket schedule.', [
-            'ticket_id' => $ticket->id,
-            'staff_id' => $schedule->staff_id,
-            'note' => $data['note'] ?? null,
-        ]);
 
         return response()->json(['message' => 'Đã hủy lịch và thông báo cho nhân viên cùng người báo sự cố.', 'data' => $schedule->fresh()]);
     }
@@ -465,6 +673,7 @@ class TicketController extends Controller
     public function staffUpdate(Request $request, Ticket $ticket): JsonResponse
     {
         abort_unless($request->user()->role === 'admin' || $ticket->assigned_to_id === $request->user()->id, 403);
+        abort_unless($request->user()->canAccessPermission($request->user()->role === 'admin' ? 'ticket.assign' : 'work.ticket.update'), 403);
         $data = $request->validate([
             'status' => ['required', Rule::in(['in_progress', 'resolved'])],
             'note' => ['required', 'string', 'max:3000'],
@@ -535,61 +744,160 @@ class TicketController extends Controller
         ];
         Notification::send(User::where('role', 'admin')->get(), new TicketActivity($payload));
         Notification::send(User::whereKey($ticket->reporter_id)->get(), new TicketActivity($payload));
-        ActivityLog::record($request, 'ticket.status_updated', $ticket, 'Updated ticket status.', [
-            'from_status' => $previous,
-            'to_status' => $targetStatus,
-        ]);
-
+        if ($request->hasFile('attachments')) {
+            ActivityLog::record($request, 'ticket.repair_attachments_added', $ticket, 'Added repair evidence to a ticket.', [
+                'new_values' => ['file_count' => count($request->file('attachments'))],
+            ]);
+        }
         return response()->json(['message' => $message, 'data' => $ticket->fresh()]);
     }
     public function close(Request $request, Ticket $ticket): JsonResponse
     {
-        abort_unless($ticket->status === 'resolved', 422, 'Chỉ có thể xác nhận phiếu đã được nhân viên báo hoàn thành.');
-        abort_unless($ticket->repairAttachments()->exists(), 422, 'Phiếu chưa có ảnh minh chứng sửa chữa để quản lý kiểm tra.');
-        $hasAcknowledgedSchedule = $ticket->schedules()
-            ->where('staff_id', $ticket->assigned_to_id)
-            ->where('status', 'acknowledged')
+        $currentActiveSchedule = $ticket->schedules()
+            ->where('status', '!=', 'cancelled')
             ->whereNull('cancelled_at')
-            ->exists();
-        abort_unless($hasAcknowledgedSchedule, 422, 'Không thể xác nhận hoàn thành: phiếu chưa có lịch xử lý được nhân viên xác nhận.');
-        $data = $request->validate(['note' => ['nullable', 'string', 'max:2000']]);
-        $this->transition($request, $ticket, 'closed', $data['note'] ?? 'Quản lý đã xác nhận kết quả.');
-        $this->notifyPeople($ticket, ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'closed', 'message' => 'Phiếu đã được quản lý xác nhận hoàn thành.']);
+            ->orderByDesc('starts_at')
+            ->first();
+        $closingOverdueWork = $ticket->status === 'in_progress'
+            && $currentActiveSchedule?->status === 'acknowledged'
+            && $currentActiveSchedule->ends_at?->isPast();
+        abort_unless($ticket->status === 'resolved' || $closingOverdueWork, 422, 'Chỉ có thể xác nhận phiếu đã hoàn thành hoặc đóng phiếu đang xử lý có lịch quá hạn.');
+        if ($ticket->status === 'resolved') {
+            abort_unless($ticket->repairAttachments()->exists(), 422, 'Phiếu chưa có ảnh minh chứng sửa chữa để quản lý kiểm tra.');
+            $hasAcknowledgedSchedule = $ticket->schedules()
+                ->where('staff_id', $ticket->assigned_to_id)
+                ->where('status', 'acknowledged')
+                ->whereNull('cancelled_at')
+                ->exists();
+            abort_unless($hasAcknowledgedSchedule, 422, 'Không thể xác nhận hoàn thành: phiếu chưa có lịch xử lý được nhân viên xác nhận.');
+        }
+        $data = $request->validate(['note' => [$closingOverdueWork ? 'required' : 'nullable', 'string', 'max:2000']]);
+        $closeNote = $data['note'] ?? 'Quản lý đã xác nhận kết quả.';
+        $this->transition($request, $ticket, 'closed', $closeNote);
+        $message = $closingOverdueWork
+            ? 'Quản lý đã đóng phiếu đang xử lý quá hạn. Lý do: '.$closeNote
+            : 'Phiếu đã được quản lý xác nhận hoàn thành.';
+        $this->notifyPeople($ticket, ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'closed', 'note' => $closingOverdueWork ? $closeNote : null, 'message' => $message]);
         return response()->json(['message' => 'Đã đóng phiếu.', 'data' => $ticket->fresh()]);
+    }
+
+    public function reject(Request $request, Ticket $ticket): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', Rule::in(['spam', 'false_report', 'duplicate', 'other'])],
+            'note' => ['required', 'string', 'max:2000'],
+        ]);
+        $reasonLabels = [
+            'spam' => 'Spam/quảng cáo',
+            'false_report' => 'Thông tin không có thật',
+            'duplicate' => 'Báo cáo trùng lặp',
+            'other' => 'Lý do khác',
+        ];
+        $previousStaffId = null;
+        $previousStatus = null;
+
+        DB::transaction(function () use ($request, $ticket, $data, $reasonLabels, &$previousStaffId, &$previousStatus): void {
+            $lockedTicket = Ticket::query()->whereKey($ticket->id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($lockedTicket->status, ['new', 'assigned', 'reopened'], true), 422, 'Chỉ có thể từ chối phiếu chưa bắt đầu xử lý.');
+            abort_if(
+                $lockedTicket->schedules()->where('status', 'acknowledged')->whereNull('cancelled_at')->exists(),
+                422,
+                'Nhân viên đã xác nhận lịch xử lý. Hãy để nhân viên hoặc quản lý cập nhật tiến độ trước khi đóng phiếu.',
+            );
+
+            $previousStatus = $lockedTicket->status;
+            $previousStaffId = $lockedTicket->assigned_to_id;
+            $reasonLabel = $reasonLabels[$data['reason']];
+            $historyNote = "Quản lý từ chối phiếu ({$reasonLabel}): {$data['note']}";
+
+            $lockedTicket->schedules()
+                ->where('status', 'scheduled')
+                ->whereNull('cancelled_at')
+                ->get()
+                ->each(fn (TicketSchedule $schedule) => $schedule->update([
+                    'status' => 'cancelled',
+                    'cancelled_at' => now(),
+                    'cancellation_note' => $historyNote,
+                ]));
+
+            $lockedTicket->update([
+                'status' => 'rejected',
+                'assigned_to_id' => null,
+                'closed_at' => now(),
+                'rejection_reason' => $data['reason'],
+                'rejection_note' => $data['note'],
+            ]);
+            TicketLog::create([
+                'ticket_id' => $lockedTicket->id,
+                'user_id' => $request->user()->id,
+                'from_status' => $previousStatus,
+                'to_status' => 'rejected',
+                'note' => $historyNote,
+            ]);
+        });
+
+        $payload = [
+            'ticket_id' => $ticket->id,
+            'ticket_number' => $ticket->ticket_number,
+            'title' => $ticket->title,
+            'status' => 'rejected',
+            'rejection_reason' => $data['reason'],
+            'message' => 'Phiếu đã được quản lý đóng do không hợp lệ. Lý do: '.$reasonLabels[$data['reason']].'. '.$data['note'],
+        ];
+        $recipientIds = array_filter([$ticket->reporter_id, $previousStaffId]);
+        Notification::send(User::whereIn('id', $recipientIds)->get(), new TicketActivity($payload));
+
+        return response()->json(['message' => 'Đã đóng phiếu không hợp lệ.', 'data' => $ticket->fresh()]);
     }
 
     public function reopen(Request $request, Ticket $ticket): JsonResponse
     {
-        abort_unless(in_array($ticket->status, ['resolved', 'closed'], true), 422, 'Chỉ có thể yêu cầu xử lý lại phiếu đã hoàn thành.');
+        abort_unless(in_array($ticket->status, ['resolved', 'closed', 'rejected'], true), 422, 'Chỉ có thể mở lại phiếu đã hoàn thành hoặc bị từ chối.');
         $data = $request->validate(['note' => ['required', 'string', 'max:2000']]);
+        $wasRejected = false;
         $oldRepairPaths = [];
-        DB::transaction(function () use ($request, $ticket, $data, &$oldRepairPaths) {
+        DB::transaction(function () use ($request, $ticket, $data, &$wasRejected, &$oldRepairPaths) {
             $lockedTicket = Ticket::whereKey($ticket->id)->lockForUpdate()->firstOrFail();
-            abort_unless(in_array($lockedTicket->status, ['resolved', 'closed'], true), 422, 'Phiếu đã được cập nhật. Hãy tải lại trang trước khi thao tác.');
+            abort_unless(in_array($lockedTicket->status, ['resolved', 'closed', 'rejected'], true), 422, 'Phiếu đã được cập nhật. Hãy tải lại trang trước khi thao tác.');
 
+            $wasRejected = $lockedTicket->status === 'rejected';
             $oldRepairPaths = $lockedTicket->repairAttachments()->lockForUpdate()->pluck('path')->all();
-            $this->transition($request, $lockedTicket, 'reopened', $data['note']);
+            $this->transition($request, $lockedTicket, 'reopened', $data['note'], $wasRejected ? [
+                'rejection_reason' => null,
+                'rejection_note' => null,
+            ] : []);
             $lockedTicket->repairAttachments()->delete();
         });
         if ($oldRepairPaths !== []) {
-            Storage::disk('repair-evidence')->delete($oldRepairPaths);
-            // Remove any legacy public copies remaining before migration.
             Storage::disk('public')->delete($oldRepairPaths);
+            ActivityLog::record($request, 'ticket.repair_attachments_deleted', $ticket, 'Removed previous repair evidence after reopening a ticket.', [
+                'old_values' => ['file_count' => count($oldRepairPaths)],
+            ]);
         }
-        $this->notifyPeople($ticket, ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'reopened', 'message' => 'Quản lý yêu cầu tiếp tục xử lý phiếu.']);
-        return response()->json(['message' => 'Đã yêu cầu xử lý lại. Ảnh sửa chữa cũ đã được xóa để nhân viên gửi kết quả mới.', 'data' => $ticket->fresh()]);
+        if ($wasRejected) {
+            Notification::send(User::whereKey($ticket->reporter_id)->get(), new TicketActivity([
+                'ticket_id' => $ticket->id,
+                'ticket_number' => $ticket->ticket_number,
+                'title' => $ticket->title,
+                'status' => 'reopened',
+                'message' => 'Quản lý đã khôi phục phiếu bị từ chối. Phiếu đang chờ tiếp nhận lại.',
+            ]));
+        } else {
+            $this->notifyPeople($ticket, ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => 'reopened', 'message' => 'Quản lý yêu cầu tiếp tục xử lý phiếu.']);
+        }
+        $message = $wasRejected
+            ? 'Đã khôi phục phiếu bị từ chối và chuyển về trạng thái chờ tiếp nhận.'
+            : 'Đã yêu cầu xử lý lại. Ảnh sửa chữa cũ đã được xóa để nhân viên gửi kết quả mới.';
+        return response()->json(['message' => $message, 'data' => $ticket->fresh()]);
     }
 
-    private function transition(Request $request, Ticket $ticket, string $status, ?string $note): void
+    private function transition(Request $request, Ticket $ticket, string $status, ?string $note, array $extra = []): void
     {
-        DB::transaction(function () use ($request, $ticket, $status, $note) {
+        DB::transaction(function () use ($request, $ticket, $status, $note, $extra) {
             $old = $ticket->status;
-            $ticket->update(['status' => $status, 'closed_at' => $status === 'closed' ? now() : null]);
+            $ticket->update(['status' => $status, 'closed_at' => $status === 'closed' ? now() : null, ...$extra]);
             TicketLog::create(['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'from_status' => $old, 'to_status' => $status, 'note' => $note]);
         });
-        ActivityLog::record($request, 'ticket.status_updated', $ticket, 'Updated ticket status.', [
-            'to_status' => $status,
-        ]);
     }
 
     private function notifyPeople(Ticket $ticket, array $payload): void
@@ -613,7 +921,9 @@ class TicketController extends Controller
 
     private function canView(?User $user, Ticket $ticket): bool
     {
-        return $user && ($user->role === 'admin' || ($user->role === 'staff' && $ticket->assigned_to_id === $user->id) || $ticket->reporter_id === $user->id);
+        return $user && (($user->role === 'admin' && $user->canAccessPermission('ticket.view'))
+            || ($user->role === 'staff' && $user->canAccessPermission('work.ticket.view') && $ticket->assigned_to_id === $user->id)
+            || $ticket->reporter_id === $user->id);
     }
 
     private function priority(string $label): string

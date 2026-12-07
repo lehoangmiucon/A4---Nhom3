@@ -2,16 +2,15 @@
 <html lang="vi">
 <head>
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <script>window.HELPDESK_CONFIG={apiEnabled:true,appUrl:@json(url('/')),apiBase:"/api",currentUserId:@json($currentUser->id)};</script>
+    <script>window.HELPDESK_CONFIG={apiEnabled:true,appUrl:@json(url('/')),apiBase:"/api"};</script>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#f3f7fb">
     <title>Gửi báo cáo sự cố · Helpdesk trường học</title>
-    <link rel="stylesheet" href="{{ url('/customer/assets/css/customer.css?v=20261106-local-fonts1') }}">
+    <link rel="stylesheet" href="{{ url('/customer/assets/css/customer.css?v=20261104-dashboard2') }}">
     <link rel="stylesheet" href="{{ url('/customer/assets/css/account.css?v=20261103-responsive1') }}">
     <link rel="stylesheet" href="{{ url('/customer/assets/css/portal.css?v=20261106-cleanup1') }}">
     <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261110-custom-select1') }}">
-    <link rel="stylesheet" href="{{ asset('customer/assets/css/support-conversation.css?v=20261120-cr11') }}">
 </head>
 <body class="report-portal customer-role-page role-page">
     @include('customer.partials.topbar')
@@ -32,11 +31,7 @@
             </div>
         </section>
 
-        <nav class="report-mode-picker" aria-label="Chọn cách báo sự cố">
-            <button id="report-mode-manual" type="button" aria-pressed="true" aria-controls="report-manual-view"><strong>Báo cáo thủ công</strong><span>Điền thông tin và gửi phiếu như bình thường.</span></button>
-            <button id="report-mode-ai" type="button" aria-pressed="false" aria-controls="report-ai-view"><strong>Nhờ AI hỗ trợ</strong><span>Trao đổi để khắc phục sự cố. Nếu chưa được, nhờ AI gửi báo cáo ngay trong chat.</span></button>
-        </nav>
-        <section id="report-manual-view" class="report-card">
+        <section class="report-card">
             <div class="report-card-heading">
                 <div class="report-heading-icon" aria-hidden="true">＋</div>
                 <div>
@@ -75,10 +70,11 @@
                             <select id="building" name="building" required disabled>
                                 <option value="">Đang tải danh sách tòa nhà…</option>
                                 @foreach($buildings as $building)
-                                    <option value="{{ $building->code }}">{{ $building->name }}</option>
+                                    <option value="{{ $building->id }}" data-code="{{ $building->code }}" data-campus-id="{{ $building->campus_id }}">{{ $building->campus?->name ? $building->campus->name . ' · ' : '' }}{{ $building->name }}</option>
                                 @endforeach
                             </select>
                             <input type="hidden" id="building-code" name="building_code">
+                            <input type="hidden" id="campus-id" name="campus_id">
                         </div>
                         <div class="report-field">
                             <label for="room">Phòng học <b>*</b></label>
@@ -91,7 +87,6 @@
                 </section>
 
                 <div class="form-section-title report-section-spaced"><span>2</span><div><strong>Nội dung sự cố</strong><small>Chọn đúng danh mục và mô tả rõ dấu hiệu gặp phải.</small></div></div>
-                <p id="report-chat-feedback" class="report-chat-feedback" role="status" hidden></p>
                 <div class="report-fields report-issue-fields">
                     <div class="report-field report-field-wide">
                         <label for="category_id">Danh mục sự cố <b>*</b></label>
@@ -138,12 +133,10 @@
             </form>
         </section>
 
-        @include('customer.partials.support-conversation')
         <footer class="report-footer">Helpdesk trường học <span>·</span> Hỗ trợ thiết bị và cơ sở vật chất</footer>
     </main>
-    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261119-support-room1') }}"></script>
+    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261127-ai1') }}"></script>
     <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261104-preview1') }}"></script>
     <script src="{{ url('/admin/assets/js/api-client.js?v=20261113-duplicate-red1') }}"></script>
-    <script src="{{ asset('customer/assets/js/support-conversation.js?v=20261120-cr12') }}" defer></script>
 </body>
 </html>
