@@ -42,8 +42,8 @@ class LocationController extends Controller
         }
         abort_unless($data['campus_id'] && $request->user()->accessibleCampusIds()->contains((int) $data['campus_id']), 403);
         Validator::make($data, [
-            'code' => [Rule::unique('buildings', 'code')->where('campus_id', $data['campus_id'])],
-        ])->validate();
+            'code' => [Rule::unique('buildings', 'code')],
+        ], ['code.unique' => 'Mã khu nhà đã được sử dụng. Mỗi khu nhà cần có mã riêng trên toàn hệ thống.'])->validate();
         $building = Building::create($data);
         return response()->json(['message' => 'Đã tạo tòa nhà.', 'data' => $building->load('campus')], 201);
     }
@@ -67,9 +67,8 @@ class LocationController extends Controller
         }
         Validator::make(['code' => $data['code'] ?? $building->code], [
             'code' => [Rule::unique('buildings', 'code')
-                ->where('campus_id', $data['campus_id'] ?? $building->campus_id)
                 ->ignore($building->id)],
-        ])->validate();
+        ], ['code.unique' => 'Mã khu nhà đã được sử dụng. Mỗi khu nhà cần có mã riêng trên toàn hệ thống.'])->validate();
         $building->update($data);
         return response()->json(['message' => 'Đã cập nhật tòa nhà.', 'data' => $building->load('campus')]);
     }
