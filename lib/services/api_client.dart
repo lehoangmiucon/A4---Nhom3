@@ -26,7 +26,7 @@ class ApiClient {
   static const _appearanceKey = 'appearance_mode';
   static const _campusKey = 'selected_campus_id';
   static const defaultBaseUrl =
-      'http://10.0.2.2:8888/Laravelpro/helpdesk/public/api';
+      'http://10.0.2.2:8888/A4---Nhom3/public/api';
 
   String _baseUrl = defaultBaseUrl;
   String? _token;
