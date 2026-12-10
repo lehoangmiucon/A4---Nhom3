@@ -190,6 +190,7 @@ class _AuthPageState extends State<AuthPage> {
           padding: const EdgeInsets.only(top: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 12,
             children: [
               TextField(
                 controller: name,
@@ -2050,7 +2051,7 @@ class _AppShellState extends State<AppShell> {
                               child: Icon(
                                 option['id'] == '__all__'
                                     ? Icons.apartment_rounded
-                                    : Icons.location_city_rounded,
+                                    : Icons.apartment_rounded,
                                 size: 17,
                                 color: selected
                                     ? const Color(0xFF1478C8)
@@ -2297,8 +2298,14 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget build(BuildContext context) {
     final counts = asMap(data['counts']);
     final labels = asMap(data['status_labels']);
-    final user = AppScope.stateOf(context).user ?? {};
-    final role = AppScope.stateOf(context).role;
+    final appState = AppScope.stateOf(context);
+    final user = appState.user ?? {};
+    final role = appState.role;
+    final campusNames = <String, String>{
+      if (role == 'admin' && appState.selectedCampusId == null)
+        for (final campus in appState.campuses)
+          campus['id'].toString(): campus['name'].toString(),
+    };
     final now = DateTime.now();
     final periodTitle = switch (period) {
       'day' => 'H\u{00f4}m nay',
@@ -2604,6 +2611,12 @@ class _DashboardPageState extends State<DashboardPage> {
                 (building) => Card(
                   child: ListTile(
                     title: Text(building['name']?.toString() ?? ''),
+                    subtitle: switch (
+                      campusNames[building['campus_id']?.toString()]
+                    ) {
+                      final name? => Text(name),
+                      null => null,
+                    },
                     trailing: Text(
                       building['open_tickets_count']?.toString() ?? '0',
                     ),
@@ -2620,7 +2633,12 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
               ...asRows(data['recent_tickets'])
                   .take(3)
-                  .map((ticket) => _TicketTile(ticket: ticket)),
+                  .map(
+                    (ticket) => _TicketTile(
+                      ticket: ticket,
+                      campusName: campusNames[ticket['campus_id']?.toString()],
+                    ),
+                  ),
             ],
           ],
         ],
@@ -3061,10 +3079,10 @@ class _TicketListPageState extends State<TicketListPage> {
             ),
           ),
           SizedBox(
-            height: 88,
+            height: 104,
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
               children: [
                 SizedBox(
                   width: 190,
@@ -3285,9 +3303,10 @@ class _TicketListPageState extends State<TicketListPage> {
 }
 
 class _TicketTile extends StatelessWidget {
-  const _TicketTile({required this.ticket, this.onReturn});
+  const _TicketTile({required this.ticket, this.onReturn, this.campusName});
   final Map<String, dynamic> ticket;
   final VoidCallback? onReturn;
+  final String? campusName;
 
   @override
   Widget build(BuildContext context) {
@@ -3376,6 +3395,14 @@ class _TicketTile extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (campusName case final name?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          name,
+                          style: TextStyle(fontSize: 11, color: colors.primary),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -3409,6 +3436,16 @@ IconData _statusIcon(String? status) => switch (status) {
   'closed' => Icons.check_circle_outline,
   'reopened' => Icons.replay,
   _ => Icons.confirmation_number_outlined,
+};
+
+String _scheduleStatusLabel(dynamic status) => switch (status?.toString()) {
+  'scheduled' => 'Đã lên lịch',
+  'in_progress' => 'Đang thực hiện',
+  'pending_review' => 'Chờ quản lý xác nhận',
+  'completed' => 'Đã xác nhận hoàn thành',
+  'cancelled' => 'Đã hủy',
+  'pending' => 'Đang chờ',
+  _ => status?.toString() ?? '',
 };
 
 class _StatusChip extends StatelessWidget {
@@ -3477,8 +3514,9 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
   List<Map<String, dynamic>> buildings = [];
   List<Map<String, dynamic>> categories = [];
   final List<XFile> photos = [];
-  String? buildingCode;
-  String? roomCode;
+  String? campusId;
+  String? buildingId;
+  String floor = '';
   String? roomId;
   String? categoryId;
   String priority = 'normal';
@@ -3486,13 +3524,45 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
   bool saving = false;
   int currentStep = 0;
 
-  List<Map<String, dynamic>> get rooms {
-    for (final building in buildings) {
-      if (building['code']?.toString() == buildingCode) {
-        return asRows(building['rooms']);
-      }
-    }
-    return [];
+  static const unknownFloor = 'unknown';
+
+  String campusKey(Map<String, dynamic> building) =>
+      building['campus_id']?.toString() ??
+      asMap(building['campus'])['id']?.toString() ??
+      'unassigned';
+
+  String buildingKey(Map<String, dynamic> building) =>
+      building['id']?.toString() ?? building['code'].toString();
+
+  String campusName(Map<String, dynamic> building) =>
+      asMap(building['campus'])['name']?.toString() ?? 'Chưa gán cơ sở';
+
+  String floorKey(Map<String, dynamic> room) =>
+      room['floor']?.toString() ?? unknownFloor;
+
+  String floorLabel(String value) => switch (value) {
+    unknownFloor => 'Chưa khai báo tầng',
+    '0' => 'Tầng trệt',
+    _ => 'Tầng $value',
+  };
+
+  Map<String, dynamic>? get selectedBuilding => buildings
+      .where((building) => buildingKey(building) == buildingId)
+      .firstOrNull;
+
+  List<Map<String, dynamic>> get rooms => asRows(selectedBuilding?['rooms']);
+
+  Map<String, dynamic>? get selectedRoom =>
+      rooms.where((room) => room['id']?.toString() == roomId).firstOrNull;
+
+  void selectLocation(
+    Map<String, dynamic> building,
+    Map<String, dynamic> room,
+  ) {
+    campusId = campusKey(building);
+    buildingId = buildingKey(building);
+    floor = floorKey(room);
+    roomId = room['id']?.toString();
   }
 
   @override
@@ -3511,8 +3581,6 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
       ]);
       buildings = asRows(asMap(results[0])['data']);
       categories = asRows(asMap(results[1])['data']);
-      if (buildings.isNotEmpty)
-        buildingCode ??= buildings.first['code']?.toString();
       final requestedCategory = widget.draft['category_id']?.toString();
       if (categories.any(
         (item) => item['id']?.toString() == requestedCategory,
@@ -3521,22 +3589,19 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
       }
       final requestedRoom = widget.draft['room_code']?.toString();
       if (requestedRoom != null && requestedRoom.isNotEmpty) {
-        for (final building in buildings) {
-          final match = asRows(building['rooms'])
-              .where(
-                (room) =>
-                    room['code']?.toString() == requestedRoom ||
-                    room['qr_code']?.toString() == requestedRoom,
-              )
-              .firstOrNull;
-          if (match != null) {
-            buildingCode = building['code']?.toString();
-            roomCode =
-                match['qr_code']?.toString() ?? match['code']?.toString();
-            roomId = match['id']?.toString();
-            break;
-          }
-        }
+        final matches = [
+          for (final building in buildings)
+            for (final room in asRows(building['rooms']))
+              if (room['qr_code'] == requestedRoom ||
+                  room['code'] == requestedRoom)
+                (building: building, room: room),
+        ];
+        final match =
+            matches
+                .where((item) => item.room['qr_code'] == requestedRoom)
+                .firstOrNull ??
+            (matches.length == 1 ? matches.single : null);
+        if (match != null) selectLocation(match.building, match.room);
       }
       if (roomId != null && categoryId != null) currentStep = 1;
     } catch (error) {
@@ -3551,7 +3616,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
       context,
       MaterialPageRoute(builder: (_) => const QrScanPage()),
     );
-    if (code == null || code.trim().isEmpty) return;
+    if (!mounted || code == null || code.trim().isEmpty) return;
     try {
       final result = asMap(
         await widget.api.get('/rooms/${Uri.encodeComponent(code)}'),
@@ -3559,19 +3624,31 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
       final room = asMap(result['data']);
       final building = asMap(room['building']);
       if (!mounted) return;
+      if (room['id'] == null || building.isEmpty) {
+        toast(context, 'Không tìm thấy phòng từ mã QR.');
+        return;
+      }
       setState(() {
-        roomCode =
-            room['qr_code']?.toString() ?? room['code']?.toString() ?? code;
-        roomId = room['id']?.toString();
-        buildingCode = building['code']?.toString() ?? buildingCode;
+        final index = buildings.indexWhere(
+          (item) => buildingKey(item) == buildingKey(building),
+        );
+        final updatedBuilding = {
+          ...building,
+          'rooms': [
+            if (index >= 0)
+              ...asRows(buildings[index]['rooms'])
+                  .where((item) => item['id'] != room['id']),
+            room,
+          ],
+        };
+        if (index >= 0) {
+          buildings[index] = updatedBuilding;
+        } else {
+          buildings.add(updatedBuilding);
+        }
+        selectLocation(updatedBuilding, room);
       });
-      final campus = asMap(building['campus']);
-      toast(
-        context,
-        'Đã nhận diện: ${campus['name'] ?? 'Chưa gán cơ sở'} · '
-        '${building['name'] ?? 'Tòa nhà'} · '
-        '${room['name'] ?? room['code'] ?? ''}',
-      );
+      toast(context, 'Đã nhận diện phòng từ mã QR.');
     } catch (error) {
       if (mounted) toast(context, readableError(error));
     }
@@ -3655,13 +3732,14 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
   }
 
   Future<void> submit() async {
-    if (roomId == null ||
+    final room = selectedRoom;
+    if (room == null ||
         categoryId == null ||
         title.text.trim().isEmpty ||
         description.text.trim().isEmpty) {
       toast(context, 'Kiểm tra lại địa điểm và nội dung phiếu.');
       setState(
-        () => currentStep = roomId == null || categoryId == null ? 0 : 1,
+        () => currentStep = selectedRoom == null || categoryId == null ? 0 : 1,
       );
       return;
     }
@@ -3672,9 +3750,11 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
         await widget.api.upload(
           '/tickets',
           fields: {
-            'room_code': roomCode ?? '',
+            'room_code': (room['qr_code'] ?? room['code'] ?? '').toString(),
             'room_id': roomId!,
-            'building_code': buildingCode ?? '',
+            'building_code': selectedBuilding?['code']?.toString() ?? '',
+            if (campusId != null && campusId != 'unassigned')
+              'campus_id': campusId!,
             'category_id': categoryId!,
             'title': title.text.trim(),
             'description': description.text.trim(),
@@ -3701,7 +3781,6 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
           description.clear();
           phone.clear();
           roomId = null;
-          roomCode = null;
           categoryId = null;
           priority = 'normal';
           photos.clear();
@@ -3830,113 +3909,162 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
     );
   }
 
-  Widget locationStep(List<Map<String, dynamic>> roomOptions) {
+  Widget locationSelect({
+    required String label,
+    required String hint,
+    required String? value,
+    required Map<String, String> options,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return DropdownButtonFormField<String>(
+      key: ValueKey((label, value)),
+      isExpanded: true,
+      initialValue: options.containsKey(value) ? value : null,
+      decoration: InputDecoration(labelText: label),
+      hint: Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis),
+      disabledHint: Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis),
+      items: [
+        for (final option in options.entries)
+          DropdownMenuItem(
+            value: option.key,
+            child: Text(
+              option.value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: options.isEmpty ? null : onChanged,
+    );
+  }
+
+  Widget locationStep() {
+    final campusOptions = {
+      for (final building in buildings)
+        if (asRows(building['rooms']).isNotEmpty)
+          campusKey(building): campusName(building),
+    };
+    final buildingOptions = {
+      for (final building in buildings)
+        if (campusKey(building) == campusId &&
+            asRows(building['rooms']).isNotEmpty)
+          buildingKey(building): (building['name'] ?? building['code'])
+              .toString(),
+    };
+    final buildingRooms = rooms;
+    final floors = buildingRooms.map(floorKey).toSet().toList()
+      ..sort(
+        (a, b) => (int.tryParse(a) ?? 100).compareTo(int.tryParse(b) ?? 100),
+      );
+    final roomOptions = {
+      for (final room in buildingRooms)
+        if (room['id'] != null && (floor.isEmpty || floorKey(room) == floor))
+          room['id'].toString(): (room['name'] ?? room['code'] ?? '')
+              .toString(),
+    };
     return ButtonTheme(
       alignedDropdown: true,
       child: Column(
-      children: [
-        sectionCard(
-          icon: Icons.location_on_outlined,
-          title: 'Nơi xảy ra sự cố',
-          child: Column(
-            children: [
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue:
-                    buildings.any(
-                      (item) => item['code']?.toString() == buildingCode,
-                    )
-                    ? buildingCode
-                    : null,
-                decoration: const InputDecoration(labelText: 'Tòa nhà'),
-                items: buildings
-                    .map(
-                      (building) => DropdownMenuItem(
-                        value: building['code']?.toString(),
-                        child: Text(
-                          [asMap(building['campus'])['name'], building['name'] ?? building['code']]
-                              .where((part) => part != null).join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) => setState(() {
-                  buildingCode = value;
-                  roomCode = null;
-                  roomId = null;
-                }),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue:
-                    roomOptions.any((room) => room['id']?.toString() == roomId)
-                    ? roomId
-                    : null,
-                decoration: const InputDecoration(labelText: 'Phòng'),
-                items: roomOptions
-                    .map(
-                      (room) => DropdownMenuItem(
-                        value: room['id']?.toString(),
-                        child: Text(
-                          room['name']?.toString() ??
-                              room['code']?.toString() ??
-                              '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  final room = roomOptions
-                      .where((item) => item['id']?.toString() == value)
-                      .firstOrNull;
-                  setState(() {
-                    roomId = value;
-                    roomCode =
-                        room?['qr_code']?.toString() ??
-                        room?['code']?.toString();
-                  });
-                },
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: scanRoom,
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                  label: const Text('Quét mã phòng'),
+        children: [
+          sectionCard(
+            icon: Icons.location_on_outlined,
+            title: 'Nơi xảy ra sự cố',
+            child: Column(
+              children: [
+                locationSelect(
+                  label: 'Cơ sở',
+                  hint: campusOptions.isEmpty
+                      ? 'Chưa có phòng học'
+                      : 'Chọn cơ sở',
+                  value: campusId,
+                  options: campusOptions,
+                  onChanged: (value) => setState(() {
+                    campusId = value;
+                    buildingId = null;
+                    floor = '';
+                    roomId = null;
+                  }),
                 ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        sectionCard(
-          icon: Icons.category_outlined,
-          title: 'Danh mục',
-          child: DropdownButtonFormField<String>(
-            isExpanded: true,
-            initialValue:
-                categories.any((item) => item['id']?.toString() == categoryId)
-                ? categoryId
-                : null,
-            decoration: const InputDecoration(labelText: 'Loại sự cố'),
-            items: categories
-                .map(
-                  (category) => DropdownMenuItem(
-                    value: category['id']?.toString(),
-                    child: Text(category['name']?.toString() ?? '', maxLines: 1, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 10),
+                locationSelect(
+                  label: 'Tòa nhà',
+                  hint: campusId == null ? 'Chọn cơ sở trước' : 'Chọn tòa nhà',
+                  value: buildingId,
+                  options: buildingOptions,
+                  onChanged: (value) => setState(() {
+                    buildingId = value;
+                    floor = '';
+                    roomId = null;
+                  }),
+                ),
+                const SizedBox(height: 10),
+                locationSelect(
+                  label: 'Tầng',
+                  hint: 'Chọn tòa nhà trước',
+                  value: floor,
+                  options: {
+                    if (floors.isNotEmpty) '': 'Tất cả tầng',
+                    for (final value in floors) value: floorLabel(value),
+                  },
+                  onChanged: (value) => setState(() {
+                    floor = value ?? '';
+                    final room = selectedRoom;
+                    if (floor.isNotEmpty &&
+                        room != null &&
+                        floorKey(room) != floor) {
+                      roomId = null;
+                    }
+                  }),
+                ),
+                const SizedBox(height: 10),
+                locationSelect(
+                  label: 'Phòng',
+                  hint: buildingId == null
+                      ? 'Chọn tòa nhà trước'
+                      : 'Chọn phòng',
+                  value: roomId,
+                  options: roomOptions,
+                  onChanged: (value) => setState(() => roomId = value),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: scanRoom,
+                    icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                    label: const Text('Quét mã phòng'),
                   ),
-                )
-                .toList(),
-            onChanged: (value) => setState(() => categoryId = value),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 10),
+          sectionCard(
+            icon: Icons.category_outlined,
+            title: 'Danh mục',
+            child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue:
+                  categories.any((item) => item['id']?.toString() == categoryId)
+                  ? categoryId
+                  : null,
+              decoration: const InputDecoration(labelText: 'Loại sự cố'),
+              items: categories
+                  .map(
+                    (category) => DropdownMenuItem(
+                      value: category['id']?.toString(),
+                      child: Text(
+                        category['name']?.toString() ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) => setState(() => categoryId = value),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -4001,12 +4129,8 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
 
   Widget reviewStep() {
     final colors = Theme.of(context).colorScheme;
-    final building = buildings
-        .where((item) => item['code']?.toString() == buildingCode)
-        .firstOrNull;
-    final room = rooms
-        .where((item) => item['id']?.toString() == roomId)
-        .firstOrNull;
+    final building = selectedBuilding;
+    final room = selectedRoom;
     final category = categories
         .where((item) => item['id']?.toString() == categoryId)
         .firstOrNull;
@@ -4019,10 +4143,16 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
             children: [
               _ReviewRow(
                 label: 'Địa điểm',
-                value:
-                    '${asMap(building?['campus'])['name'] ?? 'Chưa gán cơ sở'} · '
-                    '${building?['name'] ?? ''} · '
-                    '${room?['name'] ?? roomCode ?? ''}',
+                value: [
+                  if (building != null) ...[
+                    campusName(building),
+                    building['name'],
+                  ],
+                  if (room != null) ...[
+                    floorLabel(floorKey(room)),
+                    room['name'] ?? room['code'],
+                  ],
+                ].whereType<String>().join(' · '),
               ),
               _ReviewRow(
                 label: 'Danh mục',
@@ -4144,9 +4274,8 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
 
   @override
   Widget build(BuildContext context) {
-    final roomOptions = rooms;
     final colors = Theme.of(context).colorScheme;
-    final steps = [locationStep(roomOptions), detailsStep(), reviewStep()];
+    final steps = [locationStep(), detailsStep(), reviewStep()];
     return Scaffold(
       appBar: widget.embedded ? null : AppBar(title: const Text('Báo sự cố')),
       body: loading
@@ -4703,6 +4832,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
           content: SingleChildScrollView(
             child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 12,
             children: [
               DropdownButtonFormField<String>(
                 value: eligibleStaff.any((s) => s['id']?.toString() == staffId)
@@ -4776,7 +4906,6 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     );
                   },
                 ),
-              const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 initialValue: durationMinutes,
                 decoration: InputDecoration(labelText: 'Thời lượng dự kiến'),
@@ -5278,7 +5407,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                         subtitle: Text(
                           (asMap(s['staff'])['name']?.toString() ?? '') +
                               ' · ' +
-                              scheduleStatusLabel(s['status']),
+                              _scheduleStatusLabel(s['status']),
                         ),
                         trailing: role == 'staff' &&
                                 app.canAccessPermission('work.schedule.acknowledge') &&
@@ -5418,6 +5547,7 @@ class _SchedulePageState extends State<SchedulePage> {
   String? error;
   List<Map<String, dynamic>> schedules = [];
   List<Map<String, dynamic>> maintenance = [];
+  List<Map<String, dynamic>> maintenanceRoomStatus = [];
   List<Map<String, dynamic>> overdueSchedules = [];
   List<Map<String, dynamic>> overdueMaintenance = [];
   Timer? _overdueRefreshTimer;
@@ -5538,6 +5668,9 @@ class _SchedulePageState extends State<SchedulePage> {
           'from': overdueFrom,
           'to': todayString,
         }));
+        if (AppScope.stateOf(context).canAccessPermission('maintenance.create')) {
+          requests.add(api.get('/admin/maintenance/options'));
+        }
       }
       final results = await Future.wait(requests);
       schedules = asRows(results[0]);
@@ -5547,6 +5680,11 @@ class _SchedulePageState extends State<SchedulePage> {
           : [];
       overdueMaintenance = widget.isAdmin && results.length > 3
           ? asRows(results[3])
+          : [];
+      maintenanceRoomStatus = widget.isAdmin && results.length > 4
+          ? asRows(asMap(results[4])['data'] is Map
+              ? asMap(asMap(results[4])['data'])['rooms']
+              : null)
           : [];
     } catch (e) {
       error = readableError(e);
@@ -5594,21 +5732,43 @@ class _SchedulePageState extends State<SchedulePage> {
   Future<void> createMaintenance() async {
     final state = AppScope.stateOf(context);
     try {
-      final options = asMap(asMap(
-        await state.api.get('/admin/maintenance/options'),
-      )['data']);
+      final options = asMap(
+        asMap(await state.api.get('/admin/maintenance/options'))['data'],
+      );
+      if (!mounted) return;
       final rooms = asRows(options['rooms']);
       final staff = asRows(options['staff']);
       if (rooms.isEmpty || staff.isEmpty) {
         toast(context, 'Cần có phòng và nhân viên trước khi lên lịch bảo trì.');
         return;
       }
+      final campusLabels = <String, String>{
+        for (final room in rooms)
+          if (room['campus_name'] case final String name)
+            room['campus_id'].toString(): name,
+      };
+      final scopedCampus = state.selectedCampusId;
+      var campusId = scopedCampus ?? '';
+      var buildingId = '';
+      var floor = '';
       String? roomId;
       String? staffId;
       DateTime selected = DateTime.now().add(const Duration(hours: 1));
       int durationMinutes = 60;
-      final title = TextEditingController();
-      final instructions = TextEditingController();
+      var title = '';
+      var instructions = '';
+      Future<dynamic>? staffAvailability;
+
+      void refreshStaffAvailability() {
+        final memberId = staffId;
+        staffAvailability = memberId == null
+            ? null
+            : state.api.get(
+                '/admin/schedule-availability',
+                query: {'date': dayString(selected), 'staff_id': memberId},
+              );
+      }
+
       final save = await showDialog<bool>(
         context: context,
         builder: (dialog) => StatefulBuilder(
@@ -5617,123 +5777,365 @@ class _SchedulePageState extends State<SchedulePage> {
             for (final row in rooms) {
               if (row['id']?.toString() == roomId) selectedRoom = row;
             }
-            final campus = selectedRoom?['campus_id']?.toString();
+            final campusRooms = rooms.where(
+              (room) => room['campus_id'].toString() == campusId,
+            );
+            final buildingLabels = <String, String>{
+              for (final room in campusRooms)
+                if (room['building_name'] case final String name)
+                  room['building_id'].toString(): name,
+            };
+            final buildingRooms = campusRooms.where(
+              (room) =>
+                  buildingId.isEmpty ||
+                  room['building_id'].toString() == buildingId,
+            );
+            final floorLabels = <String, String>{
+              for (final room in buildingRooms)
+                if (room['floor_label'] case final String label)
+                  room['floor']?.toString() ?? 'unknown': label,
+            };
+            final floorKeys = floorLabels.keys.toList()
+              ..sort(
+                (a, b) =>
+                    (int.tryParse(a) ?? 100).compareTo(int.tryParse(b) ?? 100),
+              );
+            final visibleRooms = buildingRooms.where(
+              (room) =>
+                  floor.isEmpty ||
+                  (room['floor']?.toString() ?? 'unknown') == floor,
+            );
+            final lastMaintenanceDays = int.tryParse(
+              selectedRoom?['days_since_maintenance']?.toString() ?? '',
+            );
+            final overdueDays =
+                int.tryParse(selectedRoom?['days_overdue']?.toString() ?? '') ??
+                0;
+            final maintenanceInterval =
+                int.tryParse(
+                  selectedRoom?['maintenance_interval_days']?.toString() ?? '',
+                ) ??
+                365;
             final availableStaff = staff.where((member) {
               final ids = member['campus_ids'];
-              return campus == null ||
-                (ids is List && ids.any((id) => id.toString() == campus));
+              return campusId.isNotEmpty &&
+                  ids is List &&
+                  ids.any((id) => id.toString() == campusId);
             }).toList();
+            final canSave =
+                campusId.isNotEmpty &&
+                selectedRoom != null &&
+                staffId != null &&
+                title.isNotEmpty;
             return AlertDialog(
               title: const Text('Phân công bảo trì phòng'),
               content: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  DropdownButtonFormField<String>(
-                    value: roomId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Phòng'),
-                    items: rooms.map((row) => DropdownMenuItem(
-                      value: row['id'].toString(),
-                      child: Text(row['label']?.toString() ?? '', overflow: TextOverflow.ellipsis),
-                    )).toList(),
-                    onChanged: (value) => update(() { roomId = value; staffId = null; }),
-                  ),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('maintenance-staff-' + (roomId ?? 'none')),
-                    value: staffId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Nhân viên'),
-                    items: availableStaff.map((row) => DropdownMenuItem(
-                      value: row['id'].toString(),
-                      child: Text(row['name']?.toString() ?? ''),
-                    )).toList(),
-                    onChanged: (value) => update(() => staffId = value),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Thời gian bắt đầu'),
-                    subtitle: Text(displayDateTime(selected.toIso8601String())),
-                    trailing: const Icon(Icons.calendar_month_outlined),
-                    onTap: () async {
-                      final date = await showDatePicker(
-                        context: dialog,
-                        initialDate: selected,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (date == null || !dialog.mounted) return;
-                      final time = await showTimePicker(
-                        context: dialog,
-                        initialTime: TimeOfDay.fromDateTime(selected),
-                      );
-                      if (time == null) return;
-                      update(() => selected = DateTime(
-                        date.year, date.month, date.day, time.hour, time.minute,
-                      ));
-                    },
-                  ),
-                  DropdownButtonFormField<int>(
-                    initialValue: durationMinutes,
-                    decoration: const InputDecoration(labelText: 'Thời lượng dự kiến'),
-                    items: [30, 60, 90, 120, 180, 240].map((minutes) =>
-                      DropdownMenuItem(value: minutes, child: Text(minutes.toString() + ' phút'))).toList(),
-                    onChanged: (value) => update(() => durationMinutes = value ?? 60),
-                  ),
-                  const SizedBox(height: 12),
-                  if (staffId != null) FutureBuilder<dynamic>(
-                    future: state.api.get('/admin/schedule-availability',
-                      query: {'date': dayString(selected), 'staff_id': staffId}),
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return const Text('Không thể tải lịch của nhân viên.');
-                      }
-                      if (!snapshot.hasData) return const Text('Đang tải ca của nhân viên...');
-                      final slots = asRows(asMap(snapshot.data)['data']);
-                      final periods = slots.map((slot) =>
-                        displayDateTime(slot['starts_at']) + ' - ' +
-                        displayDateTime(slot['ends_at']) +
-                        (slot['kind'] == 'maintenance' ? ' · Bảo trì' : '')).toList();
-                      return Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(periods.isEmpty
-                          ? 'Nhân viên chưa có ca trong ngày này.'
-                          : 'Các ca đã có: ' + periods.join('; ')),
-                      );
-                    },
-                  ),
-                  if (staffId != null) const SizedBox(height: 12),
-                  TextField(
-                    controller: title, maxLength: 160,
-                    decoration: const InputDecoration(labelText: 'Nội dung bảo trì'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: instructions, maxLines: 2,
-                    decoration: const InputDecoration(labelText: 'Hướng dẫn kiểm tra'),
-                  ),
-                ]),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 12,
+                  children: [
+                    if (scopedCampus == null)
+                      DropdownButtonFormField<String>(
+                        initialValue: campusId.isEmpty ? null : campusId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Cơ sở'),
+                        hint: const Text('Chọn cơ sở'),
+                        items: [
+                          for (final entry in campusLabels.entries)
+                            DropdownMenuItem(
+                              value: entry.key,
+                              child: Text(entry.value),
+                            ),
+                        ],
+                        onChanged: (value) => update(() {
+                          campusId = value ?? '';
+                          buildingId = '';
+                          floor = '';
+                          roomId = null;
+                          staffId = null;
+                          refreshStaffAvailability();
+                        }),
+                      ),
+                    if (buildingLabels.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        key: ValueKey('maintenance-building-$campusId'),
+                        initialValue: buildingId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Tòa nhà'),
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('Tất cả tòa nhà'),
+                          ),
+                          for (final entry in buildingLabels.entries)
+                            DropdownMenuItem(
+                              value: entry.key,
+                              child: Text(
+                                entry.value,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) => update(() {
+                          buildingId = value ?? '';
+                          floor = '';
+                          roomId = null;
+                        }),
+                      ),
+                    if (floorKeys.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        key: ValueKey(
+                          'maintenance-floor-$campusId-$buildingId',
+                        ),
+                        initialValue: floor,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Tầng'),
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('Tất cả tầng'),
+                          ),
+                          for (final key in floorKeys)
+                            DropdownMenuItem(
+                              value: key,
+                              child: Text(floorLabels[key]!),
+                            ),
+                        ],
+                        onChanged: (value) => update(() {
+                          floor = value ?? '';
+                          final selectedFloor =
+                              selectedRoom?['floor']?.toString() ?? 'unknown';
+                          if (floor.isNotEmpty && floor != selectedFloor) {
+                            roomId = null;
+                          }
+                        }),
+                      ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(
+                        'maintenance-room-$campusId-$buildingId-$floor',
+                      ),
+                      initialValue: roomId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Phòng'),
+                      disabledHint: Text(
+                        campusId.isEmpty
+                            ? 'Chọn cơ sở trước'
+                            : 'Tầng này chưa có phòng',
+                      ),
+                      items: visibleRooms.map((row) {
+                        final label =
+                            row['location_label']?.toString() ??
+                            row['label']?.toString() ??
+                            '';
+                        return DropdownMenuItem(
+                          value: row['id'].toString(),
+                          child: Text(label, overflow: TextOverflow.ellipsis),
+                        );
+                      }).toList(),
+                      onChanged: visibleRooms.isEmpty
+                          ? null
+                          : (value) => update(() => roomId = value),
+                    ),
+                    if (selectedRoom != null) ...[
+                      if (selectedRoom['location_label']
+                          case final String location)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(location),
+                        ),
+                      Card(
+                        color: selectedRoom?['maintenance_due'] == true
+                            ? Theme.of(context).colorScheme.errorContainer
+                            : Theme.of(context).colorScheme.surfaceContainerLow,
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(
+                            selectedRoom?['maintenance_due'] == true
+                                ? Icons.warning_amber_rounded
+                                : Icons.build_circle_outlined,
+                          ),
+                          title: Text(
+                            lastMaintenanceDays == null
+                                ? 'Chưa có lần bảo trì hoàn tất'
+                                : overdueDays > 0
+                                ? 'Đã quá hạn $overdueDays ngày'
+                                : selectedRoom?['maintenance_due'] == true
+                                ? 'Đến hạn bảo trì hôm nay'
+                                : '$lastMaintenanceDays ngày từ lần bảo trì gần nhất',
+                          ),
+                          subtitle: Text(
+                            'Chu kỳ bảo trì: $maintenanceInterval ngày' +
+                                (selectedRoom?['last_maintenance_at'] == null
+                                    ? ''
+                                    : '\nBảo trì gần nhất · ' +
+                                          displayDateTime(
+                                            selectedRoom?['last_maintenance_at'],
+                                          )),
+                          ),
+                        ),
+                      ),
+                    ],
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('maintenance-staff-$campusId'),
+                      initialValue: staffId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Nhân viên'),
+                      disabledHint: Text(
+                        campusId.isEmpty
+                            ? 'Chọn cơ sở để xem nhân viên'
+                            : 'Cơ sở chưa có nhân viên phụ trách',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      items: availableStaff
+                          .map(
+                            (row) => DropdownMenuItem(
+                              value: row['id'].toString(),
+                              child: Text(
+                                row['name']?.toString() ?? '',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: availableStaff.isEmpty
+                          ? null
+                          : (value) => update(() {
+                              staffId = value;
+                              refreshStaffAvailability();
+                            }),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Thời gian bắt đầu'),
+                      subtitle: Text(
+                        displayDateTime(selected.toIso8601String()),
+                      ),
+                      trailing: const Icon(Icons.calendar_month_outlined),
+                      onTap: () async {
+                        final date = await showDatePicker(
+                          context: dialog,
+                          initialDate: selected,
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime.now().add(
+                            const Duration(days: 365),
+                          ),
+                        );
+                        if (date == null || !dialog.mounted) return;
+                        final time = await showTimePicker(
+                          context: dialog,
+                          initialTime: TimeOfDay.fromDateTime(selected),
+                        );
+                        if (time == null || !dialog.mounted) return;
+                        update(() {
+                          selected = DateTime(
+                            date.year,
+                            date.month,
+                            date.day,
+                            time.hour,
+                            time.minute,
+                          );
+                          refreshStaffAvailability();
+                        });
+                      },
+                    ),
+                    DropdownButtonFormField<int>(
+                      initialValue: durationMinutes,
+                      decoration: const InputDecoration(
+                        labelText: 'Thời lượng dự kiến',
+                      ),
+                      items: [30, 60, 90, 120, 180, 240]
+                          .map(
+                            (minutes) => DropdownMenuItem(
+                              value: minutes,
+                              child: Text(minutes.toString() + ' phút'),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) =>
+                          update(() => durationMinutes = value ?? 60),
+                    ),
+                    const SizedBox(height: 12),
+                    if (staffAvailability != null)
+                      FutureBuilder<dynamic>(
+                        future: staffAvailability,
+                        builder: (context, snapshot) {
+                          if (snapshot.hasError) {
+                            return const Text(
+                              'Không thể tải lịch của nhân viên.',
+                            );
+                          }
+                          if (!snapshot.hasData)
+                            return const Text('Đang tải ca của nhân viên...');
+                          final slots = asRows(asMap(snapshot.data)['data']);
+                          final periods = slots
+                              .map(
+                                (slot) =>
+                                    displayDateTime(slot['starts_at']) +
+                                    ' - ' +
+                                    displayDateTime(slot['ends_at']) +
+                                    (slot['kind'] == 'maintenance'
+                                        ? ' · Bảo trì'
+                                        : ''),
+                              )
+                              .toList();
+                          return Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              periods.isEmpty
+                                  ? 'Nhân viên chưa có ca trong ngày này.'
+                                  : 'Các ca đã có: ' + periods.join('; '),
+                            ),
+                          );
+                        },
+                      ),
+                    if (staffId != null) const SizedBox(height: 12),
+                    TextField(
+                      onChanged: (value) => update(() => title = value.trim()),
+                      maxLength: 160,
+                      decoration: const InputDecoration(
+                        labelText: 'Nội dung bảo trì',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      onChanged: (value) => instructions = value.trim(),
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Hướng dẫn kiểm tra',
+                      ),
+                    ),
+                  ],
+                ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
-                FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Tạo ca')),
+                TextButton(
+                  onPressed: () => Navigator.pop(dialog, false),
+                  child: const Text('Hủy'),
+                ),
+                FilledButton(
+                  onPressed: canSave ? () => Navigator.pop(dialog, true) : null,
+                  child: const Text('Tạo ca'),
+                ),
               ],
             );
           },
         ),
       );
-      if (save != true) return;
-      if (roomId == null || staffId == null || title.text.trim().isEmpty) {
-        toast(context, 'Chọn phòng, nhân viên và nhập nội dung bảo trì.');
-        return;
-      }
-      await state.api.post('/admin/maintenance', body: {
-        'room_id': roomId,
-        'staff_id': staffId,
-        'starts_at': selected.toIso8601String(),
-        'duration_minutes': durationMinutes,
-        'title': title.text.trim(),
-        'instructions': instructions.text.trim(),
-      });
+      if (save != true || !mounted) return;
+      await state.api.post(
+        '/admin/maintenance',
+        body: {
+          'campus_id': campusId,
+          'room_id': roomId,
+          'staff_id': staffId,
+          'starts_at': selected.toIso8601String(),
+          'duration_minutes': durationMinutes,
+          'title': title,
+          'instructions': instructions,
+        },
+      );
+      if (!mounted) return;
       await load();
       if (mounted) toast(context, 'Đã tạo lịch bảo trì.');
     } catch (e) {
@@ -5745,20 +6147,137 @@ class _SchedulePageState extends State<SchedulePage> {
     final status = visit['status']?.toString() ?? '';
     if (status != 'scheduled' && status != 'in_progress') return;
     final result = TextEditingController();
-    List<XFile> evidence = [];
+    final evidence = <XFile>[];
     if (status == 'in_progress') {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
-          title: const Text('Hoàn thành bảo trì'),
-          content: TextField(
-            controller: result, maxLines: 4,
-            decoration: const InputDecoration(labelText: 'Kết quả kiểm tra và công việc đã làm'),
+        builder: (dialog) => StatefulBuilder(
+          builder: (context, update) => AlertDialog(
+            title: const Text('Gửi kết quả bảo trì'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: result,
+                    maxLines: 4,
+                    decoration: const InputDecoration(
+                      labelText: 'Kết quả kiểm tra và công việc đã làm',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Ảnh minh chứng · ' +
+                              evidence.length.toString() +
+                              '/5',
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: evidence.length >= 5
+                            ? null
+                            : () async {
+                                try {
+                                  final selected =
+                                      await ImagePicker().pickMultiImage(
+                                    imageQuality: 85,
+                                    limit: 5 - evidence.length,
+                                  );
+                                  if (selected.isNotEmpty) {
+                                    update(() => evidence.addAll(
+                                          selected.take(5 - evidence.length),
+                                        ));
+                                  }
+                                } catch (e) {
+                                  if (mounted) {
+                                    toast(context, readableError(e));
+                                  }
+                                }
+                              },
+                        icon: const Icon(Icons.add_a_photo_outlined),
+                        label: const Text('Thêm ảnh'),
+                      ),
+                    ],
+                  ),
+                  if (evidence.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                      ),
+                      itemCount: evidence.length,
+                      itemBuilder: (context, index) {
+                        final photo = evidence[index];
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.file(
+                                File(photo.path),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const ColoredBox(
+                                  color: Colors.black12,
+                                  child: Icon(Icons.image_outlined),
+                                ),
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Material(
+                                  color: Colors.black54,
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    tooltip: 'Xóa ảnh',
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 32,
+                                      height: 32,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    onPressed: () => update(
+                                      () => evidence.removeAt(index),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    'Chọn ít nhất 1 và tối đa 5 ảnh. Có thể thêm ảnh nhiều lần hoặc xóa từng ảnh trước khi gửi.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Quay lại'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Gửi quản lý xác nhận'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Quay lại')),
-            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Hoàn thành')),
-          ],
         ),
       );
       if (ok != true) return;
@@ -5766,31 +6285,31 @@ class _SchedulePageState extends State<SchedulePage> {
         toast(context, 'Nhập kết quả bảo trì.');
         return;
       }
-      try {
-        evidence = await ImagePicker().pickMultiImage(imageQuality: 85, limit: 5);
-      } catch (e) {
-        if (mounted) toast(context, 'Không mở được thư viện ảnh: ${readableError(e)}');
-        return;
-      }
       if (evidence.isEmpty) {
-        if (mounted) toast(context, 'Chọn ít nhất một ảnh minh chứng.');
+        toast(context, 'Chọn ít nhất một ảnh minh chứng.');
         return;
       }
     }
     try {
       final api = AppScope.stateOf(context).api;
       if (status == 'scheduled') {
-        await api.patch('/staff/maintenance/' + visit['id'].toString() + '/status',
-          body: {'status': 'in_progress'});
+        await api.patch(
+          '/staff/maintenance/' + visit['id'].toString() + '/status',
+          body: {'status': 'in_progress'},
+        );
       } else {
-        await api.upload('/staff/maintenance/' + visit['id'].toString() + '/status',
+        await api.upload(
+          '/staff/maintenance/' + visit['id'].toString() + '/status',
           method: 'POST',
           fields: {'status': 'pending_review', 'result': result.text.trim()},
-          files: {'attachments[]': evidence});
+          files: {'attachments[]': evidence},
+        );
       }
       await load();
     } catch (e) {
       if (mounted) toast(context, readableError(e));
+    } finally {
+      result.dispose();
     }
   }
 
@@ -5908,6 +6427,22 @@ class _SchedulePageState extends State<SchedulePage> {
           }).toList()
         : <Map<String, dynamic>>[];
     final lateCount = lateTickets.length + lateMaintenance.length;
+    final isLightTheme = Theme.of(context).brightness == Brightness.light;
+    final lateBackground = isLightTheme
+        ? const Color(0xFFFFF7E6)
+        : const Color(0xFF3B321F);
+    final lateBorder = isLightTheme
+        ? const Color(0xFFE8BE70)
+        : const Color(0xFF80652F);
+    final lateForeground = isLightTheme
+        ? const Color(0xFF75510B)
+        : const Color(0xFFFFD987);
+    final lateAccent = isLightTheme
+        ? const Color(0xFFB7791F)
+        : const Color(0xFFFFC45D);
+    final dueRooms = maintenanceRoomStatus
+        .where((room) => room['maintenance_due'] == true)
+        .toList();
 
     return RefreshIndicator(
     onRefresh: load,
@@ -5954,10 +6489,10 @@ class _SchedulePageState extends State<SchedulePage> {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.errorContainer,
+              color: lateBackground,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: Theme.of(context).colorScheme.error.withValues(alpha: .45),
+                color: lateBorder,
               ),
             ),
             child: Column(
@@ -5966,13 +6501,13 @@ class _SchedulePageState extends State<SchedulePage> {
                 Row(
                   children: [
                     Icon(Icons.warning_amber_rounded,
-                        color: Theme.of(context).colorScheme.error),
+                        color: lateAccent),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '$lateCount công việc đang quá giờ dự kiến',
+                        '$lateCount công việc đã quá hạn',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: Theme.of(context).colorScheme.onErrorContainer,
+                              color: lateForeground,
                               fontWeight: FontWeight.w800,
                             ),
                       ),
@@ -5981,9 +6516,9 @@ class _SchedulePageState extends State<SchedulePage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Danh sách tự cập nhật mỗi phút và không tự biến mất sau vài giây.',
+                  'Thời gian kết thúc dự kiến đã qua; hãy kiểm tra tiến độ từng ca.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onErrorContainer,
+                        color: lateForeground,
                       ),
                 ),
                 ...lateTickets.map((schedule) {
@@ -6035,6 +6570,45 @@ class _SchedulePageState extends State<SchedulePage> {
                   );
                 }),
               ],
+            ),
+          ),
+        if (dueRooms.isNotEmpty)
+          Card(
+            color: Theme.of(context).colorScheme.tertiaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${dueRooms.length} phòng đến hạn hoặc cần bảo trì',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  ...dueRooms.map((room) {
+                    final days = int.tryParse(
+                      room['days_since_maintenance']?.toString() ?? '',
+                    );
+                    final overdue = int.tryParse(
+                      room['days_overdue']?.toString() ?? '',
+                    ) ?? 0;
+                    final interval = int.tryParse(
+                      room['maintenance_interval_days']?.toString() ?? '',
+                    ) ?? 365;
+                    final detail = days == null
+                        ? 'Chưa có lần bảo trì hoàn tất · chu kỳ $interval ngày'
+                        : overdue > 0
+                            ? '$days ngày từ lần gần nhất · quá hạn $overdue ngày · chu kỳ $interval ngày'
+                            : 'Đến hạn hôm nay · $days ngày từ lần gần nhất · chu kỳ $interval ngày';
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.warning_amber_rounded),
+                      title: Text(room['label']?.toString() ?? 'Phòng'),
+                      subtitle: Text(detail),
+                    );
+                  }),
+                ],
+              ),
             ),
           ),
         if (widget.isAdmin &&
@@ -6107,7 +6681,7 @@ class _SchedulePageState extends State<SchedulePage> {
                     '\n' +
                     (asMap(s['staff'])['name']?.toString() ?? '') +
                     ' · ' +
-                    scheduleStatusLabel(s['status']),
+                    _scheduleStatusLabel(s['status']),
               ),
               isThreeLine: true,
               onTap: () => Navigator.push(
@@ -6136,9 +6710,13 @@ class _SchedulePageState extends State<SchedulePage> {
             leading: const Icon(Icons.handyman_outlined),
             title: Text('Bảo trì · ' + (visit['room_name']?.toString() ?? '')),
             subtitle: Text(
-              displayDateTime(visit['starts_at']) + ' · ' +
-              (visit['building_name']?.toString() ?? '') + '\n' +
-              (asMap(visit['campus'])['name']?.toString() ?? '') + ' · ' +
+              displayDateTime(visit['starts_at']) + '\n' +
+              (visit['location_label']?.toString() ??
+                [
+                  asMap(visit['campus'])['name'],
+                  visit['building_name'],
+                  visit['room_name'],
+                ].whereType<String>().join(' \u00b7 ')) + '\n' +
               (asMap(visit['staff'])['name']?.toString() ?? '') + '\n' +
               (visit['title']?.toString() ?? '') + ' · ' +
               maintenanceStatusLabel(visit['status']) +
@@ -6760,6 +7338,7 @@ class _CampusManagementPageState extends State<_CampusManagementPage> {
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 12,
             children: [
               TextField(
                 controller: code,
@@ -7203,6 +7782,7 @@ class _AdminListState extends State<_AdminList> {
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 12,
             children: [
               TextField(
                 controller: name,
@@ -7279,6 +7859,7 @@ class _AdminListState extends State<_AdminList> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: 12,
               children: [
                 TextField(
                   controller: name,
@@ -7434,6 +8015,7 @@ class _AdminListState extends State<_AdminList> {
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              spacing: 12,
               children: [
                 TextField(
                   controller: code,
@@ -7456,7 +8038,6 @@ class _AdminListState extends State<_AdminList> {
                   textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(labelText: 'Mô tả'),
                 ),
-                const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   initialValue: campusId,
                   decoration: const InputDecoration(labelText: 'Cơ sở'),
@@ -7507,55 +8088,92 @@ class _AdminListState extends State<_AdminList> {
     }
   }
 
-  Future<void> addRoom(Map<String, dynamic> building) async {
-    final code = TextEditingController();
-    final name = TextEditingController();
-    final floor = TextEditingController();
-    final ok = await showDialog<bool>(
+  Future<void> addRoom(Map<String, dynamic> building) {
+    return saveRoom(
+      '/admin/buildings/${building['id']}/rooms',
+      buildingName: building['name']?.toString(),
+    );
+  }
+
+  Future<void> saveRoom(
+    String endpoint, {
+    Map<String, dynamic>? room,
+    String? buildingName,
+  }) async {
+    final formKey = GlobalKey<FormState>();
+    final editing = room != null;
+    final body = <String, dynamic>{};
+    final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text('Thêm phòng - ' + (building['name']?.toString() ?? '')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: code,
-              decoration: const InputDecoration(labelText: 'Mã phòng'),
-            ),
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Tên phòng'),
-            ),
-            TextField(
-              controller: floor,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Tầng (tùy chọn)'),
-            ),
-          ],
+        title: Text(editing ? 'S?a ph?ng' : 'Th?m ph?ng ? ${buildingName ?? ''}'),
+        scrollable: true,
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              TextFormField(
+                initialValue: room?['code']?.toString(),
+                decoration: const InputDecoration(labelText: 'M? ph?ng'),
+                onSaved: (value) => body['code'] = (value ?? '').trim(),
+              ),
+              TextFormField(
+                initialValue: room?['name']?.toString(),
+                decoration: const InputDecoration(labelText: 'T?n ph?ng'),
+                onSaved: (value) => body['name'] = (value ?? '').trim(),
+              ),
+              TextFormField(
+                initialValue: room?['floor']?.toString(),
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'T?ng (t?y ch?n)',
+                  helperText: 'Nh?p 0 cho t?ng tr?t.',
+                ),
+                validator: (value) {
+                  final text = value?.trim() ?? '';
+                  if (text.isEmpty) return null;
+                  final floor = int.tryParse(text, radix: 10);
+                  if (floor == null || floor < 0 || floor > 99) {
+                    return 'Nh?p s? nguy?n t? 0 ??n 99.';
+                  }
+                  return null;
+                },
+                onSaved: (value) => body['floor'] = int.tryParse(
+                  value?.trim() ?? '',
+                  radix: 10,
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Hủy'),
+            child: const Text('H?y'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Thêm phòng'),
+            onPressed: () {
+              final form = formKey.currentState!;
+              if (!form.validate()) return;
+              form.save();
+              Navigator.pop(dialog, true);
+            },
+            child: Text(editing ? 'L?u' : 'Th?m ph?ng'),
           ),
         ],
       ),
     );
-    if (ok != true) return;
+    if (accepted != true || !mounted) return;
     try {
-      await AppScope.stateOf(context).api.post(
-        '/admin/buildings/' + building['id'].toString() + '/rooms',
-        body: {
-          'code': code.text.trim(),
-          'name': name.text.trim(),
-          if (floor.text.trim().isNotEmpty) 'floor': int.tryParse(floor.text),
-        },
-      );
-      await load();
+      final api = AppScope.stateOf(context).api;
+      if (editing) {
+        await api.put(endpoint, body: body);
+      } else {
+        await api.post(endpoint, body: body);
+      }
+      if (mounted) await load();
     } catch (e) {
       if (mounted) toast(context, readableError(e));
     }
@@ -7591,58 +8209,8 @@ class _AdminListState extends State<_AdminList> {
     }
   }
 
-  Future<void> editRoom(Map<String, dynamic> room) async {
-    final code = TextEditingController(text: room['code']?.toString() ?? '');
-    final name = TextEditingController(text: room['name']?.toString() ?? '');
-    final floor = TextEditingController(text: room['floor']?.toString() ?? '');
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Sửa phòng'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: code,
-              decoration: const InputDecoration(labelText: 'Mã phòng'),
-            ),
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Tên phòng'),
-            ),
-            TextField(
-              controller: floor,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Tầng'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Lưu'),
-          ),
-        ],
-      ),
-    );
-    if (accepted != true) return;
-    try {
-      await AppScope.stateOf(context).api.put(
-        '/admin/rooms/' + room['id'].toString(),
-        body: {
-          'code': code.text.trim(),
-          'name': name.text.trim(),
-          if (floor.text.trim().isNotEmpty) 'floor': int.tryParse(floor.text),
-        },
-      );
-      await load();
-    } catch (e) {
-      if (mounted) toast(context, readableError(e));
-    }
+  Future<void> editRoom(Map<String, dynamic> room) {
+    return saveRoom('/admin/rooms/${room['id']}', room: room);
   }
 
   Future<void> deleteRoom(Map<String, dynamic> room) async {
@@ -8504,7 +9072,11 @@ class _AdminRoomDetailPageState extends State<AdminRoomDetailPage> {
                             '${room['code'] ?? ''}',
                           ),
                           if (room['floor'] != null)
-                            Text('Floor: ' + room['floor'].toString()),
+                            Text(
+                              room['floor'].toString() == '0'
+                                  ? 'T?ng tr?t'
+                                  : 'T?ng ${room['floor']}',
+                            ),
                           if (room['qr_code'] != null)
                             Text('Room code: ' + room['qr_code'].toString()),
                         ],

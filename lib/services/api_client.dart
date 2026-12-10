@@ -26,7 +26,7 @@ class ApiClient {
   static const _appearanceKey = 'appearance_mode';
   static const _campusKey = 'selected_campus_id';
   static const defaultBaseUrl =
-      'http://10.0.2.2:8888/A4---Nhom3/public/api';
+      'http://10.0.2.2:8888/Laravelpro/helpdesk/api';
 
   String _baseUrl = defaultBaseUrl;
   String? _token;
@@ -80,6 +80,11 @@ class ApiClient {
 
   String _normalize(String input) {
     var value = input.trim().replaceAll(RegExp(r'/+$'), '');
+    final legacyLocalPath = RegExp(
+      r'^(https?://(?:localhost|127\.0\.0\.1|10\.0\.2\.2)(?::\d+)?/Laravelpro/helpdesk)/public(?=/api$|$)',
+      caseSensitive: false,
+    );
+    value = value.replaceFirstMapped(legacyLocalPath, (match) => match[1]!);
     if (!value.endsWith('/api')) value = '$value/api';
     return value;
   }
