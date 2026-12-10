@@ -6,10 +6,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Phiếu của tôi · Helpdesk</title>
-    <link rel="stylesheet" href="assets/css/customer.css?v=20261111-ticketsearch1">
+    @include('shared.favicon')
+    <link rel="stylesheet" href="assets/css/customer.css?v=20261209-search-focus1">
     <link rel="stylesheet" href="assets/css/account.css?v=20261103-responsive1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-pagination1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav">
     <link rel="stylesheet" href="{{ url('/shared/css/ticket-category.css?v=20261111-color1') }}">
 </head>
 <body class="customer-role-page role-page">

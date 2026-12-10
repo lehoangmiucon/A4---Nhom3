@@ -1712,14 +1712,18 @@ a {
         500 13px "Be Vietnam Pro",
         Arial,
         sans-serif;
-    outline: none;
+    transition: border-color .16s ease, box-shadow .16s ease;
 }
 .ticket-search-field > input::placeholder {
     color: #879aab;
 }
 .ticket-search-field > input:focus {
+    outline: 2px solid transparent;
     border-color: #1686df;
-    box-shadow: 0 0 0 3px #1686df1c;
+    box-shadow: 0 0 0 3px #1686df24;
+}
+.ticket-search-field:focus-within > svg {
+    color: #1686df;
 }
 .ticket-category-filter > div {
     display: flex;
@@ -1771,6 +1775,14 @@ a {
 }
 .ticket-category-filter > div > button:hover {
     background: #096ca9;
+}
+.ticket-category-filter > div > a {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.ticket-category-filter > div > a:is(:hover, :focus-visible) {
+    border-color: #91c5ed;
+    background-color: #eaf5ff;
+    color: #1269a8;
 }
 .ticket-category-filter .helpdesk-select-menu {
     box-sizing: border-box;

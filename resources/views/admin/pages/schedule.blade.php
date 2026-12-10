@@ -90,7 +90,9 @@ Lịch phân công · Helpdesk trường học
                             <div class="modal-assignment-heading"><span><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i></span><div><h3>Phân công bảo trì phòng</h3><p>Chọn dãy, nhiều phòng, nhân viên và chu kỳ. Ca áp dụng cả ngày đã chọn, không cần nhập giờ.</p></div></div>
                             <form id="calendar-maintenance-form"><div class="modal-assignment-grid">
                                 <label class="form-item"><span>Dãy / tòa nhà *</span><select data-maintenance-building required><option value="">Chọn dãy / tòa nhà</option>@foreach($maintenanceBuildings as $building)<option value="{{ $building->id }}">{{ $building->campus?->name }} · {{ $building->name }}</option>@endforeach</select></label>
-                                <div class="form-item maintenance-room-field"><span>Phòng *</span><div class="maintenance-room-list" data-maintenance-rooms>@foreach($maintenanceRooms as $room)<label class="maintenance-room-option" data-building="{{ $room->building_id }}" data-campus="{{ $room->building->campus_id }}"><input type="checkbox" name="room_ids[]" value="{{ $room->id }}" data-interval="{{ $room->maintenance_interval_days }}">{{ $room->code ?: $room->name }} · {{ $room->name }}</label>@endforeach</div></div>
+                                <div class="form-item maintenance-room-field">
+                                    @include('admin.partials.maintenance-room-picker', ['floorControlId' => 'calendar-maintenance-floor'])
+                                </div>
                                 <div class="form-item maintenance-staff-field"><span>Nhân viên kỹ thuật *</span><div class="maintenance-staff-list">@foreach($maintenanceStaff as $member)<label class="maintenance-staff-option"><input type="checkbox" name="staff_ids[]" value="{{ $member->id }}" data-campuses="{{ $member->campuses->pluck('id')->implode(',') }}">{{ $member->name }}</label>@endforeach</div></div>
                                 <label class="form-item"><span>Chu kỳ bảo trì (ngày) *</span><input name="maintenance_interval_days" type="number" min="30" max="3650" value="365" required></label>
                                 <label class="form-item modal-note-field"><span>Nội dung bảo trì *</span><input name="title" maxlength="160" required placeholder="Ví dụ: Kiểm tra máy chiếu và âm thanh"></label>
@@ -107,6 +109,7 @@ Lịch phân công · Helpdesk trường học
 
 @section('scripts')
 <script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261202-availability1') }}"></script>
-<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261202-status1') }}"></script>
-<script src="{{ url('/admin/assets/js/calendar-maintenance.js?v=20261202-maintenance10') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261209-maintenance-location1') }}"></script>
+<script src="{{ url('/admin/assets/js/maintenance-room-picker.js?v=20261210-quick-select') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-maintenance.js?v=20261209-floor1') }}"></script>
 @endsection

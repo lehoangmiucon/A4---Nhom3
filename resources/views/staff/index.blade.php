@@ -7,10 +7,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Công việc kỹ thuật · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
     <link rel="stylesheet" href="assets/css/dashboard-refresh.css?v=20261203-maintenance-calendar1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-pagination1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
     <link rel="stylesheet" href="{{ url('/shared/css/ticket-category.css?v=20261111-color1') }}">
 </head>
 <body class="staff-role-page role-page staff-dashboard-page">
@@ -200,7 +201,22 @@
             links.append(item);
         }
         button('‹', page - 1, page === 1, false);
-        for (var number = Math.max(1, page - 2); number <= Math.min(pages, page + 2); number++) button(String(number), number, false, number === page);
+        function ellipsis() {
+            var item = document.createElement('span');
+            item.className = 'ellipsis'; item.textContent = '…'; item.setAttribute('aria-hidden', 'true');
+            links.append(item);
+        }
+        if (pages <= 7) {
+            for (var number = 1; number <= pages; number++) button(String(number), number, false, number === page);
+        } else {
+            button('1', 1, false, page === 1);
+            var startPage = Math.max(2, page - 1);
+            var endPage = Math.min(pages - 1, page + 1);
+            if (startPage > 2) ellipsis();
+            for (var number = startPage; number <= endPage; number++) button(String(number), number, false, number === page);
+            if (endPage < pages - 1) ellipsis();
+            button(String(pages), pages, false, page === pages);
+        }
         button('›', page + 1, page === pages, false);
     }
     async function loadFilters() {

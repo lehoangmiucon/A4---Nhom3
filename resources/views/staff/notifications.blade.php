@@ -6,10 +6,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Thông báo kỹ thuật · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/notifications.css?v=20261110-read-all1">
     <link rel="stylesheet" href="assets/css/staff-notifications.css?v=20261110-read-all1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
 </head>
 <body class="staff-role-page role-page">
 <div class="role-shell">

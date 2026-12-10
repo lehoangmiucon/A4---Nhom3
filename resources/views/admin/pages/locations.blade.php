@@ -46,7 +46,7 @@
                         <header class="location-dialog-header"><span class="location-dialog-icon"><i class="fa-solid fa-building-circle-check" aria-hidden="true"></i></span><button class="icon-button" type="button" data-close-location aria-label="Đóng"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></header>
                         <p class="eyebrow">DANH MỤC CƠ SỞ VẬT CHẤT</p>
                         <h2 id="location-dialog-title">Tạo khu nhà</h2>
-                        <p class="section-lead">Khai báo khu nhà trước, sau đó tạo phòng và chọn khu nhà chứa phòng.</p>
+                        <p class="section-lead" id="location-dialog-description">Khai báo khu nhà trước, sau đó tạo phòng và chọn khu nhà chứa phòng.</p>
                         <div class="location-mode-switch" role="tablist" aria-label="Loại địa điểm"><button type="button" class="active" role="tab" aria-selected="true" data-location-mode="building">Khu nhà</button><button type="button" role="tab" aria-selected="false" data-location-mode="room">Phòng / không gian</button></div>
                         <div class="form-grid location-form-grid">
                             <div class="form-item" data-building-field><label for="new-building-name">Tên khu nhà <b>*</b></label><input id="new-building-name" placeholder="Ví dụ: Khu giảng đường C" required></div>
@@ -67,11 +67,16 @@
                             <div class="form-item" data-room-field hidden><label for="new-room-building">Thuộc khu nhà <b>*</b></label><select id="new-room-building" required>
                                     <option value="">Chọn khu nhà</option>
                                     @foreach($buildings as $buildingOption)
-                                    <option value="{{ $buildingOption->id }}" data-code="{{ $buildingOption->code }}">{{ $buildingOption->name }}</option>
+                                    <option value="{{ $buildingOption->id }}" data-code="{{ $buildingOption->code }}">{{ $buildingOption->name }}@if($selectedCampusId === null && $buildingOption->campus) · {{ $buildingOption->campus->name }}@endif</option>
                                     @endforeach
                                 </select></div>
                             <div class="form-item" data-room-field hidden><label for="new-room-code">Mã phòng <b>*</b></label><input id="new-room-code" placeholder="Ví dụ: A.203" required></div>
                             <div class="form-item" data-room-field hidden><label for="new-room-name">Tên phòng / không gian <b>*</b></label><input id="new-room-name" placeholder="Ví dụ: Phòng học 203" required></div>
+                            <div class="form-item" data-room-field hidden>
+                                <label for="new-room-floor">Tầng</label>
+                                <input id="new-room-floor" type="number" min="0" max="99" step="1" placeholder="Ví dụ: 2" aria-describedby="new-room-floor-help">
+                                <small id="new-room-floor-help">Nhập 0 cho tầng trệt. Có thể để trống nếu không áp dụng.</small>
+                            </div>
                             <div class="form-item full room-qr-preview" data-room-field hidden><span class="room-qr-preview-icon"><i class="fa-solid fa-qrcode" aria-hidden="true"></i></span>
                                 <div><strong>Liên kết QR của phòng</strong><code id="room-qr-link">Chọn khu nhà và nhập mã phòng</code><small>Dùng liên kết này khi tạo mã QR dán tại phòng.</small></div>
                             </div>
@@ -84,5 +89,5 @@
 @endsection
 
 @section('scripts')
-<script src="../assets/js/locations.js?v=20261203-access-roles1"></script>
+<script src="../assets/js/locations.js?v=20261209-room-floor1"></script>
 @endsection

@@ -29,8 +29,9 @@
         })();
     </script>
     <title>@yield('title', 'Helpdesk quản trị')</title>
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/style.css?v=20261103-admin-layout1') }}">
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/extra.css?v=20261203-overdue-close1') }}">
+    @include('shared.favicon')
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/style.css?v=20261204-pagination1') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/extra.css?v=20261209-maintenance-floor1') }}">
     @if(in_array($pagePath ?? '', ['pages/categories', 'pages/team', 'pages/ticket-review', 'pages/notifications'], true))
         <link rel="stylesheet" href="{{ url('/admin/assets/css/roles.css') }}">
     @endif
@@ -63,6 +64,6 @@
     <script src="{{ url('/admin/assets/js/image-lightbox.js?v=20261104-lightbox1') }}"></script>
     <script src="{{ url('/admin/assets/js/period-select.js?v=20261103-period-menu2') }}"></script>
     <script src="{{ url('/admin/assets/js/notification-groups.js?v=20261110-read-all1') }}"></script>
-    <script src="{{ url('/admin/assets/js/native-selects.js?v=20261202-native-maintenance1') }}"></script>
+    <script src="{{ url('/admin/assets/js/native-selects.js?v=20261209-label-trigger1') }}"></script>
 </body>
 </html>

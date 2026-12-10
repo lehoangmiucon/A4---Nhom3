@@ -33,9 +33,14 @@ class TicketController extends Controller
 
     public function room(string $code): JsonResponse
     {
-        $room = Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name', 'equipment'])
-            ->where(fn ($query) => $query->where('qr_code', $code)->orWhere('code', $code))
-            ->firstOrFail();
+        $query = Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name', 'equipment']);
+        $room = (clone $query)->where('qr_code', $code)->first();
+        if (! $room) {
+            $matches = $query->where('code', $code)->limit(2)->get();
+            abort_if($matches->count() > 1, 409, 'Mã phòng cũ bị trùng. Vui lòng quét lại mã QR mới của phòng.');
+            $room = $matches->first();
+        }
+        abort_if(! $room, 404);
         return response()->json(['data' => $room]);
     }
 

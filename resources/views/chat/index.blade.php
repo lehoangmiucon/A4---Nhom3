@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Tin nhắn · Helpdesk</title>
-    <link rel="stylesheet" href="{{ url('/shared/css/chat.css?v=20261201-title-left1') }}">
+    @include('shared.favicon')
+    <link rel="stylesheet" href="{{ url('/shared/css/chat.css?v=20261209-search-focus1') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/chat-two-tone.css?v=20261128-two-tone1') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/chat-actions.css?v=20261201-remove1') }}">
 </head>

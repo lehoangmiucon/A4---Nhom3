@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
     <title>Helpdesk API · Swagger UI</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="{{ url('/vendor/swagger-ui/swagger-ui.css') }}">
     <style>
         body{margin:0;background:#fafafa;color:#263238;font-family:Arial,sans-serif}

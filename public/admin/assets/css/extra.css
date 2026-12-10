@@ -267,12 +267,12 @@ thead th{font-size:12px}tbody td,.table-panel tbody td{font-size:14px}.status-ba
 .location-toolbar{display:flex;align-items:center;gap:16px;margin-bottom:18px;padding:12px 15px;border:1px solid #e0e9f2;border-radius:13px;background:#fff;box-shadow:0 3px 12px #18335408}
 .location-search-control{position:relative;display:flex;min-width:0;flex:1;align-items:center}
 .location-search-box{display:flex;width:100%;min-width:0;align-items:center;gap:11px;height:44px;padding:0 44px 0 12px;border:1px solid #dce6ef;border-radius:9px;background:#fbfdff;color:#7e91a5;transition:border-color .16s,box-shadow .16s,background .16s}
-.location-search-box:focus-within{border-color:#78b8e1;background:#fff;box-shadow:0 0 0 3px #1686df17}
+.location-search-box:focus-within{border-color:#1686df;background:#fff;color:#1686df;box-shadow:0 0 0 3px #1686df24}
 .location-search-box>i{font-size:14px}
 .location-search-box input{width:100%;min-width:0;height:100%;border:0;outline:0;background:transparent;color:#304b67;font:400 13px 'Be Vietnam Pro',Arial,sans-serif}
 .location-search-box input::placeholder{color:#91a0b0}
 .location-search-clear{position:absolute;right:8px;display:grid;width:28px;height:28px;place-items:center;border:0;border-radius:7px;background:#edf4fa;color:#607c96;cursor:pointer}
-.location-search-clear:hover{background:#e0eef8;color:#167fc5}
+.location-search-clear:is(:hover,:focus-visible){background:#e0eef8;color:#1269a8}
 .location-search-clear[hidden]{display:none}
 .location-results{flex:none;color:#778ba0;font-size:12px;font-weight:600}
 .location-building-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));align-items:stretch;gap:16px}
@@ -665,6 +665,9 @@ html,body{max-width:100%;overflow-x:clip}
 .location-card-code{flex:0 0 auto;padding:3px 6px;border-radius:5px;background:#f2f5f9;color:#78899b;font-size:9px;font-weight:700;letter-spacing:.35px}
 .location-card-meter{display:block;width:100%;height:5px;overflow:hidden;border-radius:8px;background:#edf1f5}
 .location-card-meter>span{display:block;height:100%;border-radius:inherit;background:var(--location-accent,#1686df);transition:width .25s ease}
+.location-card-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.dashboard-campus-label{display:block;width:fit-content;max-width:100%;padding:2px 6px;border-radius:5px;background:#edf6fd;color:#176da7;font-size:11px;font-weight:600;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.recent-panel .dashboard-campus-label{margin-top:4px}
 .location-summary .location-card-copy small{margin:0;color:#78899c;font-size:11px;line-height:1.3}
 .location-card-total{display:flex;grid-column:3;grid-row:1;align-items:baseline;justify-content:flex-end;gap:4px;color:var(--location-accent,#1686df);font-variant-numeric:tabular-nums}
 .location-card-total strong{font-size:22px;font-weight:800;line-height:1}
@@ -806,6 +809,86 @@ html,body{max-width:100%;overflow-x:clip}
 .incident-filter-bar .helpdesk-select-control,.incident-filter-bar>.select-field{width:210px;min-width:210px;flex:0 0 210px}
 @media(max-width:620px){.incident-filter-bar .helpdesk-select-control,.incident-filter-bar>.select-field{width:100%;min-width:0;flex:1 1 100%}}
 .form-item>.helpdesk-select-control{width:100%}
+
+.maintenance-room-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.maintenance-room-floor {
+    display: block;
+    color: #61788f;
+    font-size: 11px;
+    font-weight: 500;
+}
+
+.maintenance-room-floor[hidden] {
+    display: none;
+}
+
+.location-dialog .location-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+}
+
+.location-dialog .location-form-grid > .form-item {
+    min-width: 0;
+}
+
+.location-dialog .location-form-grid > .full {
+    grid-column: 1 / -1;
+}
+
+.location-form-grid > .form-item > label {
+    min-height: 22px;
+    line-height: 1.4;
+}
+
+.location-form-grid > .form-item > :is(input:not([type="hidden"]), select:not(.helpdesk-select-native)),
+.location-form-grid .helpdesk-select-trigger {
+    height: 46px;
+    min-height: 46px;
+    border-radius: 9px;
+    font-size: 14px;
+}
+
+.location-form-grid > .form-item > :is(input:not([type="hidden"]), select:not(.helpdesk-select-native)):focus,
+.location-form-grid .helpdesk-select-trigger:focus-visible,
+.location-form-grid .helpdesk-select-control.is-open .helpdesk-select-trigger {
+    outline: 2px solid transparent;
+    border-color: #1686df;
+    box-shadow: 0 0 0 3px #1686df24;
+}
+
+#new-room-floor-help {
+    color: #61788f;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.location-mode-switch button {
+    min-width: 0;
+}
+
+.location-mode-switch button:not(.active):hover {
+    background: #e6f2fc;
+    color: #1269a8;
+}
+
+.location-mode-switch button:focus-visible {
+    outline: 2px solid #1686df;
+    outline-offset: -2px;
+}
+
+@media (max-width: 520px) {
+    .location-dialog .location-form-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+    }
+}
+
 @media(max-width:700px){.ticket-evidence-comparison{grid-template-columns:1fr}.ticket-evidence-comparison .evidence-card{padding:16px}}
 @media(max-width:600px){.ticket-review-actions{padding:16px}.ticket-review-actions .button{width:100%;white-space:normal}.ticket-close-inline-form{width:100%}.ticket-close-inline-form .button{width:100%;white-space:normal}.ticket-close-inline-form .api-feedback{position:static;width:100%;margin-top:8px}.report-evidence-block{padding:13px}.repair-evidence-attachments a,.evidence-card-attachments a{width:calc((100% - 20px)/3);height:auto;aspect-ratio:1.08}.evidence-heading-icon{width:36px;height:36px}.evidence-heading small{font-size:11px}}
 
@@ -915,3 +998,29 @@ html,body{max-width:100%;overflow-x:clip}
 .ticket-overdue-close-form textarea{width:100%;min-height:76px;padding:10px 12px;border:1px solid #dce6ef;border-radius:9px;background:#fff;color:#344b63;font:inherit;font-size:13px;resize:vertical}
 .ticket-overdue-close-form textarea:focus{outline:0;border-color:#65aade;box-shadow:0 0 0 3px #1686df15}
 .ticket-overdue-close-form .button{justify-content:center}
+
+.filter-bar input.search-field[type="search"],
+.team-search > input[type="search"] {
+    transition: border-color .16s ease, box-shadow .16s ease;
+}
+
+.filter-bar input.search-field[type="search"]:focus,
+.team-search > input[type="search"]:focus {
+    outline: 2px solid transparent;
+    border-color: #1686df;
+    box-shadow: 0 0 0 3px #1686df24;
+}
+
+:is(.search-field-wrap, .team-search):focus-within > i {
+    color: #1686df;
+}
+
+:is(.team-filter-bar, .maintenance-filter-actions, .location-search-empty) .button-secondary {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+:is(.team-filter-bar, .maintenance-filter-actions, .location-search-empty) .button-secondary:is(:hover, :focus-visible) {
+    border-color: #91c5ed;
+    background-color: #eaf5ff;
+    color: #1269a8;
+}

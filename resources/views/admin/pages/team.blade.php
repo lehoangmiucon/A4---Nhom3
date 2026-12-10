@@ -288,5 +288,5 @@
 @endsection
 
 @section('scripts')
-<script src="../assets/js/team.js?v=20261206-team-create-fix"></script>
+<script src="../assets/js/team.js?v=20261209-filter-reset1"></script>
 @endsection

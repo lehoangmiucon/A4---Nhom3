@@ -12,11 +12,12 @@
   const empty = modal.querySelector('[data-modal-empty]');
   const building = form.querySelector('[data-maintenance-building]');
   const roomChecks = [...form.querySelectorAll('[name="room_ids[]"]')];
+  const roomPicker = window.HelpdeskMaintenanceRoomPicker(form);
   const staffChecks = [...form.querySelectorAll('[name="staff_ids[]"]')];
   const interval = form.elements.namedItem('maintenance_interval_days');
   const feedback = form.querySelector('[data-maintenance-feedback]');
   const base = new URL(window.HELPDESK_CONFIG?.appUrl || '/', location.origin).pathname.replace(/\/+$/, '');
-  const selectedRooms = () => roomChecks.filter(input => input.checked && !input.closest('label')?.hidden);
+  const selectedRooms = roomPicker.selectedRooms;
   const selectedStaff = () => staffChecks.filter(input => input.checked && !input.closest('label')?.hidden);
   function filterStaff() {
     const first = selectedRooms()[0];
@@ -29,16 +30,11 @@
     });
   }
   function filterRooms() {
-    const buildingId = building.value;
-    roomChecks.forEach(input => {
-      const label = input.closest('label');
-      const visible = !!buildingId && label?.dataset.building === buildingId;
-      if (label) label.hidden = !visible;
-      if (!visible) input.checked = false;
-    });
+    roomPicker.setBuildings(building.value ? [building.value] : []);
     filterStaff();
   }
   building.addEventListener('change', filterRooms);
+  filterRooms();
   roomChecks.forEach(input => input.addEventListener('change', () => {
     const rooms = selectedRooms();
     if (rooms.length === 1) interval.value = rooms[0].dataset.interval || '365';

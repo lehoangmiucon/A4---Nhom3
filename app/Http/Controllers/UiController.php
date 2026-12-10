@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
+use Illuminate\Validation\Rule;
 
 class UiController extends Controller
 {
@@ -154,7 +155,7 @@ class UiController extends Controller
             $data['dashboardResolvedCount'] = $data['dashboardCounts']['resolved'] ?? 0;
             $data['dashboardInProgressCount'] = $data['dashboardCounts']['in_progress'] ?? 0;
             $data['weeklyTicketCount'] = $data['dashboardTotal'];
-            $data['recentTickets'] = Ticket::with(['room.building', 'assignee', 'category'])
+            $data['recentTickets'] = Ticket::with(['room.building', 'campus:id,name', 'assignee', 'category'])
                 ->whereBetween('created_at', [$periodStart, $periodEnd])
                 ->when($campusId, fn ($query) => $query->where('campus_id', $campusId))
                 ->latest()->take(6)->get();
@@ -162,7 +163,10 @@ class UiController extends Controller
                 ->withCount(['tickets as tickets_count' => fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])->when($campusId, fn ($query) => $query->where('campus_id', $campusId))])
                 ->whereHas('tickets', fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])->when($campusId, fn ($query) => $query->where('campus_id', $campusId)))
                 ->orderByDesc('tickets_count')->take(5)->get();
-            $data['dashboardBuildings'] = Building::with(['rooms.tickets' => fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])])
+            $data['dashboardBuildings'] = Building::with([
+                'campus:id,name',
+                'rooms.tickets' => fn ($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd]),
+            ])
                 ->when($campusId, fn ($query) => $query->where('campus_id', $campusId))
                 ->withCount('rooms')->orderBy('code')->get();
         }
@@ -342,6 +346,7 @@ class UiController extends Controller
                 $days = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(today()) : null;
                 $room->setAttribute('last_maintenance_at', $lastAt);
                 $room->setAttribute('days_since_maintenance', $days);
+                $room->setAttribute('days_overdue', $days === null ? null : max(0, $days - (int) $room->maintenance_interval_days));
                 $room->setAttribute('maintenance_due',
                     ! $roomsWithActiveMaintenance->contains($room->id)
                     && ($days === null || $days >= (int) $room->maintenance_interval_days));
@@ -349,18 +354,23 @@ class UiController extends Controller
             $data['maintenanceBuildings'] = $request->user()->canAccessPermission('maintenance.create')
                 ? $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values() : collect();
             $filters = $request->validate([
+                'history_campus_id' => ['nullable', 'integer'],
                 'room_id' => ['nullable', 'integer'],
                 'building_id' => ['nullable', 'integer'],
+                'floor' => ['nullable', Rule::in([...range(0, 99), 'unknown'])],
                 'staff_id' => ['nullable', 'integer'],
                 'status' => ['nullable', 'in:scheduled,in_progress,pending_review,completed,cancelled'],
                 'date_from' => ['nullable', 'date'],
                 'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
             ]);
             $roomFilter = $filters['room_id'] ?? null;
+            $historyCampusFilter = $selectedCampusId === null ? ($filters['history_campus_id'] ?? null) : null;
             $buildingFilter = $filters['building_id'] ?? null;
+            $floorFilter = $filters['floor'] ?? null;
             $staffFilter = $filters['staff_id'] ?? null;
             $statusFilter = $filters['status'] ?? null;
             abort_if($roomFilter && ! $data['maintenanceRooms']->contains('id', (int) $roomFilter), 404);
+            abort_if($historyCampusFilter !== null && ! $accessibleCampusIds->contains((int) $historyCampusFilter), 404);
             abort_if($buildingFilter && ! $data['maintenanceRooms']->pluck('building.id')->contains((int) $buildingFilter), 404);
             $data['maintenanceRoomFilter'] = $roomFilter ? (int) $roomFilter : null;
             $data['maintenanceStaff'] = $request->user()->canAccessPermission('maintenance.create') ? User::with('campuses:id,name')->where('role', 'staff')
@@ -377,12 +387,17 @@ class UiController extends Controller
             $data['maintenanceFilterBuildings'] = $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values();
             $data['maintenanceFilterStaff'] = $accessibleStaff;
             $data['maintenanceFilters'] = [
+                'history_campus_id' => $historyCampusFilter,
                 'room_id' => $roomFilter, 'building_id' => $buildingFilter, 'staff_id' => $staffFilter,
+                'floor' => $floorFilter,
                 'status' => $statusFilter, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null,
             ];
-            $data['maintenanceVisits'] = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name'])
+            $data['maintenanceVisits'] = MaintenanceVisit::with(['campus:id,name', 'room:id,floor', 'staff:id,name', 'staffMembers:id,name'])
+                ->when($historyCampusFilter, fn ($query) => $query->where('campus_id', $historyCampusFilter))
                 ->when($roomFilter, fn ($query) => $query->where('room_id', $roomFilter))
-                ->when($buildingFilter, fn ($query) => $query->whereHas('room', fn ($room) => $room->where('building_id', $buildingFilter)))
+                ->when($buildingFilter || $floorFilter !== null, fn ($query) => $query->whereHas('room', fn ($room) => $room
+                    ->when($buildingFilter, fn ($room) => $room->where('building_id', $buildingFilter))
+                    ->when($floorFilter !== null, fn ($room) => $room->where('floor', $floorFilter === 'unknown' ? null : (int) $floorFilter))))
                 ->when($staffFilter, fn ($query) => $query->where(fn ($assigned) => $assigned->where('staff_id', $staffFilter)
                     ->orWhereHas('staffMembers', fn ($members) => $members->where('users.id', $staffFilter))))
                 ->when($statusFilter, fn ($query) => $query->where('status', $statusFilter))
@@ -397,7 +412,7 @@ class UiController extends Controller
                 ->whereIn('campus_id', $accessibleCampusIds)
                 ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
                 ->findOrFail($visitId);
-            $batchQuery = MaintenanceVisit::with(['staff:id,name', 'staffMembers:id,name'])
+            $batchQuery = MaintenanceVisit::with(['room:id,floor', 'staff:id,name', 'staffMembers:id,name'])
                 ->where('campus_id', $data['maintenanceVisit']->campus_id);
             $data['maintenanceBatchVisits'] = $data['maintenanceVisit']->batch_id
                 ? $batchQuery->where('batch_id', $data['maintenanceVisit']->batch_id)->orderBy('building_name')->orderBy('room_name')->get()
@@ -414,12 +429,13 @@ class UiController extends Controller
             $data['maintenanceStaff'] = $canCreateMaintenance ? User::with('campuses:id,name')->where('role', 'staff')->where('is_deleted', false)
                 ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $accessibleCampusIds))
                 ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view')) : collect();
-            $data['maintenanceCalendarEvents'] = $canViewMaintenance ? MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name'])
+            $data['maintenanceCalendarEvents'] = $canViewMaintenance ? MaintenanceVisit::with(['campus:id,name', 'room:id,floor', 'staff:id,name', 'staffMembers:id,name'])
                 ->where('starts_at', '>=', now()->subMonths(6))->orderBy('starts_at')->get()
                 ->map(fn (MaintenanceVisit $visit) => [
                     'id' => $visit->id, 'date' => $visit->starts_at->format('Y-m-d'),
                     'time' => ($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59') ? 'Cả ngày' : $visit->starts_at->format('H:i'), 'title' => $visit->title,
                     'room' => $visit->room_name, 'building' => $visit->building_name,
+                    'location_label' => $visit->locationLabel(),
                     'staff_name' => $visit->staffMembers->pluck('name')->join(', ') ?: $visit->staff?->name, 'campus_name' => $visit->campus?->name,
                     'status' => $visit->status,
                 ])->values() : collect();

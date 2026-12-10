@@ -93,6 +93,7 @@ class ApiDashboardController extends Controller
             ])
         ])->orderBy('code')->get()->map(fn ($building) => [
             'id' => $building->id, 'code' => $building->code, 'name' => $building->name,
+            'campus_id' => $building->campus_id,
             'rooms_count' => $building->rooms_count,
             'open_tickets_count' => $building->rooms->sum('open_tickets_count'),
         ]);

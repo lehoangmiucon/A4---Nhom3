@@ -37,4 +37,4 @@
 <script src="{{ url('/shared/js/logout.js?v=20261106-csrf1') }}" defer></script>
 <script src="{{ url('/shared/js/live-notifications.js?v=20261127-notify-types1') }}" data-api="{{ url('/api/notifications') }}" data-notifications-page="{{ url('/staff/notifications') }}" defer></script>
 <script src="{{ url('/shared/js/page-feedback.js?v=20261111-feedback-top1') }}" defer></script>
-<script src="{{ url('/admin/assets/js/native-selects.js?v=20261111-categorymenu2') }}" defer></script>
+<script src="{{ url('/admin/assets/js/native-selects.js?v=20261209-label-trigger1') }}" defer></script>

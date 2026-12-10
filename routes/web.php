@@ -7,7 +7,6 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\UiController;
 use App\Models\Room;
-use App\Models\Building;
 use App\Models\Category;
 use App\Models\Campus;
 use Illuminate\Validation\Rule;
@@ -200,7 +199,6 @@ Route::get('/customer/{path?}', function (Request $request, ?string $path = null
             return redirect(url($request->user()->role === 'staff' ? '/staff/index' : '/admin/index'));
         }
         return response()->view('customer.portal', [
-            'buildings' => Building::with(['campus:id,code,name', 'rooms'])->orderBy('code')->get(),
             'categories' => Category::orderBy('name')->get(),
             'currentUser' => $request->user(),
             'pagePath' => 'portal',
