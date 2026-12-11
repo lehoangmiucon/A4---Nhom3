@@ -25,8 +25,6 @@ class ApiClient {
   static const _tokenKey = 'access_token';
   static const _appearanceKey = 'appearance_mode';
   static const _campusKey = 'selected_campus_id';
-  static const _buildTimeBaseUrl =
-      String.fromEnvironment('HELPDESK_API_BASE_URL');
   static const defaultBaseUrl =
       'http://10.0.2.2:8888/Laravelpro/helpdesk/api';
 
@@ -40,13 +38,7 @@ class ApiClient {
   Map<String, String> get authenticatedHeaders => _headers();
 
   Future<void> initialize() async {
-    final configuredBaseUrl = _buildTimeBaseUrl.trim();
-    final storedBaseUrl = await _storage.read(key: _baseKey);
-    _baseUrl = _normalize(
-      configuredBaseUrl.isNotEmpty
-          ? configuredBaseUrl
-          : storedBaseUrl ?? defaultBaseUrl,
-    );
+    _baseUrl = _normalize(await _storage.read(key: _baseKey) ?? defaultBaseUrl);
     _token = await _storage.read(key: _tokenKey);
     _campusId = await _storage.read(key: _campusKey);
   }
@@ -241,10 +233,6 @@ class ApiClient {
     } on SocketException {
       throw ApiException(
         'Không kết nối được máy chủ. Kiểm tra URL API, mạng Wi-Fi và Apache/MySQL.',
-      );
-    } on TlsException {
-      throw ApiException(
-        'Không thể xác minh chứng chỉ HTTPS của máy chủ. Kiểm tra tên miền URL API và chứng chỉ SSL/TLS trên máy chủ.',
       );
     } on http.ClientException {
       throw ApiException('Lỗi mạng khi kết nối máy chủ Helpdesk.');
