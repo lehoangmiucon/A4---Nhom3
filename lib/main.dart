@@ -7,6 +7,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'screens.dart';
 import 'services/api_client.dart';
 import 'services/app_state.dart';
+import 'services/ticket_notice_text.dart';
 
 final appNavigatorKey = GlobalKey<NavigatorState>();
 final appMessengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -50,6 +51,15 @@ Future<void> main() async {
     state.refreshUnreadChats();
     final isChat = message.data['type'] == 'chat';
     final isTicket = message.data['type'] == 'ticket';
+    final rawTitle = message.notification?.title ??
+        (isChat
+            ? 'Bạn có tin nhắn mới'
+            : isTicket
+            ? 'Có cập nhật phiếu sự cố'
+            : 'Thông báo mới');
+    final rawBody = message.notification?.body ?? '';
+    final noticeTitle = isTicket ? ticketNoticeTitle(rawTitle) : rawTitle;
+    final noticeBody = isTicket ? ticketNoticeBody(rawBody) : rawBody;
     final accent = isChat
         ? const Color(0xFF62C6F3)
         : isTicket
@@ -128,12 +138,7 @@ Future<void> main() async {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          message.notification?.title ??
-                              (isChat
-                                  ? 'Bạn có tin nhắn mới'
-                                  : isTicket
-                                  ? 'Có cập nhật phiếu sự cố'
-                                  : 'Thông báo mới'),
+                          noticeTitle,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -142,10 +147,10 @@ Future<void> main() async {
                             fontSize: 13,
                           ),
                         ),
-                        if ((message.notification?.body ?? '').isNotEmpty) ...[
+                        if (noticeBody.isNotEmpty) ...[
                           const SizedBox(height: 3),
                           Text(
-                            message.notification!.body!,
+                            noticeBody,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -251,6 +256,16 @@ ThemeData _buildTheme(Brightness brightness) {
         fontSize: 19,
         fontWeight: FontWeight.w700,
         color: foreground,
+      ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      menuPadding: const EdgeInsets.all(6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: border),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(

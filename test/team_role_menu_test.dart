@@ -1,6 +1,7 @@
 import 'package:apphelpdesk/screens.dart';
 import 'package:apphelpdesk/services/api_client.dart';
 import 'package:apphelpdesk/services/app_state.dart';
+import 'package:apphelpdesk/widgets/helpdesk_select_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,7 +25,7 @@ void main() {
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
 
-    final field = find.byType(DropdownButtonFormField<String>);
+    final field = find.byType(HelpdeskSelectField<String>);
     final textField = find.byType(TextField).last;
     final inputRect = tester.getRect(textField);
     final fieldRect = tester.getRect(field);

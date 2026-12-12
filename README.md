@@ -6,7 +6,7 @@
 
 1. Chạy Apache và MySQL của XAMPP; API hiện cấu hình trong Laravel tại /api.
 2. Từ thư mục này chạy lệnh flutter run.
-3. URL mặc định là http://10.0.2.2:8888/Laravelpro/helpdesk/public/api (Android Emulator truy cập máy host qua 10.0.2.2).
+3. URL mặc định là http://10.0.2.2:8888/Laravelpro/helpdesk/api (Android Emulator truy cập máy host qua 10.0.2.2).
 
 Nếu dùng thiết bị thật, mở Cấu hình máy chủ ở màn hình đăng nhập và nhập URL máy chủ. Thiết bị phải truy cập được máy chạy XAMPP. Dùng HTTPS cho thiết bị thật; ngoại lệ HTTP trong bản debug chỉ giới hạn localhost và Android Emulator.
 

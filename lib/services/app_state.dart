@@ -6,6 +6,28 @@ import 'package:flutter/material.dart' show ThemeMode;
 import 'api_client.dart';
 import 'push_service.dart';
 
+final _campusNamePart = RegExp(r'\d+|\D+');
+
+int compareCampusNames(String first, String second) {
+  final firstName = first.trim().toLowerCase();
+  final secondName = second.trim().toLowerCase();
+  final firstParts = _campusNamePart.allMatches(firstName).iterator;
+  final secondParts = _campusNamePart.allMatches(secondName).iterator;
+
+  while (firstParts.moveNext() && secondParts.moveNext()) {
+    final firstPart = firstParts.current.group(0)!;
+    final secondPart = secondParts.current.group(0)!;
+    final firstNumber = int.tryParse(firstPart);
+    final secondNumber = int.tryParse(secondPart);
+    final order = firstNumber != null && secondNumber != null
+        ? firstNumber.compareTo(secondNumber)
+        : firstPart.compareTo(secondPart);
+    if (order != 0) return order;
+  }
+
+  return firstName.compareTo(secondName);
+}
+
 class AppState extends ChangeNotifier {
   AppState(this.api) : push = PushService(api);
 
@@ -106,7 +128,11 @@ class AppState extends ChangeNotifier {
     }
     try {
       final result = _map(await api.get('/campuses'));
-      campuses = _rows(result['data']);
+      campuses = _rows(result['data'])
+        ..sort((first, second) => compareCampusNames(
+          first['name']?.toString() ?? '',
+          second['name']?.toString() ?? '',
+        ));
       final currentId = api.campusId;
       if (currentId != null &&
           !campuses.any((campus) => campus['id']?.toString() == currentId)) {
