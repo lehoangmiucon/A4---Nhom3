@@ -4,11 +4,11 @@
 
 ## Chạy trên Android Emulator
 
-1. Chạy Apache và MySQL của XAMPP; API hiện cấu hình trong Laravel tại /api.
+1. Đảm bảo API Laravel trên helpdesk.io.vn hoạt động tại /api.
 2. Từ thư mục này chạy lệnh flutter run.
-3. URL mặc định là http://10.0.2.2:8888/Laravelpro/helpdesk/api (Android Emulator truy cập máy host qua 10.0.2.2).
+3. URL API mặc định là https://helpdesk.io.vn/api. App cũng tự chuyển URL localhost/Android Emulator đã lưu trước đây sang địa chỉ này. Khi phát triển local, có thể đổi URL trong Cấu hình máy chủ ở màn hình đăng nhập.
 
-Nếu dùng thiết bị thật, mở Cấu hình máy chủ ở màn hình đăng nhập và nhập URL máy chủ. Thiết bị phải truy cập được máy chạy XAMPP. Dùng HTTPS cho thiết bị thật; ngoại lệ HTTP trong bản debug chỉ giới hạn localhost và Android Emulator.
+Dùng HTTPS cho máy chủ triển khai; HTTP chỉ nên dùng khi chạy local/debug.
 
 ## Chức năng
 

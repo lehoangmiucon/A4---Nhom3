@@ -25,8 +25,7 @@ class ApiClient {
   static const _tokenKey = 'access_token';
   static const _appearanceKey = 'appearance_mode';
   static const _campusKey = 'selected_campus_id';
-  static const defaultBaseUrl =
-      'http://10.0.2.2:8888/Laravelpro/helpdesk/api';
+  static const defaultBaseUrl = 'https://helpdesk.io.vn/api';
 
   String _baseUrl = defaultBaseUrl;
   String? _token;
@@ -38,7 +37,17 @@ class ApiClient {
   Map<String, String> get authenticatedHeaders => _headers();
 
   Future<void> initialize() async {
-    _baseUrl = _normalize(await _storage.read(key: _baseKey) ?? defaultBaseUrl);
+    final savedBaseUrl = await _storage.read(key: _baseKey);
+    final configuredBaseUrl = _normalize(savedBaseUrl ?? defaultBaseUrl);
+    final configuredHost = Uri.tryParse(configuredBaseUrl)?.host.toLowerCase();
+    if (configuredHost == 'localhost' ||
+        configuredHost == '127.0.0.1' ||
+        configuredHost == '10.0.2.2') {
+      _baseUrl = defaultBaseUrl;
+      await _storage.write(key: _baseKey, value: defaultBaseUrl);
+    } else {
+      _baseUrl = configuredBaseUrl;
+    }
     _token = await _storage.read(key: _tokenKey);
     _campusId = await _storage.read(key: _campusKey);
   }
