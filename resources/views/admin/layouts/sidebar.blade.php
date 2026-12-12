@@ -104,7 +104,7 @@
         </a>
         @endif
         <a class="nav-link {{ request()->is('messages') ? 'active' : '' }}" href="#chat-widget-window" data-open-chat-widget aria-controls="chat-widget-window">
-            <i class="fa-solid fa-comments nav-icon-fa" aria-hidden="true"></i><span>Tin nhắn</span>
+            <i class="fa-solid fa-comments nav-icon-fa" aria-hidden="true"></i><span>Tin nhắn</span><span class="chat-nav-unread" data-chat-unread hidden></span>
         </a>
         <a class="nav-link {{ $isCurrent(['pages/notifications']) ? 'active' : '' }}" href="{{ url('/admin/pages/notifications') }}">
             <i class="fa-solid fa-bell nav-icon-fa" aria-hidden="true"></i><span>Thông báo</span>

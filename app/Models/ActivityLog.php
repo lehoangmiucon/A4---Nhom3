@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\Schema;
 
 class ActivityLog extends Model
 {
+    public function actionLabel(): string
+    {
+        return trans('activity.actions', [], 'vi')[$this->action] ?? trans('activity.other', [], 'vi');
+    }
+
     protected $fillable = [
         'user_id',
         'action',

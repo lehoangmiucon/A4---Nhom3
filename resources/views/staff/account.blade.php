@@ -5,8 +5,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Tài khoản nhân viên · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261110-account-avatar-picker1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
 @include('shared.password-visibility-assets')
 </head>
 <body class="staff-role-page role-page">
@@ -43,7 +44,7 @@
                 <div class="staff-account-facts">
                     <div><span>Email đăng nhập</span><strong>{{ $currentUser->email }}</strong></div>
                     <div><span>Trạng thái email</span><strong>{{ $currentUser->email_verified_at ? 'Đã xác thực' : 'Chưa xác thực' }}</strong></div>
-                    <div><span>Ngày tạo tài khoản</span><strong>{{ $currentUser->created_at?->format('d/m/Y') ?? '—' }}</strong></div>
+                    <div><span>Ngày tạo tài khoản</span><strong>{{ $currentUser->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y') ?? '—' }}</strong></div>
                 </div>
 
                 <form class="role-form staff-account-form" action="{{ url('/account/profile') }}" method="post" enctype="multipart/form-data">

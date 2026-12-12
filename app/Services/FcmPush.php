@@ -21,7 +21,7 @@ class FcmPush
             $accessToken = $this->accessToken($credentials);
             $projectId = config('services.fcm.project_id') ?: $credentials['project_id'];
             if (!preg_match('/^[a-zA-Z0-9-]+$/', $projectId)) return;
-            $unreadCount = User::query()->find($userId)?->unreadNotifications()->count() ?? 0;
+            $unreadCount = User::query()->find($userId)?->unreadActivityNotifications()->count() ?? 0;
             foreach (PushDevice::query()->where('user_id', $userId)->get() as $device) {
                 $response = Http::withToken($accessToken)->timeout(12)
                     ->retry(3, 500, fn (\Throwable $error): bool => $error instanceof ConnectionException

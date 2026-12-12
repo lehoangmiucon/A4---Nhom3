@@ -6,10 +6,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Phiếu của tôi · Helpdesk</title>
-    <link rel="stylesheet" href="assets/css/customer.css?v=20261111-ticketsearch1">
+    @include('shared.favicon')
+    <link rel="stylesheet" href="assets/css/customer.css?v=20261209-search-focus1">
     <link rel="stylesheet" href="assets/css/account.css?v=20261103-responsive1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261204-pagination-ellipsis1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav">
     <link rel="stylesheet" href="{{ url('/shared/css/ticket-category.css?v=20261111-color1') }}">
 </head>
 <body class="customer-role-page role-page">
@@ -58,7 +59,7 @@
                                 <td>@include('shared.ticket-category-badge', ['category' => $ticket->category, 'label' => $ticket->category?->name])</td>
                                 <td>{{ $ticket->room?->building?->name }} · {{ $ticket->room?->name }}</td>
                                 <td><span class="role-badge ticket-status ticket-status-{{ str_replace('_', '-', $displayStatus) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span></td>
-                                <td>{{ $ticket->updated_at->format('d/m/Y H:i') }}</td>
+                                <td>{{ $ticket->updated_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="6">{{ $selectedCategoryId !== '' || $ticketSearch !== '' ? 'Không tìm thấy phiếu phù hợp. Hãy thử từ khóa hoặc danh mục khác.' : 'Bạn chưa gửi phiếu sự cố nào.' }}</td></tr>

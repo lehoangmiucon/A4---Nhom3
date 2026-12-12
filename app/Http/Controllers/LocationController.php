@@ -26,11 +26,9 @@ class LocationController extends Controller
     public function createBuilding(Request $request): JsonResponse
     {
         abort_unless($request->user()->canAccessPermission('location.add'), 403);
-        $selectedCampusId = $request->session()->get('admin_campus_id');
-        $uniqueCampusId = $selectedCampusId ?: $request->input('campus_id') ?: $request->user()->accessibleCampusIds()->first();
         $data = $request->validate([
             'code' => ['required', 'string', 'max:40'],
-            'name' => ['required', 'string', 'max:120', Rule::unique('buildings', 'name')->where('campus_id', $uniqueCampusId)],
+            'name' => ['required', 'string', 'max:120'],
             'description' => ['nullable', 'string', 'max:500'],
             'campus_id' => ['nullable', 'integer', Rule::exists('campuses', 'id')->where('is_active', true)],
         ]);
@@ -45,7 +43,11 @@ class LocationController extends Controller
         abort_unless($data['campus_id'] && $request->user()->accessibleCampusIds()->contains((int) $data['campus_id']), 403);
         Validator::make($data, [
             'code' => [Rule::unique('buildings', 'code')],
-        ], ['code.unique' => 'Mã khu nhà đã được sử dụng. Mỗi khu nhà cần có mã riêng trên toàn hệ thống.'])->validate();
+            'name' => [Rule::unique('buildings', 'name')->where('campus_id', $data['campus_id'])],
+        ], [
+            'code.unique' => 'Mã khu nhà đã được sử dụng. Mỗi khu nhà cần có mã riêng trên toàn hệ thống.',
+            'name.unique' => 'Tên tòa nhà đã được sử dụng trong cơ sở này.',
+        ])->validate();
         $building = Building::create($data);
         return response()->json(['message' => 'Đã tạo tòa nhà.', 'data' => $building->load('campus')], 201);
     }
@@ -93,7 +95,7 @@ class LocationController extends Controller
         $room = $building->rooms()->create([
             'code' => $data['code'],
             'name' => $data['name'],
-            'floor' => $data['floor'] ?? $this->floorFromRoomCode($data['code']),
+            'floor' => $data['floor'] ?? null,
             'qr_code' => (string) Str::uuid(),
         ]);
         return response()->json(['message' => 'Đã tạo phòng và mã QR riêng.', 'data' => $room->load('building.campus')], 201);
@@ -109,17 +111,6 @@ class LocationController extends Controller
         ]);
         $room->update($data);
         return response()->json(['message' => 'Đã cập nhật phòng.', 'data' => $room->load('building.campus')]);
-    }
-
-    private function floorFromRoomCode(string $code): ?int
-    {
-        if (!preg_match('/(\d{3,4})$/', trim($code), $matches)) {
-            return null;
-        }
-
-        $floorDigits = substr($matches[1], 0, -2);
-
-        return $floorDigits === '' ? null : (int) $floorDigits;
     }
 
     public function deleteRoom(Request $request, Room $room): JsonResponse

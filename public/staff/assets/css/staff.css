@@ -2777,13 +2777,14 @@ body:has(.staff-ticket-detail) .image-lightbox__close {
     box-shadow: 0 0 0 3px #1686df18;
 }
 .staff-ticket-detail .staff-ticket-update-card .role-form .role-button {
-    border-color: #108785;
-    background: linear-gradient(135deg, #1b9b95, #087a7b);
-    box-shadow: 0 6px 15px #148b862a;
+    border-color: #147fc9;
+    background: #147fc9;
+    box-shadow: 0 5px 12px #167fc922;
 }
 .staff-ticket-detail .staff-ticket-update-card .role-form .role-button:hover {
-    background: linear-gradient(135deg, #118b85, #076c6e);
-    box-shadow: 0 9px 20px #148b8636;
+    border-color: #096eb5;
+    background: #096eb5;
+    box-shadow: 0 7px 16px #167fc933;
 }
 .staff-ticket-next-step {
     display: grid;

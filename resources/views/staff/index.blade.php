@@ -7,10 +7,11 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Công việc kỹ thuật · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
     <link rel="stylesheet" href="assets/css/dashboard-refresh.css?v=20261203-maintenance-calendar1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261204-pagination-ellipsis1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
     <link rel="stylesheet" href="{{ url('/shared/css/ticket-category.css?v=20261111-color1') }}">
 </head>
 <body class="staff-role-page role-page staff-dashboard-page">
@@ -30,7 +31,7 @@
         <section class="role-stats staff-stats" aria-label="Tổng quan công việc">
             <article class="role-stat stat-blue"><span>{{ $currentUser->role === 'admin' ? 'Phiếu đang được giao' : 'Phiếu được giao' }}</span><strong>{{ $tickets->count() }}</strong><small>{{ $currentUser->role === 'admin' ? 'Toàn đội kỹ thuật' : 'Các phiếu bạn phụ trách' }}</small></article>
             <article class="role-stat stat-violet"><span>Đang xử lý</span><strong>{{ $ticketCounts['in_progress'] ?? 0 }}</strong><small>Nhân viên đang khắc phục</small></article>
-            <article class="role-stat stat-teal"><span>Lịch hôm nay</span><strong>{{ $todaySchedules->count() }}</strong><small>{{ now()->locale('vi')->translatedFormat('l, d/m') }}</small></article>
+            <article class="role-stat stat-teal"><span>Lịch hôm nay</span><strong>{{ $todaySchedules->count() }}</strong><small>{{ \App\Support\VietnamTime::now()->locale('vi')->translatedFormat('l, d/m') }}</small></article>
             <article class="role-stat stat-amber"><span>Chờ quản lý xác nhận</span><strong>{{ $ticketCounts['resolved'] ?? 0 }}</strong><small>Đã gửi kết quả xử lý</small></article>
         </section>
 
@@ -88,11 +89,11 @@
             <aside class="role-card staff-calendar-panel" id="staff-calendar-panel" aria-live="polite">
                 <div class="staff-panel-heading">
                     <div><span class="role-kicker">LỊCH ĐIỀU PHỐI</span><h2>{{ $calendarPeriod === 'week' ? 'Lịch tuần' : 'Lịch tháng' }}</h2></div>
-                    <a class="staff-today-link" href="{{ url('/staff/index') }}?{{ http_build_query(['period' => $calendarPeriod, 'day' => today()->format('Y-m-d'), 'month' => today()->format('Y-m')]) }}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Hôm nay</a>
+                    <a class="staff-today-link" href="{{ url('/staff/index') }}?{{ http_build_query(['period' => $calendarPeriod, 'day' => \App\Support\VietnamTime::today()->format('Y-m-d'), 'month' => \App\Support\VietnamTime::today()->format('Y-m')]) }}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Hôm nay</a>
                 </div>
                 <div class="staff-calendar-period" role="group" aria-label="Chọn khoảng thời gian">
-                    <a class="{{ $calendarPeriod === 'week' ? 'is-active' : '' }}" href="{{ url('/staff/index') }}?{{ http_build_query(['period' => 'week', 'day' => today()->format('Y-m-d')]) }}" aria-pressed="{{ $calendarPeriod === 'week' ? 'true' : 'false' }}"><i class="fa-solid fa-calendar-week" aria-hidden="true"></i> Tuần này</a>
-                    <a class="{{ $calendarPeriod === 'month' ? 'is-active' : '' }}" href="{{ url('/staff/index') }}?{{ http_build_query(['period' => 'month', 'month' => today()->format('Y-m'), 'day' => today()->format('Y-m-d')]) }}" aria-pressed="{{ $calendarPeriod === 'month' ? 'true' : 'false' }}"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Tháng này</a>
+                    <a class="{{ $calendarPeriod === 'week' ? 'is-active' : '' }}" href="{{ url('/staff/index') }}?{{ http_build_query(['period' => 'week', 'day' => \App\Support\VietnamTime::today()->format('Y-m-d')]) }}" aria-pressed="{{ $calendarPeriod === 'week' ? 'true' : 'false' }}"><i class="fa-solid fa-calendar-week" aria-hidden="true"></i> Tuần này</a>
+                    <a class="{{ $calendarPeriod === 'month' ? 'is-active' : '' }}" href="{{ url('/staff/index') }}?{{ http_build_query(['period' => 'month', 'month' => \App\Support\VietnamTime::today()->format('Y-m'), 'day' => \App\Support\VietnamTime::today()->format('Y-m-d')]) }}" aria-pressed="{{ $calendarPeriod === 'month' ? 'true' : 'false' }}"><i class="fa-solid fa-calendar-days" aria-hidden="true"></i> Tháng này</a>
                 </div>
                 <div class="staff-calendar-toolbar">
                     @if($calendarPeriod === 'week')

@@ -18,7 +18,7 @@
     <div class="summary-tile"><span>Trạng thái</span><strong><span class="status-badge ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span></strong></div>
     <div class="summary-tile"><span>Nhân viên phụ trách</span><strong>{{ $ticket->assignee?->name ?? 'Chưa phân công' }}</strong></div>
     <div class="summary-tile"><span>Phòng</span><strong>{{ $ticket->room?->name ?? $ticket->room_label }}</strong></div>
-    <div class="summary-tile"><span>Gửi kết quả lúc</span><strong>{{ $ticket->resolved_at?->format('d/m/Y H:i') ?? 'Chưa gửi' }}</strong></div>
+    <div class="summary-tile"><span>Gửi kết quả lúc</span><strong>{{ $ticket->resolved_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? 'Chưa gửi' }}</strong></div>
 </section>
 
 <section class="two-column ticket-review-columns">
@@ -38,7 +38,7 @@
     <article class="panel detail-panel">
         <p class="eyebrow">KẾT QUẢ CỦA NHÂN VIÊN</p>
         <h2 class="section-heading">Ảnh minh chứng sau sửa chữa</h2>
-        <p class="detail-description">{{ $ticket->resolution_note ?: 'Nhân viên chưa gửi ghi chú kết quả.' }}</p>
+        @include('admin.partials.ticket-staff-note')
         <div class="ticket-attachments">
             @forelse($ticket->repairAttachments as $attachment)
             <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}" loading="lazy"></a>

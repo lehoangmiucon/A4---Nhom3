@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\Ticket;
 use App\Models\User;
@@ -10,71 +9,6 @@ use Illuminate\Support\Facades\DB;
 
 class ChatConversationService
 {
-    /** Keep one support thread per student, regardless of how many tickets they create. */
-    public function supportForStudent(User $student, array $additionalParticipants = []): Conversation
-    {
-        return DB::transaction(function () use ($student, $additionalParticipants): Conversation {
-            User::query()->whereKey($student->id)->lockForUpdate()->first();
-
-            $supportConversations = Conversation::query()
-                ->where('type', 'support')
-                ->whereNull('ticket_id')
-                ->where('created_by_id', $student->id)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-            $conversation = $supportConversations->first();
-            $isNew = ! $conversation;
-
-            if ($isNew) {
-                $conversation = Conversation::create([
-                    'type' => 'support',
-                    'created_by_id' => $student->id,
-                ]);
-            }
-
-            $managerIds = User::query()
-                ->where('role', 'admin')
-                ->where('is_deleted', false)
-                ->pluck('id')
-                ->all();
-            $participants = array_values(array_unique([
-                (int) $student->id,
-                ...array_map('intval', $managerIds),
-                ...array_map('intval', $additionalParticipants),
-            ]));
-            $conversation->participants()->syncWithoutDetaching($participants);
-
-            foreach ($supportConversations->skip(1) as $duplicate) {
-                $this->mergeConversationInto($duplicate, $conversation);
-            }
-            $directConversations = Conversation::query()
-                ->where('type', 'direct')
-                ->whereNull('ticket_id')
-                ->whereHas('participants', fn ($query) => $query->whereKey($student->id))
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-            foreach ($directConversations as $duplicate) {
-                $this->mergeConversationInto($duplicate, $conversation);
-            }
-
-            if ($isNew) {
-                ChatMessage::create([
-                    'conversation_id' => $conversation->id,
-                    'sender_type' => 'system',
-                    'body' => 'Bạn đang trao đổi với bộ phận quản lý và nhân viên hỗ trợ.',
-                    'metadata' => ['event' => 'support_started'],
-                ]);
-            }
-
-            if ($isNew || $supportConversations->count() > 1 || $directConversations->isNotEmpty()) {
-                $conversation->touch();
-            }
-            return $conversation->fresh();
-        });
-    }
-
     public function directBetween(User $first, User $second): Conversation
     {
         return DB::transaction(function () use ($first, $second): Conversation {
@@ -86,12 +20,22 @@ class ChatConversationService
                 ->whereNull('ticket_id')
                 ->whereHas('participants', fn ($query) => $query->whereKey($first->id))
                 ->whereHas('participants', fn ($query) => $query->whereKey($second->id))
-                ->withCount('participants')
-                ->having('participants_count', 2)
+                ->has('participants', '=', 2)
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get();
             $conversation = $matches->first();
+
+            if ($conversation) {
+                foreach ($matches->skip(1) as $duplicate) {
+                    $this->mergeConversationInto($duplicate, $conversation);
+                }
+            } else {
+                $conversation = Conversation::legacyPairs()
+                    ->whereHas('participants', fn ($query) => $query->whereKey($first->id))
+                    ->whereHas('participants', fn ($query) => $query->whereKey($second->id))
+                    ->latest('updated_at')->latest('id')->lockForUpdate()->first();
+            }
 
             if (! $conversation) {
                 $conversation = Conversation::create([
@@ -99,14 +43,10 @@ class ChatConversationService
                     'created_by_id' => $first->id,
                 ]);
                 $conversation->participants()->attach([$first->id, $second->id]);
-            } else {
-                foreach ($matches->skip(1) as $duplicate) {
-                    $this->mergeConversationInto($duplicate, $conversation);
-                }
             }
 
             return $conversation->fresh();
-        });
+        }, 3);
     }
 
     private function mergeConversationInto(Conversation $source, Conversation $target): void
@@ -147,76 +87,43 @@ class ChatConversationService
         DB::table('conversations')->where('id', $source->id)->delete();
     }
 
-    public function notifyTicketCreated(Ticket $ticket): void
+    public function syncTicketAssignment(Ticket $ticket, User $staff): ?Conversation
     {
-        $student = User::query()->find($ticket->reporter_id);
-        if (! $student) {
-            return;
-        }
+        return DB::transaction(function () use ($ticket, $staff): ?Conversation {
+            $current = Ticket::query()->whereKey($ticket->id)->lockForUpdate()->first();
+            if (! $current || (int) $current->assigned_to_id !== (int) $staff->id) {
+                return null;
+            }
 
-        $conversation = $this->supportForStudent($student);
-        ChatMessage::create([
-            'conversation_id' => $conversation->id,
-            'sender_type' => 'system',
-            'body' => "Phiếu mới {$ticket->ticket_number}: {$ticket->title}. Quản lý vui lòng tiếp nhận và phân công nhân viên.",
-            'metadata' => [
-                'event' => 'ticket_created',
-                'ticket_id' => $ticket->id,
-                'ticket_number' => $ticket->ticket_number,
-                'ticket_title' => $ticket->title,
-            ],
-        ]);
-        $conversation->touch();
-    }
+            $reporter = User::query()->find($current->reporter_id);
+            if (! $reporter || $reporter->is($staff)) {
+                return null;
+            }
 
-    public function syncTicketAssignment(
-        Ticket $ticket,
-        User $manager,
-        User $staff,
-        bool $assignmentChanged = true,
-    ): Conversation {
-        $student = User::query()->findOrFail($ticket->reporter_id);
-        $conversation = $this->supportForStudent($student, [$manager->id, $staff->id]);
+            $conversation = $this->directBetween($reporter, $staff);
+            $hasTicket = $conversation->messages()
+                ->where('sender_type', 'system')
+                ->where('metadata->event', 'ticket_assigned')
+                ->where('metadata->ticket_id', $current->id)
+                ->exists();
 
-        if ($assignmentChanged) {
-            ChatMessage::create([
-                'conversation_id' => $conversation->id,
-                'sender_type' => 'system',
-                'body' => "Phiếu {$ticket->ticket_number} đã được phân công cho {$staff->name}.",
-                'metadata' => [
-                    'event' => 'ticket_assigned',
-                    'ticket_id' => $ticket->id,
-                    'ticket_number' => $ticket->ticket_number,
-                    'ticket_title' => $ticket->title,
-                    'staff_id' => $staff->id,
-                    'staff_name' => $staff->name,
-                ],
-            ]);
-            $conversation->touch();
-        }
+            if (! $hasTicket) {
+                $conversation->messages()->create([
+                    'sender_type' => 'system',
+                    'body' => "Phiếu {$current->ticket_number} đã được phân công cho {$staff->name}.",
+                    'metadata' => [
+                        'event' => 'ticket_assigned',
+                        'ticket_id' => $current->id,
+                        'ticket_number' => $current->ticket_number,
+                        'ticket_title' => $current->title,
+                        'staff_id' => $staff->id,
+                        'staff_name' => $staff->name,
+                    ],
+                ]);
+                $conversation->touch();
+            }
 
-        return $conversation;
-    }
-
-    public function syncAutomaticTicketAssignment(Ticket $ticket, User $staff, int $reviewMinutes): void
-    {
-        $student = User::query()->find($ticket->reporter_id);
-        if (! $student) return;
-
-        $conversation = $this->supportForStudent($student, [$staff->id]);
-        ChatMessage::create([
-            'conversation_id' => $conversation->id,
-            'sender_type' => 'system',
-            'body' => "Phiếu khẩn cấp {$ticket->ticket_number} đã được hệ thống rà soát và phân công cho {$staff->name} sau {$reviewMinutes} phút chưa được tiếp nhận.",
-            'metadata' => [
-                'event' => 'ticket_auto_assigned',
-                'ticket_id' => $ticket->id,
-                'ticket_number' => $ticket->ticket_number,
-                'ticket_title' => $ticket->title,
-                'staff_id' => $staff->id,
-                'staff_name' => $staff->name,
-            ],
-        ]);
-        $conversation->touch();
+            return $conversation;
+        }, 3);
     }
 }

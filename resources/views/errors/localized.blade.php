@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Lỗi {{ $status }} · Helpdesk</title>
+    @include('shared.favicon')
     <style>
         body{font-family:system-ui,sans-serif;background:#f4f8fb;color:#18334e;margin:0;min-height:100vh;display:grid;place-items:center}
         main{background:#fff;border:1px solid #e4edf4;border-radius:18px;padding:32px;max-width:520px;margin:20px}

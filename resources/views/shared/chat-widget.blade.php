@@ -1,10 +1,10 @@
-<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261202-unread-badge1') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261210-chat-badge') }}">
 <link rel="stylesheet" href="{{ url('/shared/css/chat-two-tone.css?v=20261128-two-tone1') }}">
 <link rel="stylesheet" href="{{ url('/shared/css/chat-actions.css?v=20261201-remove1') }}">
 <div class="chat-widget" id="helpdesk-chat-widget">
     <button class="chat-widget-launcher" type="button" data-open-chat-widget aria-label="Mở khung tin nhắn">
         <svg class="chat-widget-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg><span>Tin nhắn</span>
-    <span class="chat-launcher-unread" id="chat-launcher-unread" hidden aria-live="polite"></span></button>
+    <span class="chat-launcher-unread" data-chat-unread hidden aria-live="polite"></span></button>
     <section class="chat-widget-window" id="chat-widget-window" hidden aria-label="Khung chat Helpdesk">
         <header class="chat-widget-header">
             <span class="chat-widget-brand"><span class="chat-widget-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="12" width="4" height="7" rx="2"/><rect x="17" y="12" width="4" height="7" rx="2"/><path d="M17 19a5 5 0 0 1-5 3h-2"/></svg></span><span><strong>Helpdesk</strong><small>Trao đổi và hỗ trợ</small></span></span>
@@ -19,7 +19,7 @@
                 @if(!in_array(auth()->user()->role, ['admin', 'staff'], true))
                     <button class="chat-ai-button chat-support-button" id="chat-support" type="button">
                         <span class="chat-ai-icon" aria-hidden="true">?</span>
-                        <span><strong>Nhắn với bộ phận hỗ trợ</strong><small>Quản lý và nhân viên Helpdesk</small></span>
+                        <span><strong>Nhắn nhân viên xử lý</strong><small>Chat riêng theo phiếu đã phân công</small></span>
                         <span aria-hidden="true">›</span>
                     </button>
                 @endif
@@ -73,4 +73,4 @@
 <script src="{{ url('/shared/js/validation-vi.js?v=20261127-validation1') }}" defer></script>
 <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
 <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
-<script src="{{ url('/shared/js/chat.js?v=20261202-unread-badge1') }}" defer></script>
+<script src="{{ url('/shared/js/chat.js?v=20261211-chat-history') }}" defer></script>

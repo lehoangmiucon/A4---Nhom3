@@ -313,7 +313,7 @@
             </div>
             <div>
                 <dt>Ngày đăng ký</dt>
-                <dd>{{ $student->created_at?->format('d/m/Y H:i') ?? '—' }}</dd>
+                <dd>{{ $student->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? '—' }}</dd>
             </div>
         </dl>
         <form class="user-role-editor" data-role-form data-user-id="{{ $student->id }}" data-user-role="{{ $student->role }}" data-user-name="{{ $student->name }}">
@@ -349,7 +349,7 @@
                     </div>
                 </div>
                 <span class="status-badge student-ticket-status ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span>
-                <time class="student-ticket-date" datetime="{{ $ticket->created_at?->toIso8601String() }}">Gửi lúc {{ $ticket->created_at?->format('d/m/Y H:i') ?? '—' }}@if($ticket->assignee) · Nhân viên: {{ $ticket->assignee->name }}@endif</time>
+                <time class="student-ticket-date" datetime="{{ $ticket->created_at?->toIso8601String() }}">Gửi lúc {{ $ticket->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? '—' }}@if($ticket->assignee) · Nhân viên: {{ $ticket->assignee->name }}@endif</time>
             </article>
             @endforeach
         </div>

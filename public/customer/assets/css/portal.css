@@ -848,10 +848,12 @@ body {
 }
 .report-fields.report-location-fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
     gap: 14px;
     padding: 0;
 }
 .report-location-fields .report-field label {
+    min-height: 22px;
     font-size: 13px;
 }
 .report-location-fields .report-field select {
@@ -891,14 +893,6 @@ body {
     }
     .report-fields {
         padding-left: 0;
-    }
-}
-@media (max-width: 760px) {
-    .report-fields.report-location-fields {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .report-location-fields .report-field:last-child {
-        grid-column: 1/-1;
     }
 }
 @media (max-width: 620px) {
@@ -960,9 +954,6 @@ body {
         grid-template-columns: 1fr;
         gap: 14px;
         padding: 0;
-    }
-    .report-location-fields .report-field:last-child {
-        grid-column: auto;
     }
     .report-field label,
     .report-location-fields .report-field label {
@@ -1192,8 +1183,3 @@ body {
     }
 }
 
-@media (max-width: 760px) {
-    .report-location-fields .report-field:last-child {
-        grid-column: auto;
-    }
-}

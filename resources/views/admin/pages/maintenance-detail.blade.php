@@ -24,7 +24,7 @@ $canUpdateMaintenance = $currentUser->canAccessPermission('maintenance.update');
         <div>
             <p class="eyebrow">BẢO TRÌ PHÒNG · CHI TIẾT CA</p>
             <h1>{{ $visit->title }}</h1>
-            <p class="maintenance-detail-subtitle">{{ $visit->campus?->name }} · {{ $visit->building_name }} · {{ $visit->room_name }}</p>
+            <p class="maintenance-detail-subtitle">{{ $visit->locationLabel() }}</p>
         </div>
         <div class="title-actions"><a class="button button-secondary maintenance-detail-back" href="{{ url('/admin/pages/maintenance#maintenance-'.$visit->id) }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Quay lại lịch bảo trì</a></div>
     </section>
@@ -42,7 +42,7 @@ $canUpdateMaintenance = $currentUser->canAccessPermission('maintenance.update');
             <div class="maintenance-detail-room-list">
                 @foreach($maintenanceBatchVisits as $batchVisit)
                 <a class="maintenance-detail-room {{ $batchVisit->id === $visit->id ? 'current' : '' }}" href="{{ url('/admin/pages/maintenance-detail?visit='.$batchVisit->id) }}" style="text-decoration:none">
-                    <div><strong>{{ $batchVisit->building_name }} · {{ $batchVisit->room_name }}</strong><small>{{ $batchVisit->title }}</small></div>
+                    <div><strong>{{ $batchVisit->building_name }}@if($batchVisit->room) · {{ $batchVisit->room->floorLabel() }}@endif · {{ $batchVisit->room_name }}</strong><small>{{ $batchVisit->title }}</small></div>
                     <span class="maintenance-detail-status {{ $batchVisit->status }}">{{ $statusLabels[$batchVisit->status] ?? $batchVisit->status }}</span>
                 </a>
                 @endforeach
@@ -55,7 +55,7 @@ $canUpdateMaintenance = $currentUser->canAccessPermission('maintenance.update');
             </div></div>
             <div class="maintenance-detail-block"><h3>Hướng dẫn / hạng mục kiểm tra</h3><p>{{ $visit->instructions ?: 'Chưa có hướng dẫn được ghi.' }}</p></div>
             <div class="maintenance-detail-block"><h3>Kết quả nhân viên gửi</h3><p>{{ $visit->result ?: 'Nhân viên chưa gửi kết quả.' }}</p>
-                @if($visit->attachments->isNotEmpty())<div class="maintenance-proof-grid">@foreach($visit->attachments as $attachment)<a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->uploader?->name }} · {{ $attachment->created_at?->format('d/m/Y H:i') }}"><img src="{{ $attachment->url }}" alt="Ảnh minh chứng bảo trì: {{ $attachment->original_name }}"></a>@endforeach</div>@endif
+                @if($visit->attachments->isNotEmpty())<div class="maintenance-proof-grid">@foreach($visit->attachments as $attachment)<a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->uploader?->name }} · {{ $attachment->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}"><img src="{{ $attachment->url }}" alt="Ảnh minh chứng bảo trì: {{ $attachment->original_name }}"></a>@endforeach</div>@endif
             </div>
             @if($visit->review_note)<div class="maintenance-detail-block"><h3>Yêu cầu kiểm tra lại</h3><p>{{ $visit->review_note }}</p></div>@endif
             @if($canUpdateMaintenance && $visit->status === 'pending_review')
@@ -85,11 +85,11 @@ $canUpdateMaintenance = $currentUser->canAccessPermission('maintenance.update');
         <aside class="maintenance-detail-panel">
             <h2>Lịch sử thực hiện</h2>
             <div class="maintenance-detail-timeline">
-                <div><small>Lên lịch</small><strong>{{ $visit->created_at?->format('d/m/Y H:i') ?? '—' }}</strong></div>
-                <div><small>Bắt đầu</small><strong>{{ $visit->started_at?->format('d/m/Y H:i') ?? 'Chưa bắt đầu' }}</strong></div>
-                <div><small>Nhân viên gửi kết quả</small><strong>{{ $visit->submitted_at?->format('d/m/Y H:i') ?? 'Chưa gửi' }}</strong></div>
-                <div><small>Quản lý duyệt kết quả</small><strong>{{ $visit->reviewed_at?->format('d/m/Y H:i') ? $visit->reviewed_at->format('d/m/Y H:i').' · '.($visit->reviewer?->name ?? 'Quản lý').($visit->status === 'completed' ? ' · Đã xác nhận' : ' · Yêu cầu kiểm tra lại') : 'Chưa duyệt' }}</strong></div>
-                @if($visit->cancelled_at)<div><small>Đã hủy</small><strong>{{ $visit->cancelled_at->format('d/m/Y H:i') }}</strong></div>@endif
+                <div><small>Lên lịch</small><strong>{{ $visit->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? '—' }}</strong></div>
+                <div><small>Bắt đầu</small><strong>{{ $visit->started_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? 'Chưa bắt đầu' }}</strong></div>
+                <div><small>Nhân viên gửi kết quả</small><strong>{{ $visit->submitted_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? 'Chưa gửi' }}</strong></div>
+                <div><small>Quản lý duyệt kết quả</small><strong>{{ $visit->reviewed_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ? $visit->reviewed_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i').' · '.($visit->reviewer?->name ?? 'Quản lý').($visit->status === 'completed' ? ' · Đã xác nhận' : ' · Yêu cầu kiểm tra lại') : 'Chưa duyệt' }}</strong></div>
+                @if($visit->cancelled_at)<div><small>Đã hủy</small><strong>{{ $visit->cancelled_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</strong></div>@endif
             </div>
         </aside>
     </div>

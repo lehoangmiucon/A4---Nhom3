@@ -1,31 +1,119 @@
-.room-qr-print-brand{display:none}
-.room-qr-scan-help{margin:5px 0 0;color:#8292a3;font-size:11px;line-height:1.5}
+.room-qr-print-brand { display: none; }
+.room-qr-scan-help { margin: 5px 0 0; color: #8292a3; font-size: 11px; line-height: 1.5; }
 
-@page{size:A4 portrait;margin:0}
-@media print{
-    body:has(.room-detail-page) .chat-widget{display:none!important}
-    html,body{width:210mm!important;height:297mm!important;margin:0!important;background:#fff!important}
-    body:has(.room-detail-page){-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    body:has(.room-detail-page) .sidebar,
-    body:has(.room-detail-page) .topbar,
-    body:has(.room-detail-page) .page-footer,
-    body:has(.room-detail-page) .nav-scrim,
-    .room-detail-page .page-title-row,
-    .room-detail-page .room-detail-info,
-    .room-detail-page .room-qr-print-button{display:none!important}
-    body:has(.room-detail-page) .app-shell,
-    body:has(.room-detail-page) .main-area{display:block!important;width:210mm!important;min-width:210mm!important;height:297mm!important;min-height:297mm!important;margin:0!important;padding:0!important;background:#fff!important}
-    .room-detail-page{display:grid!important;width:210mm!important;height:297mm!important;min-height:0!important;margin:0!important;padding:0!important;place-items:center!important;background:#fff!important}
-    .room-detail-grid{display:grid!important;width:100%!important;height:100%!important;margin:0!important;padding:0!important;place-items:center!important}
-    .room-qr-card{position:relative;display:grid!important;align-content:center!important;justify-items:center!important;gap:0!important;width:145mm!important;min-height:0!important;margin:0!important;padding:14mm 14mm 12mm!important;overflow:hidden!important;border:1.2px solid #91c9ed!important;border-radius:6mm!important;background:linear-gradient(180deg,#eef7ff 0%,#f8fbff 100%)!important;box-shadow:none!important;text-align:center!important;break-inside:avoid}
-    .room-qr-card::before{position:absolute;top:0;right:0;left:0;height:4mm;background:linear-gradient(90deg,#087bbf,#28a2e6);content:""}
-    .room-qr-print-brand{display:flex!important;flex-direction:column;align-items:center;gap:3mm;margin-bottom:8mm;padding:6mm 12mm;border:1px solid #c9e3f6;border-radius:4mm;background:#fff}
-    .room-qr-print-brand img{display:block;width:56mm;height:auto;max-height:20mm;object-fit:contain}
-    .room-qr-print-brand span{color:#2975a7;font-family:Arial,sans-serif;font-size:8pt;font-weight:700;letter-spacing:1.1pt}
-    .room-qr-card .eyebrow{justify-self:center!important;width:auto!important;margin:0 0 2mm!important;color:#1780c2!important;font-size:8pt!important;letter-spacing:1pt!important;text-align:center!important}
-    .room-qr-card h2{max-width:116mm;margin:0 0 7mm!important;color:#173653!important;font-size:18pt!important;line-height:1.35!important}
-    .room-qr-card #room-qr-image{display:block!important;width:86mm!important;height:86mm!important;margin:0!important;padding:3mm!important;border:1px solid #b8d9f1!important;border-radius:4mm!important;background:#fff!important;object-fit:contain!important;image-rendering:pixelated}
-    .room-qr-card>p:not(.eyebrow):not(.room-qr-scan-help){margin:7mm 0 0!important;padding:2.5mm 6mm!important;border:1px solid #c7e2f4!important;border-radius:20mm!important;background:#e4f2fc!important;color:#174f78!important;font-size:12pt!important;font-weight:700!important}
-    .room-qr-card .room-qr-scan-help{margin:3mm 0 0!important;color:#3d6788!important;font-size:9pt!important;font-weight:600!important}
-    .room-qr-card code{display:none!important}
+@media print {
+    @page { margin: 0; }
+
+    html, body { margin: 0; background: #fff; }
+    body:has(.room-detail-page) :is(.nav-toggle, .sidebar, .topbar, .page-footer, .nav-scrim, .chat-widget),
+    .room-detail-page :is(.page-title-row, .room-detail-info, .room-qr-print-button) {
+        display: none !important;
+    }
+
+    body:has(.room-detail-page) :is(.app-shell, .main-area, .room-detail-page, .room-detail-grid) {
+        display: block;
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        height: auto;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        background: #fff;
+    }
+
+    body:has(.room-detail-page) .room-detail-page { padding: 6mm; }
+
+    .room-detail-page .room-qr-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+        gap: 0;
+        box-sizing: border-box;
+        width: 108mm;
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 5mm 7mm 4mm;
+        border: .3mm solid #96c8ea;
+        border-top: 2mm solid #087bbf;
+        border-radius: 3mm;
+        background: #edf7ff;
+        box-shadow: none;
+        color: #183958;
+        text-align: center;
+        break-inside: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .room-detail-page .room-qr-print-brand {
+        display: grid;
+        justify-items: center;
+        box-sizing: border-box;
+        max-width: 100%;
+        gap: 1.5mm;
+        margin-bottom: 3.5mm;
+        padding: 3mm 6mm;
+        border: .25mm solid #c9e3f6;
+        border-radius: 3mm;
+        background: #fff;
+    }
+    .room-detail-page .room-qr-print-brand img {
+        display: block;
+        width: 38mm;
+        height: auto;
+        max-width: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+    }
+    .room-detail-page .room-qr-print-brand span {
+        color: #226693;
+        font-size: 8pt;
+        font-weight: 700;
+    }
+    .room-detail-page .room-qr-card :is(.eyebrow, code) { display: none; }
+    .room-detail-page .room-qr-card h2 {
+        margin: 0 0 3.5mm;
+        color: #075885;
+        font-size: 13pt;
+        line-height: 1.3;
+        overflow-wrap: anywhere;
+    }
+
+    .room-detail-page #room-qr-image:not([hidden]) {
+        display: block;
+        box-sizing: border-box;
+        width: min(52mm, 56%);
+        height: auto;
+        max-width: 100%;
+        aspect-ratio: 1;
+        margin: 0;
+        padding: 0;
+        border: .25mm solid #a8cde8;
+        border-radius: 2mm;
+        background: #fff;
+        object-fit: contain;
+        image-rendering: pixelated;
+    }
+    .room-detail-page .room-qr-card > .room-qr-location {
+        box-sizing: border-box;
+        max-width: 100%;
+        margin: 3.5mm 0 1.5mm;
+        padding: 1.5mm 3.5mm;
+        border: .25mm solid #c7e2f4;
+        border-radius: 3mm;
+        background: #e4f2fc;
+        color: #174f78;
+        font-size: 9pt;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+    }
+    .room-detail-page .room-qr-card > .room-qr-scan-help {
+        margin: 0;
+        color: #3d6788;
+        font-size: 8pt;
+        font-weight: 500;
+    }
 }

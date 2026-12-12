@@ -7,7 +7,6 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\UiController;
 use App\Models\Room;
-use App\Models\Building;
 use App\Models\Category;
 use App\Models\Campus;
 use Illuminate\Validation\Rule;
@@ -35,7 +34,12 @@ Route::middleware(['auth', 'account.active'])->group(function () {
             'staff' => '/staff/index',
             default => '/customer/index',
         };
-        return redirect(url($dashboard).'?open_chat=1');
+        $conversationId = $request->integer('conversation_id');
+
+        return redirect(url($dashboard).'?'.http_build_query([
+            'open_chat' => 1,
+            'conversation_id' => $conversationId > 0 ? $conversationId : null,
+        ]));
     })->name('messages');
     Route::post('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
     Route::post('/account/password', [AccountController::class, 'updatePassword'])->name('account.password.update');
@@ -200,11 +204,10 @@ Route::get('/customer/{path?}', function (Request $request, ?string $path = null
             return redirect(url($request->user()->role === 'staff' ? '/staff/index' : '/admin/index'));
         }
         return response()->view('customer.portal', [
-            'buildings' => Building::with(['campus:id,code,name', 'rooms'])->orderBy('code')->get(),
             'categories' => Category::orderBy('name')->get(),
             'currentUser' => $request->user(),
             'pagePath' => 'portal',
-            'unreadNotificationCount' => $request->user()->unreadNotifications()->count(),
+            'unreadNotificationCount' => $request->user()->unreadActivityNotifications()->count(),
         ]);
     }
     return app(UiController::class)->page($request, 'customer', $path);

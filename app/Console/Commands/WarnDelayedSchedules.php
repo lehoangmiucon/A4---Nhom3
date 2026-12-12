@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\VietnamTime;
 use App\Models\TicketSchedule;
 use App\Models\MaintenanceVisit;
 use App\Models\User;
@@ -20,7 +21,7 @@ class WarnDelayedSchedules extends Command
     {
         TicketSchedule::with(['ticket:id,ticket_number,campus_id,title,status', 'staff:id,name'])
             ->where('status', '!=', 'cancelled')
-            ->whereBetween('ends_at', [now()->subDays(7), now()->addMinutes(15)])
+            ->whereBetween('ends_at', [VietnamTime::now()->subDays(7), VietnamTime::now()->addMinutes(15)])
             ->whereHas('ticket', fn ($query) => $query->where('status', 'in_progress'))
             ->chunkById(100, function ($schedules): void {
                 foreach ($schedules as $schedule) {
@@ -29,7 +30,7 @@ class WarnDelayedSchedules extends Command
                     $next = TicketSchedule::where('staff_id', $schedule->staff_id)
                         ->where('ticket_id', '!=', $ticket->id)
                         ->where('status', '!=', 'cancelled')
-                        ->whereBetween('starts_at', [now(), now()->addHours(2)])
+                        ->whereBetween('starts_at', [VietnamTime::now(), VietnamTime::now()->addHours(2)])
                         ->orderBy('starts_at')->first();
                     $managers = User::where('role', 'admin')->where('is_deleted', false)
                         ->where(fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($ticket->campus_id))
@@ -56,15 +57,15 @@ class WarnDelayedSchedules extends Command
             });
         MaintenanceVisit::withoutGlobalScope('accessible_campuses')
             ->with('staff:id,name')->where('status', 'in_progress')
-            ->whereBetween('ends_at', [now()->subDays(7), now()->addMinutes(15)])
+            ->whereBetween('ends_at', [VietnamTime::now()->subDays(7), VietnamTime::now()->addMinutes(15)])
             ->chunkById(100, function ($visits): void {
                 foreach ($visits as $visit) {
                     $hasNextTicket = TicketSchedule::withoutGlobalScope('accessible_campuses')
                         ->where('staff_id', $visit->staff_id)->where('status', '!=', 'cancelled')
-                        ->whereBetween('starts_at', [now(), now()->addHours(2)])->exists();
+                        ->whereBetween('starts_at', [VietnamTime::now(), VietnamTime::now()->addHours(2)])->exists();
                     $hasNextMaintenance = MaintenanceVisit::withoutGlobalScope('accessible_campuses')
                         ->where('staff_id', $visit->staff_id)->where('id', '!=', $visit->id)
-                        ->where('status', 'scheduled')->whereBetween('starts_at', [now(), now()->addHours(2)])->exists();
+                        ->where('status', 'scheduled')->whereBetween('starts_at', [VietnamTime::now(), VietnamTime::now()->addHours(2)])->exists();
                     $alertKey = 'maintenance_delay_'.$visit->id;
                     $managers = User::where('role', 'admin')->where('is_deleted', false)
                         ->where(fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($visit->campus_id))

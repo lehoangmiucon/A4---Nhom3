@@ -4,19 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Building;
 use App\Models\Campus;
-use App\Models\ActivityLog;
 use App\Models\Category;
 use App\Models\Room;
 use App\Models\Ticket;
 use App\Models\TicketSchedule;
 use App\Models\MaintenanceVisit;
 use App\Models\User;
+use App\Notifications\TicketActivity;
+use App\Support\ActivityLogListing;
 use App\Support\PeriodRange;
 use App\Support\ScheduleDelayAlerts;
+use App\Support\VietnamTime;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\View;
+use Illuminate\Validation\Rule;
 
 class UiController extends Controller
 {
@@ -93,7 +96,7 @@ class UiController extends Controller
             'pendingTicketCount' => Ticket::pendingAssignment()
                 ->when($selectedCampusId, fn ($tickets) => $tickets->where('campus_id', $selectedCampusId))
                 ->count(),
-            'unreadNotificationCount' => $request->user()?->unreadNotifications()->count() ?? 0,
+            'unreadNotificationCount' => $request->user()?->unreadActivityNotifications()->count() ?? 0,
             'statusLabels' => [
                 'new' => 'Chờ tiếp nhận',
                 'assigned' => 'Đã tiếp nhận',
@@ -128,11 +131,18 @@ class UiController extends Controller
             $data['statusLabels']['reopened'] = 'Đang xử lý';
         }
         if ($section === 'admin' && $request->user()) {
-            $recentNotifications = $request->user()->notifications()->latest()->limit(100)->get();
+            $recentNotifications = $request->user()->activityNotifications()->latest()->limit(100)->get();
             $data['notificationPreviewGroups'] = $this->groupNotifications($recentNotifications)->take(5);
         }
         if ($section === 'admin' && $path === 'pages/activity-logs') {
-            $data['activityLogs'] = ActivityLog::query()->with('user:id,name,email,role')->latest('id')->paginate(30);
+            $validator = ActivityLogListing::validator($request);
+            if ($validator->fails()) {
+                return redirect(url('/admin/pages/activity-logs'))->withErrors($validator)
+                    ->withInput(array_filter($request->only(['from_date', 'to_date', 'user_id', 'action_code']), 'is_string'));
+            }
+            $data['activityFilters'] = $validator->validated();
+            $data['activityFilterOptions'] = ActivityLogListing::options();
+            $data['activityLogs'] = ActivityLogListing::paginate($data['activityFilters'], 30);
         }
         if ($section === 'admin' && $path === 'index') {
             $period = PeriodRange::normalize($request->query('period', 'month'));
@@ -154,7 +164,7 @@ class UiController extends Controller
             $data['dashboardResolvedCount'] = $data['dashboardCounts']['resolved'] ?? 0;
             $data['dashboardInProgressCount'] = $data['dashboardCounts']['in_progress'] ?? 0;
             $data['weeklyTicketCount'] = $data['dashboardTotal'];
-            $data['recentTickets'] = Ticket::with(['room.building', 'assignee', 'category'])
+            $data['recentTickets'] = Ticket::with(['room.building', 'campus:id,name', 'assignee', 'category'])
                 ->whereBetween('created_at', [$periodStart, $periodEnd])
                 ->when($campusId, fn ($query) => $query->where('campus_id', $campusId))
                 ->latest()->take(6)->get();
@@ -162,7 +172,10 @@ class UiController extends Controller
                 ->withCount(['tickets as tickets_count' => fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])->when($campusId, fn ($query) => $query->where('campus_id', $campusId))])
                 ->whereHas('tickets', fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])->when($campusId, fn ($query) => $query->where('campus_id', $campusId)))
                 ->orderByDesc('tickets_count')->take(5)->get();
-            $data['dashboardBuildings'] = Building::with(['rooms.tickets' => fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])])
+            $data['dashboardBuildings'] = Building::with([
+                'campus:id,name',
+                'rooms.tickets' => fn ($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd]),
+            ])
                 ->when($campusId, fn ($query) => $query->where('campus_id', $campusId))
                 ->withCount('rooms')->orderBy('code')->get();
         }
@@ -255,7 +268,7 @@ class UiController extends Controller
                 $ticketQuery->whereBetween('created_at', PeriodRange::bounds($period));
             }
             match ($focus) {
-                'today' => $ticketQuery->whereDate('created_at', today()),
+                'today' => $ticketQuery->whereBetween('created_at', PeriodRange::bounds('day')),
                 'unassigned' => $ticketQuery->pendingAssignment(),
                 'assigned' => $ticketQuery->where('status', 'assigned'),
                 'in_progress' => $ticketQuery->where('status', 'in_progress'),
@@ -272,7 +285,7 @@ class UiController extends Controller
                 'in_progress' => (clone $campusTickets)->where('status', 'in_progress')->count(),
                 'rejected' => (clone $campusTickets)->where('status', 'rejected')->count(),
                 'completed_month' => (clone $campusTickets)->whereIn('status', ['resolved', 'closed'])
-                    ->whereMonth('resolved_at', now()->month)->whereYear('resolved_at', now()->year)->count(),
+                    ->whereBetween('resolved_at', PeriodRange::bounds('month'))->count(),
             ];
             $data['incidentEquipmentLabels'] = Ticket::query()
                 ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
@@ -281,7 +294,7 @@ class UiController extends Controller
                 ->orderBy('name')->get(['code', 'name']);
         }
         if ($section === 'admin' && $path === 'pages/notifications') {
-            $data['notifications'] = $user->notifications()->latest()->get();
+            $data['notifications'] = $user->activityNotifications()->latest()->get();
             $data['notificationGroups'] = $this->groupNotifications($data['notifications']);
             $ticketIds = $data['notifications']
                 ->map(fn($notification) => $notification->data['ticket_id'] ?? null)
@@ -312,6 +325,7 @@ class UiController extends Controller
         if ($section === 'admin' && in_array($path, ['pages/ticket-detail', 'pages/ticket-review'], true)) {
             $data['ticket'] = Ticket::with(['room.building', 'room.equipment', 'category', 'reporter', 'assignee', 'reportAttachments', 'repairAttachments', 'logs.user', 'schedules'])
                 ->findOrFail($request->integer('ticket'));
+            $data['staffTicketNote'] = $this->staffTicketNote($data['ticket']);
             if ($path === 'pages/ticket-detail') {
                 $staffQuery = User::where('role', 'staff')->where('is_deleted', false)
                     ->whereHas('campuses', fn ($campuses) => $campuses->whereKey($data['ticket']->campus_id));
@@ -338,8 +352,8 @@ class UiController extends Controller
                 ->pluck('room_id')->unique();
             $data['maintenanceRooms']->each(function (Room $room) use ($lastMaintenances, $roomsWithActiveMaintenance): void {
                 $last = $lastMaintenances->get($room->id)?->last_completed_at;
-                $lastAt = $last ? Carbon::parse($last) : null;
-                $days = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(today()) : null;
+                $lastAt = $last ? Carbon::parse($last)->setTimezone(VietnamTime::ZONE) : null;
+                $days = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(VietnamTime::today()) : null;
                 $room->setAttribute('last_maintenance_at', $lastAt);
                 $room->setAttribute('days_since_maintenance', $days);
                 $room->setAttribute('days_overdue', $days === null ? null : max(0, $days - (int) $room->maintenance_interval_days));
@@ -350,18 +364,23 @@ class UiController extends Controller
             $data['maintenanceBuildings'] = $request->user()->canAccessPermission('maintenance.create')
                 ? $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values() : collect();
             $filters = $request->validate([
+                'history_campus_id' => ['nullable', 'integer'],
                 'room_id' => ['nullable', 'integer'],
                 'building_id' => ['nullable', 'integer'],
+                'floor' => ['nullable', Rule::in([...range(0, 99), 'unknown'])],
                 'staff_id' => ['nullable', 'integer'],
                 'status' => ['nullable', 'in:scheduled,in_progress,pending_review,completed,cancelled'],
                 'date_from' => ['nullable', 'date'],
                 'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
             ]);
             $roomFilter = $filters['room_id'] ?? null;
+            $historyCampusFilter = $selectedCampusId === null ? ($filters['history_campus_id'] ?? null) : null;
             $buildingFilter = $filters['building_id'] ?? null;
+            $floorFilter = $filters['floor'] ?? null;
             $staffFilter = $filters['staff_id'] ?? null;
             $statusFilter = $filters['status'] ?? null;
             abort_if($roomFilter && ! $data['maintenanceRooms']->contains('id', (int) $roomFilter), 404);
+            abort_if($historyCampusFilter !== null && ! $accessibleCampusIds->contains((int) $historyCampusFilter), 404);
             abort_if($buildingFilter && ! $data['maintenanceRooms']->pluck('building.id')->contains((int) $buildingFilter), 404);
             $data['maintenanceRoomFilter'] = $roomFilter ? (int) $roomFilter : null;
             $data['maintenanceStaff'] = $request->user()->canAccessPermission('maintenance.create') ? User::with('campuses:id,name')->where('role', 'staff')
@@ -378,12 +397,17 @@ class UiController extends Controller
             $data['maintenanceFilterBuildings'] = $data['maintenanceRooms']->pluck('building')->filter()->unique('id')->sortBy('name')->values();
             $data['maintenanceFilterStaff'] = $accessibleStaff;
             $data['maintenanceFilters'] = [
+                'history_campus_id' => $historyCampusFilter,
                 'room_id' => $roomFilter, 'building_id' => $buildingFilter, 'staff_id' => $staffFilter,
+                'floor' => $floorFilter,
                 'status' => $statusFilter, 'date_from' => $filters['date_from'] ?? null, 'date_to' => $filters['date_to'] ?? null,
             ];
-            $data['maintenanceVisits'] = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name'])
+            $data['maintenanceVisits'] = MaintenanceVisit::with(['campus:id,name', 'room:id,floor', 'staff:id,name', 'staffMembers:id,name'])
+                ->when($historyCampusFilter, fn ($query) => $query->where('campus_id', $historyCampusFilter))
                 ->when($roomFilter, fn ($query) => $query->where('room_id', $roomFilter))
-                ->when($buildingFilter, fn ($query) => $query->whereHas('room', fn ($room) => $room->where('building_id', $buildingFilter)))
+                ->when($buildingFilter || $floorFilter !== null, fn ($query) => $query->whereHas('room', fn ($room) => $room
+                    ->when($buildingFilter, fn ($room) => $room->where('building_id', $buildingFilter))
+                    ->when($floorFilter !== null, fn ($room) => $room->where('floor', $floorFilter === 'unknown' ? null : (int) $floorFilter))))
                 ->when($staffFilter, fn ($query) => $query->where(fn ($assigned) => $assigned->where('staff_id', $staffFilter)
                     ->orWhereHas('staffMembers', fn ($members) => $members->where('users.id', $staffFilter))))
                 ->when($statusFilter, fn ($query) => $query->where('status', $statusFilter))
@@ -398,7 +422,7 @@ class UiController extends Controller
                 ->whereIn('campus_id', $accessibleCampusIds)
                 ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
                 ->findOrFail($visitId);
-            $batchQuery = MaintenanceVisit::with(['staff:id,name', 'staffMembers:id,name'])
+            $batchQuery = MaintenanceVisit::with(['room:id,floor', 'staff:id,name', 'staffMembers:id,name'])
                 ->where('campus_id', $data['maintenanceVisit']->campus_id);
             $data['maintenanceBatchVisits'] = $data['maintenanceVisit']->batch_id
                 ? $batchQuery->where('batch_id', $data['maintenanceVisit']->batch_id)->orderBy('building_name')->orderBy('room_name')->get()
@@ -415,12 +439,13 @@ class UiController extends Controller
             $data['maintenanceStaff'] = $canCreateMaintenance ? User::with('campuses:id,name')->where('role', 'staff')->where('is_deleted', false)
                 ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $accessibleCampusIds))
                 ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view')) : collect();
-            $data['maintenanceCalendarEvents'] = $canViewMaintenance ? MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name'])
-                ->where('starts_at', '>=', now()->subMonths(6))->orderBy('starts_at')->get()
+            $data['maintenanceCalendarEvents'] = $canViewMaintenance ? MaintenanceVisit::with(['campus:id,name', 'room:id,floor', 'staff:id,name', 'staffMembers:id,name'])
+                ->where('starts_at', '>=', VietnamTime::now()->subMonths(6))->orderBy('starts_at')->get()
                 ->map(fn (MaintenanceVisit $visit) => [
                     'id' => $visit->id, 'date' => $visit->starts_at->format('Y-m-d'),
                     'time' => ($visit->starts_at->format('H:i:s') === '00:00:00' && $visit->ends_at->format('H:i:s') >= '23:59:59') ? 'Cả ngày' : $visit->starts_at->format('H:i'), 'title' => $visit->title,
                     'room' => $visit->room_name, 'building' => $visit->building_name,
+                    'location_label' => $visit->locationLabel(),
                     'staff_name' => $visit->staffMembers->pluck('name')->join(', ') ?: $visit->staff?->name, 'campus_name' => $visit->campus?->name,
                     'status' => $visit->status,
                 ])->values() : collect();
@@ -466,8 +491,8 @@ class UiController extends Controller
             $data['scheduleCounts'] = [
                 'today' => TicketSchedule::where('status', '!=', 'cancelled')
                     ->when($selectedCampusId, fn ($query) => $query->whereHas('ticket', fn ($tickets) => $tickets->where('campus_id', $selectedCampusId)))
-                    ->whereDate('starts_at', today())->count()
-                    + MaintenanceVisit::where('status', '!=', 'cancelled')->whereDate('starts_at', today())->count(),
+                    ->whereDate('starts_at', VietnamTime::today())->count()
+                    + MaintenanceVisit::where('status', '!=', 'cancelled')->whereDate('starts_at', VietnamTime::today())->count(),
                 'unassigned' => Ticket::when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
                     ->pendingAssignment()
                     ->whereDoesntHave('schedules', fn($query) => $query->where('status', '!=', 'cancelled'))
@@ -475,8 +500,8 @@ class UiController extends Controller
                 'staff' => \App\Models\User::where('role', 'staff')->where('is_deleted', false)->count(),
                 'completed_today' => Ticket::whereIn('status', ['resolved', 'closed'])
                     ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
-                    ->whereDate('resolved_at', today())->count()
-                    + MaintenanceVisit::where('status', 'completed')->whereDate('completed_at', today())->count(),
+                    ->whereBetween('resolved_at', PeriodRange::bounds('day'))->count()
+                    + MaintenanceVisit::where('status', 'completed')->whereBetween('completed_at', PeriodRange::bounds('day'))->count(),
             ];
         }
         if ($section === 'admin' && $path === 'pages/categories') {
@@ -484,8 +509,7 @@ class UiController extends Controller
         }
         if ($section === 'admin' && $path === 'pages/users') {
             $data['users'] = User::whereIn('role', ['student', 'teacher'])->withCount('reportedTickets')->orderBy('name')->get();
-            $data['monthlyTicketCount'] = Ticket::whereMonth('created_at', now()->month)
-                ->whereYear('created_at', now()->year)
+            $data['monthlyTicketCount'] = Ticket::whereBetween('created_at', PeriodRange::bounds('month'))
                 ->whereHas('reporter', fn($query) => $query->whereIn('role', ['student', 'teacher']))
                 ->count();
         }
@@ -567,7 +591,7 @@ class UiController extends Controller
             $data['tickets'] = $ticketQuery->latest()->paginate(15)->withQueryString();
         }
         if ($section === 'customer' && $path === 'notifications') {
-            $data['notifications'] = $user->notifications()->latest()->get();
+            $data['notifications'] = $user->activityNotifications()->latest()->get();
             $data['notificationGroups'] = $this->groupNotifications($data['notifications']);
         }
         if ($section === 'customer' && $path === 'ticket-detail') {
@@ -598,22 +622,22 @@ class UiController extends Controller
             }
             $data['tickets'] = $tickets->latest()->get();
             $data['ticketCounts'] = $ticketCounts->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
-            $data['todaySchedules'] = $todaySchedules->whereDate('starts_at', today())->get();
+            $data['todaySchedules'] = $todaySchedules->whereDate('starts_at', VietnamTime::today())->get();
 
             $calendarPeriod = $request->query('period') === 'week' ? 'week' : 'month';
             $monthInput = $request->query('month');
             $calendarMonth = is_string($monthInput) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $monthInput)
-                ? Carbon::createFromFormat('!Y-m', $monthInput)
-                : now()->startOfMonth();
-            $calendarMonth = $calendarMonth ?: now()->startOfMonth();
+                ? Carbon::createFromFormat('!Y-m', $monthInput, VietnamTime::ZONE)
+                : VietnamTime::now()->startOfMonth();
+            $calendarMonth = $calendarMonth ?: VietnamTime::now()->startOfMonth();
             $selectedDateInput = $request->query('day');
             $selectedDate = is_string($selectedDateInput) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $selectedDateInput)
-                ? Carbon::createFromFormat('!Y-m-d', $selectedDateInput)
+                ? Carbon::createFromFormat('!Y-m-d', $selectedDateInput, VietnamTime::ZONE)
                 : null;
             if (!$selectedDate) {
                 $selectedDate = $calendarPeriod === 'week'
-                    ? today()->toImmutable()
-                    : ($calendarMonth->isSameMonth(today()) ? today()->toImmutable() : $calendarMonth->copy());
+                    ? VietnamTime::today()->toImmutable()
+                    : ($calendarMonth->isSameMonth(VietnamTime::today()) ? VietnamTime::today()->toImmutable() : $calendarMonth->copy());
             }
             if ($calendarPeriod === 'week') {
                 $calendarStart = $selectedDate->copy()->startOfWeek(Carbon::MONDAY);
@@ -621,7 +645,7 @@ class UiController extends Controller
                 $calendarMonth = $selectedDate->copy()->startOfMonth();
             } else {
                 if ($selectedDate->format('Y-m') !== $calendarMonth->format('Y-m')) {
-                    $selectedDate = $calendarMonth->isSameMonth(today()) ? today()->toImmutable() : $calendarMonth->copy();
+                    $selectedDate = $calendarMonth->isSameMonth(VietnamTime::today()) ? VietnamTime::today()->toImmutable() : $calendarMonth->copy();
                 }
                 $calendarStart = $calendarMonth->copy()->startOfMonth()->startOfWeek(Carbon::MONDAY);
                 $calendarEnd = $calendarMonth->copy()->endOfMonth()->endOfWeek(Carbon::SUNDAY);
@@ -670,9 +694,9 @@ class UiController extends Controller
         if ($section === 'staff' && $path === 'schedule') {
             $weekInput = $request->query('week');
             $weekDate = is_string($weekInput) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $weekInput)
-                ? Carbon::createFromFormat('!Y-m-d', $weekInput)
-                : today()->toImmutable();
-            $weekDate = $weekDate ?: today()->toImmutable();
+                ? Carbon::createFromFormat('!Y-m-d', $weekInput, VietnamTime::ZONE)
+                : VietnamTime::today()->toImmutable();
+            $weekDate = $weekDate ?: VietnamTime::today()->toImmutable();
             $weekStart = $weekDate->copy()->startOfWeek(Carbon::MONDAY);
             $weekEnd = $weekDate->copy()->endOfWeek(Carbon::SUNDAY);
 
@@ -703,7 +727,7 @@ class UiController extends Controller
             $data['weekDays'] = $weekDays;
         }
         if ($section === 'staff' && $path === 'notifications') {
-            $data['notifications'] = $user->notifications()->latest()->get();
+            $data['notifications'] = $user->activityNotifications()->latest()->get();
             $data['notificationGroups'] = $this->groupNotifications($data['notifications']);
             $accessibleTickets = Ticket::whereIn('id', $data['notificationGroups']->pluck('ticket_id')->filter());
             if ($user->role !== 'admin') $accessibleTickets->where('assigned_to_id', $user->id);
@@ -722,6 +746,30 @@ class UiController extends Controller
         }
     }
 
+    private function staffTicketNote(Ticket $ticket): ?array
+    {
+        if (! in_array($ticket->status, ['in_progress', 'resolved', 'closed'], true)) {
+            return null;
+        }
+
+        $logs = $ticket->logs->sortByDesc('id');
+        $reopened = $logs->firstWhere('to_status', 'reopened');
+        $canShowResult = in_array($ticket->status, ['resolved', 'closed'], true);
+        $log = $logs->first(fn ($item) => $item->id > ($reopened?->id ?? 0) && filled($item->note)
+            && (($canShowResult && $item->to_status === 'resolved')
+                || ($item->from_status === 'in_progress' && $item->to_status === 'in_progress'
+                    && $item->user?->role === 'staff')));
+
+        $currentResult = $canShowResult && filled($ticket->resolution_note)
+            && ($ticket->status === 'resolved' || ! $reopened || $ticket->resolved_at?->gt($reopened->created_at));
+        $note = $currentResult ? $ticket->resolution_note : $log?->note;
+
+        return filled($note) ? [
+            'label' => $currentResult || $log?->to_status === 'resolved' ? 'Ghi chú kết quả của nhân viên' : 'Ghi chú tiến độ của nhân viên',
+            'text' => $note,
+        ] : null;
+    }
+
     private function groupNotifications(Collection $notifications): Collection
     {
         return $notifications
@@ -735,6 +783,7 @@ class UiController extends Controller
 
                 return [
                     'latest' => $latest,
+                    'notice' => TicketActivity::displayPayload($latest->data),
                     'ticket_id' => $ticketId,
                     'count' => $items->count(),
                     'unread_count' => $items->whereNull('read_at')->count(),

@@ -69,7 +69,7 @@
             <div class="account-details-row">
                 <div><small>Vai trò</small><strong>{{ $roleLabels[$currentUser->role] ?? $currentUser->role }}</strong></div>
                 <div><small>Email xác thực</small><strong>{{ $currentUser->email_verified_at ? 'Đã xác thực' : 'Chưa xác thực' }}</strong></div>
-                <div><small>Ngày tham gia</small><strong>{{ $currentUser->created_at?->format('d/m/Y') ?? '—' }}</strong></div>
+                <div><small>Ngày tham gia</small><strong>{{ $currentUser->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y') ?? '—' }}</strong></div>
             </div>
             <div class="account-form-actions"><button class="button button-primary" type="submit"><i class="fa-regular fa-floppy-disk" aria-hidden="true"></i>Lưu tên hiển thị</button></div>
         </form>

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\VietnamScheduleDate;
 use App\Models\Concerns\ScopesToAccessibleCampuses;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -20,7 +21,7 @@ class MaintenanceVisit extends Model
 
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'started_at' => 'datetime',
+        return ['starts_at' => VietnamScheduleDate::class, 'ends_at' => VietnamScheduleDate::class, 'started_at' => 'datetime',
             'completed_at' => 'datetime', 'cancelled_at' => 'datetime',
             'submitted_at' => 'datetime', 'reviewed_at' => 'datetime'];
     }
@@ -31,4 +32,14 @@ class MaintenanceVisit extends Model
     public function staffMembers(): BelongsToMany { return $this->belongsToMany(User::class, 'maintenance_visit_user')->withTimestamps(); }
     public function attachments(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(MaintenanceVisitAttachment::class); }
     public function reviewer(): BelongsTo { return $this->belongsTo(User::class, 'reviewed_by_id'); }
+
+    public function locationLabel(): string
+    {
+        return implode(' · ', array_filter([
+            $this->campus?->name,
+            $this->building_name,
+            $this->room?->floorLabel(),
+            $this->room_name,
+        ], fn ($part) => filled($part)));
+    }
 }

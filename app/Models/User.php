@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Notifications\ChatActivity;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -10,6 +11,7 @@ use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use App\Models\Conversation;
 
 class User extends Authenticatable
@@ -26,6 +28,17 @@ class User extends Authenticatable
 
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
+
+    public function activityNotifications(): MorphMany
+    {
+        return $this->notifications()->where('type', '!=', ChatActivity::class)
+            ->where(fn ($query) => $query->whereNull('data->type')->orWhere('data->type', '!=', 'chat'));
+    }
+
+    public function unreadActivityNotifications(): MorphMany
+    {
+        return $this->activityNotifications()->whereNull('read_at');
+    }
 
     /**
      * The attributes that are mass assignable.

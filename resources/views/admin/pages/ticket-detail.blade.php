@@ -57,13 +57,13 @@ $currentScheduleDuration = $currentSchedule?->starts_at && $currentSchedule?->en
         ? (int) $currentSchedule->starts_at->diffInMinutes($currentSchedule->ends_at)
         : 60;
 $assignmentScheduledAt = $overdueInProgress
-    ? now()->addHour()->format('Y-m-d\\TH:i')
+    ? \App\Support\VietnamTime::now()->addHour()->format('Y-m-d\\TH:i')
     : $currentSchedule?->starts_at?->format('Y-m-d\\TH:i');
 @endphp
 
 <section class="page-title-row">
     <div>
-        <p class="eyebrow">PHIẾU SỰ CỐ · {{ $ticket->created_at->format('d/m/Y H:i') }}</p>
+        <p class="eyebrow">PHIẾU SỰ CỐ · {{ $ticket->created_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</p>
         <h1>{{ $ticket->title }}</h1>
         <p><a class="ticket-code" href="incidents">{{ $ticket->ticket_number }}</a> <span class="status-badge ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span></p>
     </div>
@@ -237,6 +237,9 @@ $stateMessage = $ticket->assignee
         @else
         <p class="evidence-empty">Nhân viên chưa gửi ảnh minh chứng sửa chữa.</p>
         @endif
+        @if($ticket->status !== 'resolved' && $staffTicketNote)
+            @include('admin.partials.ticket-staff-note')
+        @endif
     </article>
 </div>
 
@@ -298,8 +301,9 @@ $stateMessage = $ticket->assignee
         <article class="panel detail-panel ticket-review-actions" id="ticket-rework-panel">
             <p class="eyebrow">QUẢN LÝ XÁC NHẬN</p>
             <h2 class="section-heading">Kết quả sửa chữa</h2>
+            @include('admin.partials.ticket-staff-note')
             @if($ticket->repairAttachments->isNotEmpty())
-            <p>Kiểm tra ảnh minh chứng của nhân viên. Xác nhận để đóng phiếu, hoặc ghi rõ nội dung cần làm lại bên dưới.</p>
+            <p>Kiểm tra ghi chú và ảnh minh chứng. Xác nhận để đóng phiếu, hoặc ghi rõ nội dung cần làm lại bên dưới.</p>
             @if($currentUser->canAccessPermission('ticket.close'))
 <form class="ticket-close-inline-form" action="#" method="post" data-api-endpoint="/api/admin/tickets/{id}/close" data-success-message="Đã xác nhận hoàn thành và đóng phiếu.">
                 <button class="button button-primary" type="submit"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> Xác nhận hoàn thành</button>
@@ -327,7 +331,7 @@ $stateMessage = $ticket->assignee
                 @forelse($workflowEvents as $log)
                 <div class="history-item ticket-status-{{ str_replace('_', '-', $log->to_status) }}">
                     <i></i>
-                    <div><strong>{{ $statusLabels[$log->to_status] ?? $log->to_status }}</strong><span>{{ $log->user?->name ?? 'Hệ thống' }}@if($log->note) · {{ $log->note }}@endif</span><small>{{ $log->created_at->format('d/m/Y H:i') }}</small></div>
+                    <div><strong>{{ $statusLabels[$log->to_status] ?? $log->to_status }}</strong><span>{{ $log->user?->name ?? 'Hệ thống' }}@if($log->note) · {{ $log->note }}@endif</span><small>{{ $log->created_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</small></div>
                 </div>
                 @empty
                 <p>Chưa có lịch sử trạng thái.</p>
@@ -341,7 +345,7 @@ $stateMessage = $ticket->assignee
 @endsection
 
 @section('scripts')
-<script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261202-availability1') }}"></script>
+<script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261211-vn-time') }}"></script>
 <script src="{{ url('/admin/assets/js/api-client.js?v=20261113-required-assignment1') }}"></script>
 <script>
     const assignmentForm = document.querySelector('.assignment-form');

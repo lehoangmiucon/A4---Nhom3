@@ -208,11 +208,26 @@ Tổng quan · Helpdesk trường học
                                         <th>THAO T&#193;C</th>
                                     </tr>
                                 </thead>
-                                <tbody>@forelse($recentTickets as $ticket)
-<tr><td><a class="ticket-code" href="pages/ticket-detail?ticket={{ $ticket->id }}">{{ $ticket->ticket_number }}</a></td><td><span class="issue-title">{{ $ticket->title }}</span><span class="issue-sub">@include('shared.ticket-category-badge', ['category' => $ticket->category, 'label' => $ticket->equipment_label])</span></td><td>{{ $ticket->room?->name ?? $ticket->room_label }}</td><td><span class="person-cell">{{ $ticket->reporter_name }}</span></td><td><span class="status-badge ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span></td><td>{{ $ticket->created_at->format("H:i d/m") }}</td><td><a class="button button-secondary incident-detail-button" href="pages/ticket-detail?ticket={{ $ticket->id }}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Xem chi ti&#7871;t</a></td></tr>
-@empty
-<tr><td colspan="7">Chưa có phiếu sự cố.</td></tr>
-@endforelse</tbody>
+                                <tbody>
+                                    @forelse($recentTickets as $ticket)
+                                    <tr>
+                                        <td><a class="ticket-code" href="pages/ticket-detail?ticket={{ $ticket->id }}">{{ $ticket->ticket_number }}</a></td>
+                                        <td><span class="issue-title">{{ $ticket->title }}</span><span class="issue-sub">@include('shared.ticket-category-badge', ['category' => $ticket->category, 'label' => $ticket->equipment_label])</span></td>
+                                        <td>
+                                            {{ $ticket->room?->name ?? $ticket->room_label }}
+                                            @if($selectedCampusId === null && $ticket->campus)
+                                                <span class="dashboard-campus-label">{{ $ticket->campus->name }}</span>
+                                            @endif
+                                        </td>
+                                        <td><span class="person-cell">{{ $ticket->reporter_name }}</span></td>
+                                        <td><span class="status-badge ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span></td>
+                                        <td>{{ $ticket->created_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('H:i d/m') }}</td>
+                                        <td><a class="button button-secondary incident-detail-button" href="pages/ticket-detail?ticket={{ $ticket->id }}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Xem chi tiết</a></td>
+                                    </tr>
+                                    @empty
+                                    <tr><td colspan="7">Chưa có phiếu sự cố.</td></tr>
+                                    @endforelse
+                                </tbody>
                             </table>
                         </div>
                     </section>
@@ -245,7 +260,12 @@ Tổng quan · Helpdesk trường học
                                     <span class="location-card-copy">
                                         <span class="location-card-title"><span class="location-card-code">{{ $building->code }}</span><strong>{{ $building->name }}</strong></span>
                                         <span class="location-card-meter" role="progressbar" aria-label="Tỷ lệ phiếu chưa đóng tại {{ $building->name }}" aria-valuemin="0" aria-valuemax="{{ $maxOpenTickets }}" aria-valuenow="{{ $openTickets }}"><span style="width: {{ ($openTickets / $maxOpenTickets) * 100 }}%"></span></span>
-                                        <small>{{ $openTickets === 1 ? '1 phiếu chưa đóng' : $openTickets.' phiếu chưa đóng' }}</small>
+                                        <span class="location-card-meta">
+                                            @if($selectedCampusId === null && $building->campus)
+                                                <span class="dashboard-campus-label">{{ $building->campus->name }}</span>
+                                            @endif
+                                            <small>{{ $openTickets === 1 ? '1 phiếu chưa đóng' : $openTickets.' phiếu chưa đóng' }}</small>
+                                        </span>
                                     </span>
                                     <span class="location-card-total"><strong>{{ $openTickets }}</strong><small>phiếu</small></span>
                                 </a>

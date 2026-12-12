@@ -6,6 +6,7 @@ use App\Models\MaintenanceVisit;
 use App\Models\Room;
 use App\Models\User;
 use App\Notifications\TicketActivity;
+use App\Support\VietnamTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -18,7 +19,7 @@ class MaintenanceVisitController extends Controller
     public function options(Request $request): JsonResponse
     {
         $campusIds = $request->user()->accessibleCampusIds();
-        $selected = $request->input('campus_id');
+        $selected = $request->validate(['campus_id' => ['nullable', 'integer', 'min:1']])['campus_id'] ?? null;
         if ($selected && ! $campusIds->contains((int) $selected)) abort(403);
         $roomModels = Room::with('building.campus')->whereHas('building', fn ($query) =>
             $query->whereIn('campus_id', $campusIds)
@@ -34,13 +35,17 @@ class MaintenanceVisitController extends Controller
             ->pluck('room_id')->unique();
         $rooms = $roomModels->map(function (Room $room) use ($lastMaintenances, $activeRoomIds): array {
             $last = $lastMaintenances->get($room->id)?->last_completed_at;
-            $lastAt = $last ? Carbon::parse($last) : null;
-            $daysSince = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(today()) : null;
+            $lastAt = $last ? Carbon::parse($last)->setTimezone(VietnamTime::ZONE) : null;
+            $daysSince = $lastAt ? (int) $lastAt->startOfDay()->diffInDays(VietnamTime::today()) : null;
             $interval = (int) $room->maintenance_interval_days;
             $maintenanceDue = ! $activeRoomIds->contains($room->id)
                 && ($daysSince === null || $daysSince >= $interval);
             return [
                 'id' => $room->id, 'name' => $room->name, 'campus_id' => $room->building->campus_id,
+                'campus_name' => $room->building->campus?->name,
+                'building_id' => $room->building_id, 'building_name' => $room->building->name,
+                'floor' => $room->floor, 'floor_label' => $room->floorLabel(),
+                'location_label' => $room->locationLabel().' · '.$room->name,
                 'maintenance_interval_days' => $interval,
                 'last_maintenance_at' => $lastAt?->format('Y-m-d'),
                 'days_since_maintenance' => $daysSince,
@@ -50,7 +55,8 @@ class MaintenanceVisitController extends Controller
             ];
         })->values();
         $staff = User::with('campuses:id,name')->where('role', 'staff')->where('is_deleted', false)
-            ->whereHas('campuses', fn ($query) => $query->whereIn('campuses.id', $campusIds))
+            ->whereHas('campuses', fn ($query) => $query->whereIn('campuses.id', $campusIds)
+                ->when($selected, fn ($campuses) => $campuses->whereKey((int) $selected)))
             ->orderBy('name')->get()->filter(fn (User $member) => $member->canAccessPermission('work.schedule.view'))
             ->map(fn (User $member) => [
                 'id' => $member->id, 'name' => $member->name,
@@ -65,19 +71,22 @@ class MaintenanceVisitController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
-        $query = MaintenanceVisit::with(['campus:id,name', 'staff:id,name', 'staffMembers:id,name', 'attachments.uploader:id,name', 'reviewer:id,name']);
+        $query = MaintenanceVisit::with(['campus:id,name', 'room:id,floor', 'staff:id,name', 'staffMembers:id,name', 'attachments.uploader:id,name', 'reviewer:id,name']);
         if ($request->user()->role === 'staff') {
             $query->where(fn ($q) => $q->where('staff_id', $request->user()->id)
                 ->orWhereHas('staffMembers', fn ($members) => $members->where('users.id', $request->user()->id)));
         }
         if (! empty($filters['from'])) $query->whereDate('starts_at', '>=', $filters['from']);
         if (! empty($filters['to'])) $query->whereDate('starts_at', '<=', $filters['to']);
-        return response()->json($query->orderBy('starts_at')->paginate($filters['per_page'] ?? 50));
+        $visits = $query->orderBy('starts_at')->paginate($filters['per_page'] ?? 50)
+            ->through(fn (MaintenanceVisit $visit) => $visit->setAttribute('location_label', $visit->locationLabel()));
+        return response()->json($visits);
     }
 
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
+            'campus_id' => ['nullable', 'integer', 'min:1'],
             'room_id' => ['nullable', 'required_without:room_ids', 'integer', 'exists:rooms,id'],
             'room_ids' => ['nullable', 'required_without:room_id', 'array', 'min:1'],
             'room_ids.*' => ['integer', 'distinct', 'exists:rooms,id'],
@@ -102,7 +111,7 @@ class MaintenanceVisitController extends Controller
             }
             abort_unless($room->building->campus?->is_active, 422, 'Cơ sở đã tạm dừng.');
         }
-        $selected = $request->input('campus_id');
+        $selected = $data['campus_id'] ?? null;
         if (! $selected && $request->hasSession()) $selected = $request->session()->get('admin_campus_id');
         if ($selected && (int) $selected !== $campusId) {
             throw ValidationException::withMessages(['room_ids' => 'Các phòng phải thuộc cơ sở đang chọn.']);
@@ -115,10 +124,10 @@ class MaintenanceVisitController extends Controller
             }
         }
         if (! empty($data['starts_on'])) {
-            $start = Carbon::parse($data['starts_on'])->startOfDay();
+            $start = VietnamTime::schedule($data['starts_on'])->startOfDay();
             $end = $start->copy()->endOfDay();
         } else {
-            $start = Carbon::parse($data['starts_at']);
+            $start = VietnamTime::schedule($data['starts_at']);
             $end = $start->copy()->addMinutes((int) $data['duration_minutes']);
         }
         $batchId = (string) Str::uuid();

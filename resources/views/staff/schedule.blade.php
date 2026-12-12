@@ -6,10 +6,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Lịch làm việc · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
     <link rel="stylesheet" href="assets/css/schedule-week.css?v=20261203-maintenance-photos1">
 </head>
 <body class="staff-role-page role-page staff-week-page">
@@ -32,7 +33,7 @@
                     <h2>Tuần {{ $weekStart->format('d/m') }} – {{ $weekEnd->format('d/m/Y') }}</h2>
                     <p>{{ $schedules->count() }} lịch trong tuần này</p>
                 </div>
-                <a class="staff-week-today" href="{{ url('/staff/schedule') }}?week={{ today()->format('Y-m-d') }}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Tuần này</a>
+                <a class="staff-week-today" href="{{ url('/staff/schedule') }}?week={{ \App\Support\VietnamTime::today()->format('Y-m-d') }}"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i> Tuần này</a>
             </div>
 
             <nav class="staff-week-nav" aria-label="Chuyển tuần">

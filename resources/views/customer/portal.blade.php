@@ -7,10 +7,11 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="theme-color" content="#f3f7fb">
     <title>Gửi báo cáo sự cố · Helpdesk trường học</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="{{ url('/customer/assets/css/customer.css?v=20261104-dashboard2') }}">
     <link rel="stylesheet" href="{{ url('/customer/assets/css/account.css?v=20261103-responsive1') }}">
-    <link rel="stylesheet" href="{{ url('/customer/assets/css/portal.css?v=20261106-cleanup1') }}">
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261110-custom-select1') }}">
+    <link rel="stylesheet" href="{{ url('/customer/assets/css/portal.css?v=20261209-room-picker') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav') }}">
 </head>
 <body class="report-portal customer-role-page role-page">
     @include('customer.partials.topbar')
@@ -55,7 +56,7 @@
                         <span class="location-mode-icon" aria-hidden="true">⌖</span>
                         <div>
                             <h3 id="location-heading">Chọn vị trí phòng học</h3>
-                            <p>Quét mã QR tại phòng để điền vị trí tự động, hoặc chọn tòa nhà và phòng trong danh sách.</p>
+                            <p>Chọn cơ sở và tòa nhà, rồi lọc theo tầng để tìm phòng nhanh hơn.</p>
                         </div>
                     </div>
                     <div class="qr-room-notice" id="qr-detected" role="status" hidden>
@@ -63,25 +64,28 @@
                         <span><strong>Đã nhận diện phòng từ mã QR</strong><small id="qr-location-name"></small></span>
                         <span class="qr-verified">Đã xác nhận</span>
                     </div>
-                    <p class="room-instruction" id="room-instruction">Quét mã QR tại phòng để tự điền vị trí. Nếu chưa quét mã, hãy chọn tòa nhà và phòng bên dưới.</p>
+                    <p class="room-instruction" id="room-instruction">Quét mã QR tại phòng để tự điền vị trí.</p>
                     <div class="report-fields report-location-fields">
                         <div class="report-field">
-                            <label for="building">Tòa nhà <b>*</b></label>
-                            <select id="building" name="building" required disabled>
-                                <option value="">Đang tải danh sách tòa nhà…</option>
-                                @foreach($buildings as $building)
-                                    <option value="{{ $building->id }}" data-code="{{ $building->code }}" data-campus-id="{{ $building->campus_id }}">{{ $building->campus?->name ? $building->campus->name . ' · ' : '' }}{{ $building->name }}</option>
-                                @endforeach
-                            </select>
-                            <input type="hidden" id="building-code" name="building_code">
+                            <label for="report-campus">Cơ sở <b>*</b></label>
+                            <select id="report-campus" required disabled><option value="">Đang tải danh sách cơ sở…</option></select>
                             <input type="hidden" id="campus-id" name="campus_id">
+                        </div>
+                        <div class="report-field">
+                            <label for="building">Tòa nhà <b>*</b></label>
+                            <select id="building" name="building" required disabled><option value="">Chọn cơ sở trước</option></select>
+                            <input type="hidden" id="building-code" name="building_code">
+                        </div>
+                        <div class="report-field">
+                            <label for="report-floor">Tầng</label>
+                            <select id="report-floor" disabled><option value="">Chọn tòa nhà trước</option></select>
                         </div>
                         <div class="report-field">
                             <label for="room">Phòng học <b>*</b></label>
                             <select id="room" name="room" required disabled><option value="">Chọn tòa nhà trước</option></select>
                             <input type="hidden" id="room-id" name="room_id">
                             <input type="hidden" id="room-code" name="room_code">
-                            <small id="room-context" class="room-context" hidden></small>
+                            <small id="room-context" class="room-context" role="status" hidden></small>
                         </div>
                     </div>
                 </section>
@@ -135,7 +139,7 @@
 
         <footer class="report-footer">Helpdesk trường học <span>·</span> Hỗ trợ thiết bị và cơ sở vật chất</footer>
     </main>
-    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261127-ai1') }}"></script>
+    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261209-room-picker') }}"></script>
     <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261104-preview1') }}"></script>
     <script src="{{ url('/admin/assets/js/api-client.js?v=20261113-duplicate-red1') }}"></script>
 </body>

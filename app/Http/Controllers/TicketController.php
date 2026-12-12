@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\VietnamTime;
 use App\Models\Building;
 use App\Models\ActivityLog;
 use App\Models\Room;
@@ -33,9 +34,14 @@ class TicketController extends Controller
 
     public function room(string $code): JsonResponse
     {
-        $room = Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name', 'equipment'])
-            ->where(fn ($query) => $query->where('qr_code', $code)->orWhere('code', $code))
-            ->firstOrFail();
+        $query = Room::with(['building:id,code,name,campus_id', 'building.campus:id,code,name', 'equipment']);
+        $room = (clone $query)->where('qr_code', $code)->first();
+        if (! $room) {
+            $matches = $query->where('code', $code)->limit(2)->get();
+            abort_if($matches->count() > 1, 409, 'Mã phòng cũ bị trùng. Vui lòng quét lại mã QR mới của phòng.');
+            $room = $matches->first();
+        }
+        abort_if(! $room, 404);
         return response()->json(['data' => $room]);
     }
 
@@ -84,7 +90,7 @@ class TicketController extends Controller
             }
 
             $ticket = Ticket::create([
-                'ticket_number' => 'HD-' . now()->format('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3))),
+                'ticket_number' => 'HD-' . VietnamTime::now()->format('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3))),
                 'reporter_id' => $request->user()->id,
                 'reporter_name' => $request->user()->name,
                 'reporter_email' => $request->user()->email,
@@ -116,18 +122,19 @@ class TicketController extends Controller
             ]);
         }
         $ticket = $reportResult['ticket'];
-        app(ChatConversationService::class)->notifyTicketCreated($ticket);
-        $campusName = $ticket->campus?->name ?? 'cơ sở';
+        $campusName = trim($ticket->campus?->name ?? '');
+        $campusTitle = $campusName === '' ? '' : $campusName . ' · ';
+        $campusLocation = $campusName === '' ? '' : ' tại ' . $campusName;
 
         $payload = [
             'ticket_id' => $ticket->id,
             'ticket_number' => $ticket->ticket_number,
             'campus_id' => $ticket->campus_id,
             'campus_name' => $campusName,
-            'notification_title' => 'Cơ sở ' . $campusName . ' · Có báo cáo mới',
+            'notification_title' => $campusTitle . 'Có báo cáo mới',
             'title' => $ticket->title,
             'status' => 'new',
-            'message' => ($request->user()->role === 'teacher' ? 'Báo cáo ưu tiên cao' : 'Báo cáo mới') . ' tại cơ sở ' . $campusName . ' cần tiếp nhận · ' . $ticket->ticket_number . ' · ' . $ticket->title,
+            'message' => ($request->user()->role === 'teacher' ? 'Báo cáo ưu tiên cao' : 'Báo cáo mới') . $campusLocation . ' cần tiếp nhận · ' . $ticket->ticket_number . ' · ' . $ticket->title,
         ];
         $managers = User::query()
             ->where('role', 'admin')
@@ -443,7 +450,7 @@ class TicketController extends Controller
     {
         $data = $request->validate([
             'staff_id' => ['required', 'integer', Rule::exists('users', 'id')->where('role', 'staff')->where('is_deleted', 0)],
-            'scheduled_at' => ['required', 'date', 'after_or_equal:now'],
+            'scheduled_at' => ['required', 'date'],
             'duration_minutes' => ['nullable', 'integer', 'min:15', 'max:480', 'multiple_of:15'],
             'note' => ['required', 'string', 'max:2000'],
             'schedule_id' => ['nullable', 'integer', Rule::exists('ticket_schedules', 'id')->where('ticket_id', $ticket->id)],
@@ -452,6 +459,10 @@ class TicketController extends Controller
             'scheduled_at.required' => 'Vui lòng chọn ngày và giờ xử lý.',
             'note.required' => 'Vui lòng nhập ghi chú phân công.',
         ]);
+        $start = VietnamTime::schedule($data['scheduled_at']);
+        if ($start->lt(VietnamTime::now())) {
+            throw ValidationException::withMessages(['scheduled_at' => 'Thời gian xử lý phải từ hiện tại trở đi.']);
+        }
         $assignedStaff = User::findOrFail($data['staff_id']);
         foreach (['work.ticket.view', 'work.ticket.update', 'work.schedule.view', 'work.schedule.acknowledge'] as $permission) {
             if (! $assignedStaff->canAccessPermission($permission)) {
@@ -485,7 +496,7 @@ class TicketController extends Controller
                 $selectedSchedule = null;
                 $data['schedule_id'] = null;
             } else {
-                abort_if($selectedSchedule->starts_at?->lt(today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể thay đổi phân công.');
+                abort_if($selectedSchedule->starts_at?->lt(VietnamTime::today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể thay đổi phân công.');
             }
         }
         abort_unless(in_array($ticket->status, ['new', 'reopened', 'assigned'], true) || $overdueReassignment, 422, 'Chỉ có thể phân công phiếu đang chờ tiếp nhận hoặc phiếu đang xử lý đã quá giờ.');
@@ -494,7 +505,7 @@ class TicketController extends Controller
         $scheduleTimeChanged = filled($data['scheduled_at'] ?? null)
             && (! $selectedSchedule
                 || ! $selectedSchedule->starts_at
-                || ! $selectedSchedule->starts_at->equalTo(\Illuminate\Support\Carbon::parse($data['scheduled_at'])));
+                || ! $selectedSchedule->starts_at->equalTo($start));
         $durationChanged = isset($data['duration_minutes']) && $selectedSchedule?->ends_at
             && (int) $selectedSchedule->starts_at->diffInMinutes($selectedSchedule->ends_at) !== (int) $data['duration_minutes'];
         $acknowledgedScheduleIsBeingChanged = $selectedSchedule?->status === 'acknowledged'
@@ -504,12 +515,11 @@ class TicketController extends Controller
             ->where('status', 'acknowledged')
             ->whereNull('cancelled_at')
             ->where(function ($query) {
-                $query->whereNull('ends_at')->orWhere('ends_at', '>=', now());
+                $query->whereNull('ends_at')->orWhere('ends_at', '>=', VietnamTime::now());
             })
             ->exists())) {
             abort(422, 'Nhân viên đã xác nhận đang trên đường. Hãy hủy lịch đã xác nhận trước khi phân công lại.');
         }
-        $start = \Illuminate\Support\Carbon::parse($data['scheduled_at']);
         $previousDuration = $selectedSchedule?->ends_at && $selectedSchedule?->starts_at
             ? (int) $selectedSchedule->starts_at->diffInMinutes($selectedSchedule->ends_at)
             : 60;
@@ -522,7 +532,7 @@ class TicketController extends Controller
             $candidateSlots = [[$start, $end]];
             if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
                 $ticket->schedules()->where('status', '!=', 'cancelled')
-                    ->whereDate('starts_at', '>=', today())->get()
+                    ->where('starts_at', '>=', VietnamTime::today())->get()
                     ->each(function (TicketSchedule $schedule) use (&$candidateSlots, $data): void {
                         if ((int) $schedule->id === (int) ($data['schedule_id'] ?? 0)) return;
                         $slotStart = $schedule->starts_at;
@@ -544,7 +554,7 @@ class TicketController extends Controller
             $ticket->update(['assigned_to_id' => $data['staff_id'], 'status' => $nextStatus]);
             if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
                 $ticket->schedules()->where('status', '!=', 'cancelled')
-                    ->whereDate('starts_at', '>=', today())->get()
+                    ->where('starts_at', '>=', VietnamTime::today())->get()
                     ->each(fn (TicketSchedule $schedule) => $schedule->update(['staff_id' => $data['staff_id']]));
             }
             if ($oldStatus !== $nextStatus || (int) $previousStaffId !== (int) $data['staff_id'] || $scheduleTimeChanged) TicketLog::create(['ticket_id' => $ticket->id, 'user_id' => $request->user()->id, 'from_status' => $oldStatus, 'to_status' => $nextStatus, 'note' => $data['note'] ?? 'Quản lý đã phân công nhân viên.']);
@@ -562,13 +572,8 @@ class TicketController extends Controller
                     'note' => $data['note'] ?? null,
                 ])->save();
             }
-            app(ChatConversationService::class)->syncTicketAssignment(
-                $ticket,
-                $request->user(),
-                User::findOrFail($data['staff_id']),
-                $oldStatus !== 'assigned' || (int) $previousStaffId !== (int) $data['staff_id'],
-            );
-        });
+            app(ChatConversationService::class)->syncTicketAssignment($ticket, User::findOrFail($data['staff_id']));
+        }, 3);
         $payload = ['ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title, 'status' => $nextStatus, 'message' => 'Bạn được phân công xử lý phiếu.'];
         Notification::send(User::whereKey($data['staff_id'])->get(), new TicketActivity([...$payload, 'message' => empty($data['scheduled_at']) ? 'Bạn được phân công xử lý phiếu.' : 'Bạn được phân công và có lịch xử lý mới.']));
         if ($previousStaffId && (int) $previousStaffId !== (int) $data['staff_id']) {
@@ -621,7 +626,7 @@ class TicketController extends Controller
 
     public function cancelSchedule(Request $request, TicketSchedule $schedule): JsonResponse
     {
-        abort_if($schedule->starts_at?->lt(today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể hủy.');
+        abort_if($schedule->starts_at?->lt(VietnamTime::today()), 422, 'Lịch của ngày đã qua chỉ được xem, không thể hủy.');
         $data = $request->validate(['note' => ['nullable', 'string', 'max:1000']]);
         abort_unless($schedule->status !== 'cancelled', 422, 'Lịch này đã được hủy trước đó.');
         $ticket = $schedule->ticket;

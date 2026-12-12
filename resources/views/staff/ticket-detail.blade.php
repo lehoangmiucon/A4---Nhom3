@@ -6,9 +6,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Chi tiết phiếu {{ $ticket->ticket_number }} · Helpdesk</title>
-    <link rel="stylesheet" href="assets/css/staff.css?v=20261110-priority-labels1">
+    @include('shared.favicon')
+    <link rel="stylesheet" href="assets/css/staff.css?v=20261210-progress-blue">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
 </head>
 <body class="staff-role-page role-page">
@@ -35,7 +36,7 @@
                 <a class="staff-ticket-back" href="index">← Danh sách công việc</a>
                 <span class="role-kicker">CHI TIẾT PHIẾU · {{ $ticket->ticket_number }}</span>
                 <h1>{{ $ticket->title }}</h1>
-                <p>{{ $ticket->room?->building?->name ?? $ticket->building_label ?? 'Chưa có khu nhà' }} · {{ $ticket->room?->name ?? $ticket->room_label ?? 'Chưa có phòng' }} · Người báo: {{ $ticket->reporter?->name ?? $ticket->reporter_name }} · {{ $ticket->created_at->format('d/m/Y H:i') }}</p>
+                <p>{{ $ticket->room?->building?->name ?? $ticket->building_label ?? 'Chưa có khu nhà' }} · {{ $ticket->room?->name ?? $ticket->room_label ?? 'Chưa có phòng' }} · Người báo: {{ $ticket->reporter?->name ?? $ticket->reporter_name }} · {{ $ticket->created_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</p>
             </div>
         </section>
 
