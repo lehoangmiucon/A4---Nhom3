@@ -2,6 +2,10 @@
 
 @section('title', 'Thông tin tài khoản · Helpdesk')
 
+@push('styles')
+<link rel="stylesheet" href="{{ url('/shared/css/app-download.css?v=20261219-compact6') }}">
+@endpush
+
 @section('content')
 @include('shared.password-visibility-assets')
 @php
@@ -102,4 +106,5 @@
         </form>
     </section>
 </div>
+@include('shared.app-download')
 @endsection

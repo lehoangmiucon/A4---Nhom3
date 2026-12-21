@@ -13,6 +13,7 @@
   const building = form.querySelector('[data-maintenance-building]');
   const roomPicker = window.HelpdeskMaintenanceRoomPicker(form);
   const staffChecks = [...form.querySelectorAll('[name="staff_ids[]"]')];
+  const staffEmpty = form.querySelector('[data-maintenance-staff-empty]');
   const interval = form.elements.namedItem('maintenance_interval_days');
   const feedback = form.querySelector('[data-maintenance-feedback]');
   const base = new URL(window.HELPDESK_CONFIG?.appUrl || '/', location.origin).pathname.replace(/\/+$/, '');
@@ -21,12 +22,18 @@
   function filterStaff() {
     const first = selectedRooms()[0];
     const campus = first?.closest('label')?.dataset.campus || '';
+    let availableStaff = 0;
     staffChecks.forEach(input => {
       const label = input.closest('label');
       const visible = !!campus && input.dataset.campuses?.split(',').includes(campus);
       if (label) label.hidden = !visible;
       if (!visible) input.checked = false;
+      if (visible) availableStaff += 1;
     });
+    if (staffEmpty) {
+      staffEmpty.hidden = availableStaff > 0;
+      staffEmpty.textContent = campus ? 'Không có nhân viên phù hợp với cơ sở này.' : 'Chọn phòng để xem nhân viên phù hợp.';
+    }
   }
   function filterRooms() {
     roomPicker.setBuildings(building.value ? [building.value] : []);

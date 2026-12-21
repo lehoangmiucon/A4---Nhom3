@@ -7,6 +7,7 @@
     <title>Tài khoản nhân viên · Helpdesk</title>
     @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261110-account-avatar-picker1">
+    <link rel="stylesheet" href="{{ url('/shared/css/app-download.css?v=20261219-compact6') }}">
     <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
 @include('shared.password-visibility-assets')
 </head>
@@ -100,6 +101,7 @@
             </section>
         </div>
 
+        @include('shared.app-download')
         <footer class="role-footer">Thông tin tài khoản nhân viên Helpdesk</footer>
     </main>
 </div>

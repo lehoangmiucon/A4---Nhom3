@@ -8,7 +8,7 @@ Lịch phân công · Helpdesk trường học
 <style>.maintenance-room-list{border:1px solid #d2e1ef;border-radius:9px;padding:7px;max-height:130px;overflow:auto;display:grid;gap:2px}.maintenance-room-option{display:flex!important;align-items:center;gap:7px!important;padding:4px;font-weight:500!important}.maintenance-room-option[hidden]{display:none!important}.maintenance-room-option input{width:15px!important;min-width:15px!important;min-height:15px!important;padding:0!important}.maintenance-staff-list{border:1px solid #d2e1ef;border-radius:9px;padding:8px 10px;max-height:130px;overflow:auto;display:grid;gap:4px}.maintenance-staff-option{display:flex!important;flex-direction:row!important;align-items:center;gap:8px!important;font-weight:500!important;padding:4px}.maintenance-staff-option input{width:16px!important;min-width:16px!important;min-height:16px!important;padding:0!important}</style>
 <link rel="stylesheet" href="{{ url('/admin/assets/css/calendar-overflow.css?v=20261202-status1') }}">
 <link rel="stylesheet" href="{{ url('/admin/assets/css/schedule-availability.css?v=20261202-availability1') }}">
-<link rel="stylesheet" href="{{ url('/admin/assets/css/maintenance-modal.css?v=20261202-maintenance1') }}">
+<link rel="stylesheet" href="{{ url('/admin/assets/css/maintenance-modal.css?v=20261221-calendar-form1') }}">
 <link rel="stylesheet" href="{{ url('/admin/assets/css/maintenance-room-picker.css?v=20261211-multi-floor') }}">
 @endpush
 
@@ -88,20 +88,20 @@ Lịch phân công · Helpdesk trường học
                             <p class="modal-assignment-feedback" data-modal-feedback role="alert" hidden></p>
                         </section>
                         <section class="modal-assignment" data-modal-maintenance hidden>
-                            <div class="modal-assignment-heading"><span><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i></span><div><h3>Phân công bảo trì phòng</h3><p>Chọn dãy, nhiều phòng, nhân viên và chu kỳ. Ca áp dụng cả ngày đã chọn, không cần nhập giờ.</p></div></div>
+                            <div class="modal-assignment-heading"><span><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i></span><div><h3>Phân công bảo trì phòng</h3><p>Chọn tòa nhà, phòng và người phụ trách. Lịch áp dụng cho cả ngày đã chọn.</p></div></div>
                             <form id="calendar-maintenance-form"><div class="modal-assignment-grid">
-                                <label class="form-item"><span>Dãy / tòa nhà *</span><select data-maintenance-building required><option value="">Chọn dãy / tòa nhà</option>@foreach($maintenanceBuildings as $building)<option value="{{ $building->id }}">{{ $building->campus?->name }} · {{ $building->name }}</option>@endforeach</select></label>
+                                <label class="form-item maintenance-building-field"><span>Dãy / tòa nhà *</span><select data-maintenance-building required><option value="">Chọn dãy / tòa nhà</option>@foreach($maintenanceBuildings as $building)<option value="{{ $building->id }}">{{ $building->campus?->name }} · {{ $building->name }}</option>@endforeach</select></label>
                                 <div class="form-item maintenance-room-field">
                                     @include('admin.partials.maintenance-room-picker', ['floorControlId' => 'calendar-maintenance-floor', 'showCampus' => true])
                                 </div>
-                                <div class="form-item maintenance-staff-field"><span>Nhân viên kỹ thuật *</span><div class="maintenance-staff-list">@foreach($maintenanceStaff as $member)<label class="maintenance-staff-option"><input type="checkbox" name="staff_ids[]" value="{{ $member->id }}" data-campuses="{{ $member->campuses->pluck('id')->implode(',') }}">{{ $member->name }}</label>@endforeach</div></div>
+                                <div class="form-item maintenance-staff-field"><span>Nhân viên kỹ thuật *</span><div class="maintenance-staff-list">@foreach($maintenanceStaff as $member)<label class="maintenance-staff-option"><input type="checkbox" name="staff_ids[]" value="{{ $member->id }}" data-campuses="{{ $member->campuses->pluck('id')->implode(',') }}">{{ $member->name }}</label>@endforeach<p class="maintenance-staff-empty" data-maintenance-staff-empty>Chọn phòng để xem nhân viên phù hợp.</p></div></div>
                                 <label class="form-item"><span>Chu kỳ bảo trì (ngày) *</span><input name="maintenance_interval_days" type="number" min="30" max="3650" value="365" required></label>
                                 <label class="form-item modal-note-field"><span>Nội dung bảo trì *</span><input name="title" maxlength="160" required placeholder="Ví dụ: Kiểm tra máy chiếu và âm thanh"></label>
                                 <label class="form-item modal-note-field"><span>Hướng dẫn / hạng mục kiểm tra</span><textarea name="instructions" maxlength="3000" rows="3" placeholder="Các thiết bị cần kiểm tra..."></textarea></label>
                             </div><p class="modal-assignment-feedback" data-maintenance-feedback role="alert" hidden></p></form>
                         </section>
                         <footer class="calendar-modal-footer" data-modal-details-actions>
-                            <form method="dialog"><button class="button button-secondary">&#272;&#243;ng</button></form><button class="button button-primary" type="button" data-modal-add @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ X&#7871;p l&#7883;ch ng&#224;y n&#224;y</button><button class="button button-secondary" type="button" data-modal-open-maintenance @if(! $currentUser->canAccessPermission('maintenance.create')) hidden @endif>＋ Bảo trì phòng</button>
+                            <form method="dialog"><button class="button button-secondary">&#272;&#243;ng</button></form><button class="button button-primary" type="button" data-modal-add @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>＋ Phân công phiếu</button><button class="button button-secondary" type="button" data-modal-open-maintenance @if(! $currentUser->canAccessPermission('maintenance.create')) hidden @endif>＋ Bảo trì phòng</button>
                         </footer>
                         <footer class="calendar-modal-footer" data-modal-maintenance-actions hidden><button class="button button-secondary" type="button" data-maintenance-back>Quay lại</button><button class="button button-secondary" type="button" data-maintenance-switch-assignment>Chuyển sang phân công phiếu</button><button class="button button-primary" type="submit" form="calendar-maintenance-form" @if(! $currentUser->canAccessPermission('maintenance.create')) hidden @endif>Lưu lịch bảo trì</button></footer>
                         <footer class="calendar-modal-footer" data-modal-assignment-actions hidden><button class="button button-danger" type="button" data-modal-cancel-schedule hidden>H&#7911;y l&#7883;ch</button><button class="button button-secondary" type="button" data-modal-cancel>Quay l&#7841;i</button><button class="button button-secondary" type="button" data-modal-switch-maintenance @if(! $currentUser->canAccessPermission('maintenance.create')) hidden @endif>Chuyển sang bảo trì</button><button class="button button-primary" type="button" data-modal-save disabled @if(! $currentUser->canAccessPermission('ticket.assign')) hidden @endif>L&#432;u ph&#226;n c&#244;ng</button></footer>
@@ -110,7 +110,7 @@ Lịch phân công · Helpdesk trường học
 
 @section('scripts')
 <script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261211-vn-time') }}"></script>
-<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261209-maintenance-location1') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261221-assignment-action1') }}"></script>
 <script src="{{ url('/admin/assets/js/maintenance-room-picker.js?v=20261211-multi-floor') }}"></script>
-<script src="{{ url('/admin/assets/js/calendar-maintenance.js?v=20261211-multi-floor') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-maintenance.js?v=20261221-staff-empty1') }}"></script>
 @endsection

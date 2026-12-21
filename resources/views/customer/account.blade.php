@@ -9,6 +9,7 @@
     @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/customer.css?v=20261103-responsive1">
     <link rel="stylesheet" href="assets/css/account.css?v=20261110-avatar-picker1">
+    <link rel="stylesheet" href="{{ url('/shared/css/app-download.css?v=20261219-compact6') }}">
     <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav">
 @include('shared.password-visibility-assets')
 </head>
@@ -95,6 +96,7 @@
             </section>
         </div>
 
+        @include('shared.app-download')
         <footer class="role-footer">Helpdesk trường học · Quản lý tài khoản cá nhân</footer>
     </main>
 </div>
