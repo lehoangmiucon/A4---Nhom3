@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\VietnamTime;
 use App\Models\ChatMessage;
 use App\Models\ActivityLog;
 use App\Models\Ticket;
@@ -75,11 +76,11 @@ class EmergencyTicketReviewService
 
         $busyStaffIds = TicketSchedule::query()
             ->whereIn('status', ['scheduled', 'acknowledged'])
-            ->where('starts_at', '<=', now())
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+            ->where('starts_at', '<=', VietnamTime::now())
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', VietnamTime::now()))
             ->pluck('staff_id');
 
-        $autoStart = now()->addMinute();
+        $autoStart = VietnamTime::now()->addMinute();
         $autoEnd = $autoStart->copy()->addHour();
         $staff = User::query()
             ->where('role', 'staff')
@@ -142,9 +143,10 @@ class EmergencyTicketReviewService
                     'schedule_starts_at' => $autoStart->toIso8601String(),
                 ],
             ]);
+            app(ChatConversationService::class)->syncTicketAssignment($locked, $staff);
 
             return true;
-        });
+        }, 3);
 
         if (! $assigned) return;
 
@@ -164,7 +166,6 @@ class EmergencyTicketReviewService
                 ...$payload,
                 'message' => 'Phiếu khẩn cấp đã được AI rà soát và tự phân công cho nhân viên '.$staff->name.'. Quản lý có thể kiểm tra hoặc điều chỉnh.',
             ]));
-            app(ChatConversationService::class)->syncAutomaticTicketAssignment($ticket, $staff, $minutes);
         } catch (\Throwable $exception) {
             Log::warning('Emergency ticket assignment notification failed.', [
                 'ticket_id' => $ticket->id,

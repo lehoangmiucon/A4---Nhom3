@@ -16,8 +16,11 @@ class PeriodRangeTest extends TestCase
 
         [$start, $end] = PeriodRange::bounds($period);
 
-        $this->assertSame($first.' 00:00:00.000000', $start->format('Y-m-d H:i:s.u'));
-        $this->assertSame($last.' 23:59:59.999999', $end->format('Y-m-d H:i:s.u'));
+        // Calendar boundaries are local to Vietnam, database queries use UTC.
+        $expectedStart = Carbon::parse($first.' 00:00:00.000000', 'Asia/Ho_Chi_Minh')->utc();
+        $expectedEnd = Carbon::parse($last.' 23:59:59.999999', 'Asia/Ho_Chi_Minh')->utc();
+        $this->assertSame($expectedStart->format('Y-m-d H:i:s.uP'), $start->format('Y-m-d H:i:s.uP'));
+        $this->assertSame($expectedEnd->format('Y-m-d H:i:s.uP'), $end->format('Y-m-d H:i:s.uP'));
         $this->assertSame($current, now()->format('Y-m-d H:i:s'));
     }
 

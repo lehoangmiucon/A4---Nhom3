@@ -13,6 +13,7 @@ use App\Http\Controllers\ApiDirectoryController;
 use App\Http\Controllers\ApiScheduleController;
 use App\Http\Controllers\MaintenanceVisitController;
 use App\Http\Controllers\ChatController;
+use App\Http\Controllers\VoiceController;
 use App\Http\Controllers\PushDeviceController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\CampusController;
@@ -41,6 +42,10 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::get('/chat/contacts', [ChatController::class, 'contacts'])->middleware('throttle:60,1');
     Route::post('/chat/conversations', [ChatController::class, 'startDirect'])->middleware('throttle:30,1');
     Route::post('/chat/assistant', [ChatController::class, 'startAssistant']);
+    Route::post('/chat/conversations/{conversation}/voice', [VoiceController::class, 'start'])
+        ->whereNumber('conversation')->middleware('throttle:5,1,voice-start');
+    Route::post('/chat/conversations/{conversation}/voice/{session}/turns', [VoiceController::class, 'store'])
+        ->whereNumber('conversation')->whereUuid('session')->middleware('throttle:90,1,voice-turn');
     Route::get('/chat/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereNumber('conversation');
     Route::get('/chat/messages/{message}/image', [ChatController::class, 'messageImage'])->whereNumber('message');
     Route::post('/chat/conversations/{conversation}/messages', [ChatController::class, 'sendMessage'])->whereNumber('conversation')->middleware('throttle:30,1');

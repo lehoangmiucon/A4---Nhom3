@@ -7,6 +7,7 @@ Chi tiết khu nhà · Helpdesk trường học
 @section('content_class', 'building-detail-page')
 
 @section('content')
+    @php($roomFloors = $building->rooms->pluck('floor')->filter(fn ($floor) => $floor !== null)->unique()->sort())
 <section class="page-title-row">
                     <div>
                         <p class="eyebrow">CHI TIẾT CƠ SỞ VẬT CHẤT</p>
@@ -19,7 +20,7 @@ Chi tiết khu nhà · Helpdesk trường học
                     <div class="summary-tile"><span>Phòng &amp; không gian</span><strong id="detail-room-count">{{ $building->rooms->count() }}</strong></div>
                     <div class="summary-tile"><span>Thiết bị đã ghi nhận</span><strong id="detail-device-count">{{ $building->rooms->sum(fn ($room) => $room->equipment->count()) }}</strong></div>
                     <div class="summary-tile"><span>Sự cố đang mở</span><strong id="detail-incident-count">{{ $building->rooms->sum(fn ($room) => $room->tickets->whereNotIn("status", ["closed"])->count()) }}</strong></div>
-                    <div class="summary-tile"><span>Số tầng</span><strong id="detail-floor-count">{{ $building->rooms->pluck("floor")->filter()->unique()->count() }}</strong></div>
+                    <div class="summary-tile"><span>Số tầng</span><strong id="detail-floor-count">{{ $roomFloors->count() }}</strong></div>
                 </section>
                 <section class="panel building-overview">
                     <div class="building-overview-icon"><i class="fa-solid fa-building" aria-hidden="true"></i></div>
@@ -48,7 +49,7 @@ Chi tiết khu nhà · Helpdesk trường học
                     </div>
                     <div class="filter-bar building-room-filter"><label class="search-field-wrap"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><input class="search-field" id="room-search" type="search" placeholder="Tìm mã phòng hoặc tên phòng…"></label><select class="select-field" id="room-floor-filter" aria-label="Lọc theo tầng">
                             <option value="">Tất cả tầng</option>
-                            @foreach($building->rooms->pluck('floor')->filter()->unique()->sort() as $floor)
+                            @foreach($roomFloors as $floor)
                             <option value="{{ $floor }}">Tầng {{ $floor }}</option>
                             @endforeach
                         </select></div>

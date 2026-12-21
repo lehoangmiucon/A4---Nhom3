@@ -297,10 +297,12 @@
   teamSearch?.addEventListener('input', () => { window.clearTimeout(searchTimer); searchTimer = window.setTimeout(filterTeamRows, 250); });
   [roleFilter, statusFilter, categoryFilter].forEach((control) => control?.addEventListener('change', filterTeamRows));
   filterReset?.addEventListener('click', () => {
+    window.clearTimeout(searchTimer);
     teamSearch.value = '';
-    roleFilter.value = '';
-    statusFilter.value = '';
-    categoryFilter.value = '';
+    [roleFilter, statusFilter, categoryFilter].forEach((control) => {
+      control.value = '';
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     filterTeamRows();
   });
   filterTeamRows();

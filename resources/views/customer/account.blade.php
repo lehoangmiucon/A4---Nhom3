@@ -6,9 +6,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Tài khoản của tôi · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/customer.css?v=20261103-responsive1">
     <link rel="stylesheet" href="assets/css/account.css?v=20261110-avatar-picker1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav">
 @include('shared.password-visibility-assets')
 </head>
 <body class="customer-role-page role-page account-page">
@@ -58,7 +59,7 @@
                     <div><dt>Email đăng nhập</dt><dd>{{ $currentUser->email }}</dd></div>
                     <div><dt>Vai trò</dt><dd>{{ ['admin' => 'Quản lý', 'staff' => 'Nhân viên kỹ thuật', 'student' => 'Sinh viên', 'teacher' => 'Giáo viên'][$currentUser->role] ?? 'Người dùng' }}</dd></div>
                     <div><dt>Email xác thực</dt><dd>{{ $currentUser->email_verified_at ? 'Đã xác thực' : 'Chưa xác thực' }}</dd></div>
-                    <div><dt>Ngày tạo tài khoản</dt><dd>{{ $currentUser->created_at?->format('d/m/Y') ?? '—' }}</dd></div>
+                    <div><dt>Ngày tạo tài khoản</dt><dd>{{ $currentUser->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y') ?? '—' }}</dd></div>
                 </dl>
                 @if(session('status'))<p class="account-readonly-note" role="status" data-auto-dismiss>{{ session('status') }}</p>@endif
                 <p class="account-readonly-note">Bạn có thể tự cập nhật tên hiển thị, ảnh đại diện và đổi mật khẩu tại đây. Email không thể chỉnh sửa.</p>

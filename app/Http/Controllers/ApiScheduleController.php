@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\TicketSchedule;
 use App\Models\User;
 use App\Support\ScheduleDelayAlerts;
+use App\Support\VietnamTime;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -75,7 +76,7 @@ class ApiScheduleController extends Controller
         $staff = User::whereKey($data['staff_id'])->where('role', 'staff')->where('is_deleted', false)
             ->whereHas('campuses', fn ($campuses) => $campuses->whereIn('campuses.id', $request->user()->accessibleCampusIds()))
             ->firstOrFail();
-        $dayStart = \Illuminate\Support\Carbon::parse($data['date'])->startOfDay();
+        $dayStart = VietnamTime::schedule($data['date'])->startOfDay();
         $dayEnd = $dayStart->copy()->addDay();
         $slots = TicketSchedule::withoutGlobalScope('accessible_campuses')
             ->with(['ticket' => fn ($tickets) => $tickets->withoutGlobalScope('accessible_campuses')->select('id', 'status')])

@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Mail\EmailVerificationOtp;
+use App\Models\AccessRole;
 use App\Models\Building;
+use App\Models\Campus;
 use App\Models\Category;
 use App\Models\Room;
 use App\Models\Ticket;
@@ -25,10 +27,17 @@ class MobileApiTest extends TestCase
 
     private function user(string $role): User
     {
-        return User::create([
+        $user = User::create([
             'name' => ucfirst($role), 'email' => uniqid($role).'@example.com',
             'password' => 'Password123!', 'role' => $role, 'email_verified_at' => now(),
         ]);
+        if (in_array($role, ['admin', 'staff'], true)) {
+            $name = $role === 'admin' ? 'Quản lý' : 'Nhân viên kỹ thuật';
+            $user->accessRoles()->attach(AccessRole::where('name', $name)->firstOrFail());
+            $user->campuses()->attach(Campus::firstOrFail());
+        }
+
+        return $user;
     }
 
     private function token(User $user): static
@@ -39,7 +48,9 @@ class MobileApiTest extends TestCase
 
     private function ticket(User $reporter, ?User $staff = null): Ticket
     {
-        $building = Building::firstOrCreate(['code' => 'TEST'], ['name' => 'Test building']);
+        $building = Building::firstOrCreate(['code' => 'TEST'], [
+            'name' => 'Test building', 'campus_id' => Campus::firstOrFail()->id,
+        ]);
         $room = Room::firstOrCreate(['code' => 'TEST101'], [
             'name' => 'Test room', 'building_id' => $building->id, 'qr_code' => 'TEST101',
         ]);
@@ -47,7 +58,7 @@ class MobileApiTest extends TestCase
         return Ticket::create([
             'ticket_number' => uniqid('TEST-'), 'reporter_id' => $reporter->id,
             'reporter_name' => $reporter->name, 'reporter_email' => $reporter->email,
-            'room_id' => $room->id, 'category_id' => $category->id,
+            'room_id' => $room->id, 'category_id' => $category->id, 'campus_id' => $building->campus_id,
             'equipment_label' => $category->name, 'title' => 'Projector broken',
             'description' => 'Does not turn on', 'status' => $staff ? 'assigned' : 'new',
             'assigned_to_id' => $staff?->id, 'priority' => $reporter->role === 'teacher' ? 'high' : 'normal',
@@ -61,9 +72,13 @@ class MobileApiTest extends TestCase
         $room = $this->ticket($student)->room()->with('building')->firstOrFail();
         $target = url('/customer/portal').'?'.http_build_query([
             'room_code' => $room->qr_code,
+            'room_id' => $room->id,
             'room_name' => $room->name,
             'building_code' => $room->building->code,
             'building_name' => $room->building->name,
+            'campus_id' => $room->building->campus_id,
+            'campus_code' => $room->building->campus->code,
+            'campus_name' => $room->building->campus->name,
         ]);
 
         $this->get($route.$room->qr_code)->assertRedirect(url('/auth/login'))
@@ -256,7 +271,8 @@ class MobileApiTest extends TestCase
         finally { libxml_clear_errors(); libxml_use_internal_errors($previous); }
         $xpath = new \DOMXPath($document);
         $menuLink = $xpath->query('//aside//a[starts-with(@aria-label,"Phiếu sự cố,")]')->item(0);
-        $this->assertSame(url('/admin/pages/incidents'), $menuLink->getAttribute('href'));
+        $this->assertSame(url('/admin/pages/incidents').'?status=pending_assignment&period=all', $menuLink->getAttribute('href'));
+        $this->assertSame('2', $xpath->query('.//span[@class="nav-count"]', $menuLink)->item(0)->textContent);
         $assignedStatus = $xpath->query('//tr[@data-ticket-id="'.$assignedReopen->id.'"]/td[6]')->item(0)->textContent;
         $this->assertStringContainsString($staff->name, $assignedStatus);
         $this->assertStringNotContainsString('Cần phân công lại', $assignedStatus);
@@ -288,7 +304,12 @@ class MobileApiTest extends TestCase
         $page = $this->actingAs($this->user('admin'))->get('/admin/pages/incidents')->assertOk()->assertSee($ticket->ticket_number);
         $this->assertSame(0, $page->viewData('pendingTicketCount'));
         $this->assertSame(0, $page->viewData('incidentCounts')['pending']);
-        $this->assertStringNotContainsString('class="nav-count"', $page->getContent());
+        $document = new \DOMDocument();
+        $document->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $links = $xpath->query('//aside//a[starts-with(@aria-label,"Phiếu sự cố,")]');
+        $this->assertCount(1, $links);
+        $this->assertCount(0, $xpath->query('.//span[@class="nav-count"]', $links->item(0)));
         $focused = $this->get('/admin/pages/incidents?focus=unassigned')->assertOk();
         $this->assertCount(0, $focused->viewData('tickets'));
     }
@@ -350,7 +371,8 @@ class MobileApiTest extends TestCase
         foreach (['2026-11-08 23:59:59', '2026-11-09 00:00:00', '2026-11-14 23:59:59',
             '2026-11-15 00:00:00', '2026-11-16 00:00:00'] as $date) {
             $ticket = $this->ticket($reporter);
-            $ticket->forceFill(['created_at' => $date, 'updated_at' => $date])->save();
+            $utc = \Illuminate\Support\Carbon::parse($date, 'Asia/Ho_Chi_Minh')->utc();
+            $ticket->forceFill(['created_at' => $utc, 'updated_at' => $utc])->save();
             $tickets[] = $ticket;
         }
         $expectedIds = [$tickets[2]->id, $tickets[1]->id];
@@ -474,7 +496,7 @@ class MobileApiTest extends TestCase
     {
         $staff = $this->user('staff');
         $ticket = $this->ticket($this->user('student'));
-        $message = 'Thời gian xử lý phải bằng hoặc sau thời điểm hiện tại.';
+        $message = 'Thời gian xử lý phải từ hiện tại trở đi.';
         $this->token($this->user('admin'))->postJson('/api/admin/tickets/'.$ticket->id.'/assign', [
             'staff_id' => $staff->id,
             'scheduled_at' => now()->subDay()->format('Y-m-d\TH:i'),
@@ -500,13 +522,13 @@ class MobileApiTest extends TestCase
 
     public function test_past_schedule_is_read_only_while_today_can_still_be_updated(): void
     {
-        $this->travelTo(\Illuminate\Support\Carbon::create(2026, 11, 13, 12));
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-13T12:00:00+07:00'));
         $staff = $this->user('staff');
         $ticket = $this->ticket($this->user('student'), $staff);
         $staff->categories()->sync([$ticket->category_id]);
         $past = TicketSchedule::create([
             'ticket_id' => $ticket->id, 'staff_id' => $staff->id,
-            'starts_at' => today()->subDay()->addHours(9), 'status' => 'scheduled',
+            'starts_at' => '2026-11-12T09:00:00+07:00', 'status' => 'scheduled',
         ]);
         $this->token($this->user('admin'))->getJson('/api/admin/schedules/'.$past->id)->assertOk();
         $this->getJson('/api/admin/tickets/'.$ticket->id)->assertOk();
@@ -523,7 +545,7 @@ class MobileApiTest extends TestCase
 
         $today = TicketSchedule::create([
             'ticket_id' => $ticket->id, 'staff_id' => $staff->id,
-            'starts_at' => today()->addHours(8), 'status' => 'scheduled',
+            'starts_at' => '2026-11-13T08:00:00+07:00', 'status' => 'scheduled',
         ]);
         $this->postJson('/api/admin/tickets/'.$ticket->id.'/assign', [
             'schedule_id' => $today->id, 'staff_id' => $staff->id,

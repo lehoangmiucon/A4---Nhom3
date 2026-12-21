@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\VietnamScheduleDate;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,7 +32,8 @@ class TicketSchedule extends Model
     protected $fillable = ['ticket_id', 'staff_id', 'created_by_id', 'starts_at', 'ends_at', 'note', 'status', 'acknowledged_at', 'cancelled_at', 'cancellation_note'];
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'acknowledged_at' => 'datetime', 'cancelled_at' => 'datetime'];
+        return ['starts_at' => VietnamScheduleDate::class, 'ends_at' => VietnamScheduleDate::class,
+            'acknowledged_at' => 'datetime', 'cancelled_at' => 'datetime'];
     }
 
     public function ticket(): BelongsTo

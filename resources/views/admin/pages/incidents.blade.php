@@ -79,7 +79,7 @@ Phiếu sự cố · Helpdesk trường học
                                             <span class="issue-sub incident-assignment-meta">C&#7847;n ph&#226;n c&#244;ng l&#7841;i</span>
                                         @endif
                                     </td>
-                                    <td title="Ngày tạo: {{ $ticket->created_at?->format('d/m/Y H:i') }}">{{ $ticket->updated_at?->format('d/m/Y H:i') ?? $ticket->created_at?->format('d/m/Y H:i') }}</td>
+                                    <td title="Ngày tạo: {{ $ticket->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}">{{ $ticket->updated_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? $ticket->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</td>
                                     <td><a class="button button-secondary incident-detail-button" href="ticket-detail?ticket={{ $ticket->id }}">Xem chi tiết <span aria-hidden="true">→</span></a></td>
                                 </tr>
                                 @empty

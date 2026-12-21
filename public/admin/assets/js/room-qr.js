@@ -7,7 +7,7 @@
     const code = window.qrcode(0, 'M');
     code.addData(value);
     code.make();
-    image.src = code.createDataURL(8, 4);
+    image.src = code.createDataURL(8);
   } catch (error) {
     image.hidden = true;
     const message = document.createElement('p');

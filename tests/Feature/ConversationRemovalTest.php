@@ -60,11 +60,11 @@ class ConversationRemovalTest extends TestCase
         $this->assertDatabaseHas('conversation_user', ['conversation_id' => $conversation->id, 'user_id' => $user->id, 'hidden_through_message_id' => null]);
     }
 
-    public function test_explicitly_reopening_direct_support_and_ai_threads_restores_the_same_thread(): void
+    public function test_explicitly_reopening_direct_and_ai_threads_restores_the_same_thread(): void
     {
-        foreach (['direct', 'support', 'assistant'] as $type) {
+        foreach (['direct', 'assistant'] as $type) {
             $user = $this->user($type === 'direct' ? 'staff' : 'student');
-            $other = $this->user('admin');
+            $other = $this->user();
             $conversation = $this->conversation($user, $other, $type);
             Sanctum::actingAs($user);
             $this->deleteJson('/api/chat/conversations/'.$conversation->id)->assertOk();

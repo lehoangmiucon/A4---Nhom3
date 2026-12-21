@@ -20,7 +20,7 @@ class PeriodRange
 
     public static function bounds(string $period): array
     {
-        $now = now();
+        $now = VietnamTime::now();
 
         $start = match ($period) {
             'day' => $now->copy()->startOfDay(),
@@ -35,7 +35,7 @@ class PeriodRange
             default => $now->copy()->endOfMonth(),
         };
 
-        return [$start, $end];
+        return [$start->setTimezone(config('app.timezone')), $end->setTimezone(config('app.timezone'))];
     }
 
     public static function title(string $period): string

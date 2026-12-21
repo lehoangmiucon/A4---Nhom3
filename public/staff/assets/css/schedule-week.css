@@ -458,3 +458,12 @@
         justify-self: stretch;
     }
 }
+
+.staff-maintenance-upload-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:#71869b;font-size:12px;font-weight:600}
+.staff-maintenance-add-photo,.staff-maintenance-remove-photo{min-height:36px;padding:0 12px;border:1px solid #b9d8ee;border-radius:8px;background:#f4faff;color:#176da8;font:inherit;font-weight:700;cursor:pointer}
+.staff-maintenance-add-photo:hover{background:#e7f4ff}
+.staff-maintenance-add-photo:disabled{cursor:not-allowed;opacity:.55}
+.staff-maintenance-file-feedback{margin:0;color:#a04a19;font-size:12px;font-weight:600}
+.staff-maintenance-preview-item{position:relative}
+.staff-maintenance-remove-photo{display:block;width:calc(100% - 12px);min-height:30px;margin:0 6px 6px;border-color:#f0c8c8;background:#fff7f7;color:#a33333;font-size:11px}
+.staff-maintenance-remove-photo:hover{background:#ffebeb}

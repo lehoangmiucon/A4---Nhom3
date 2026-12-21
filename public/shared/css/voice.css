@@ -1,0 +1,86 @@
+#chat-active [hidden], .chat-composer .voice-start[hidden],
+#chat-active.calling :is(#chat-messages,#chat-composer,.chat-live-dot) { display:none!important }
+#chat-active.calling { background:white }
+#chat-messages.voice-intro:empty::before {
+    content:"Bạn cần hỗ trợ gì?";
+    padding:12px 6px 0; color:#103d72; font-size:16px; font-weight:700;
+}
+#chat-messages.voice-intro:empty::after {
+    content:"Bạn có thể nhắn tin hoặc nhấn nút micro để nói chuyện trực tiếp với trợ lý AI.";
+    padding:0 6px; max-width:300px; color:#193958; font-size:14px; line-height:1.55;
+}
+#chat-messages.voice-intro:empty { text-align:left }
+.chat-composer button.voice-start, .chat-widget .chat-composer button.voice-start {
+    background:#107dcc!important; width:44px; min-width:40px; height:44px; padding:0;
+    display:grid; place-items:center; flex:none; border:none; border-radius:12px;
+}
+.chat-composer button.voice-start::before { content:none!important }
+.voice-start svg, #voice-call svg {
+    display:block; width:23px; height:23px; stroke:currentColor; stroke-width:1.8;
+    stroke-linecap:round; stroke-linejoin:round; fill:none;
+}
+#voice-clock {
+    margin-left:auto; padding:7px 12px; border-radius:20px; background:#eaf9f4;
+    color:#007758; font:bold 13px/1.2 Arial,sans-serif; white-space:nowrap;
+}
+#voice-clock::before { content:"●"; margin-right:6px; font-size:10px }
+#voice-call {
+    display:flex; flex:1; flex-direction:column; min-height:0; color:#163654;
+    background:white; font-size:14px; container-type:size;
+}
+#voice-captions {
+    flex:1; min-height:0; overflow:auto; padding:8px 16px; text-align:left;
+    scrollbar-width:thin; overscroll-behavior:contain;
+}
+#voice-captions p {
+    margin:12px 0; width:fit-content; max-width:92%; line-height:1.55;
+    overflow-wrap:anywhere; white-space:pre-wrap; color:#193958; font-size:inherit;
+}
+#voice-captions .user {
+    margin-left:auto; color:white; background:#113c6c; border-radius:18px 18px 4px 18px;
+    padding:10px 15px; box-sizing:border-box;
+}
+.voice-visual { display:grid; justify-items:center; gap:10px; padding:10px 0 18px; color:#0071c5 }
+#voice-orb {
+    width:clamp(42px,17cqh,92px); aspect-ratio:1; border-radius:50%; overflow:hidden;
+    background:radial-gradient(circle at 34% 22%,#78edff,transparent 36%),linear-gradient(140deg,#10c0ff,#146cff 55%,#6855fa);
+    box-shadow:0 0 0 8px #e2efff,0 0 0 17px #f3f8ff;
+    position:relative; margin:20px; transform:scale(var(--level,1)); transition:transform 85ms;
+}
+#voice-orb::before, #voice-orb::after {
+    content:""; position:absolute; top:56%; left:-30%; width:160%; height:145%;
+    background:#c3eeff99; border-radius:42% 48%; animation:voice-wave 5s linear infinite;
+}
+#voice-orb::after { top:62%; background:#ffffff66; animation:voice-wave 3s linear infinite reverse }
+@keyframes voice-wave { to { transform:rotate(360deg) } }
+#voice-call button, #voice-outcome button {
+    position:relative; display:flex; justify-content:center; align-items:center; gap:8px;
+    border:0; background:#eef5fb; color:#123e72; border-radius:25px; cursor:pointer;
+    font-size:13px; line-height:1.35; font-family:inherit; font-weight:600; padding:9px 12px;
+}
+.voice-controls {
+    display:flex; gap:clamp(6px,3cqw,12px); padding:12px; border-top:1px solid #e3edf6;
+}
+#voice-call .voice-controls button { height:44px; min-width:44px; padding:0 }
+#voice-call #voice-text { flex:1 }
+#voice-call #voice-end { width:22%; color:white; background:#df3547 }
+#voice-call button[aria-pressed=true] { background:#ffebee; color:#a02736 }
+#voice-call button[aria-pressed=true]::after {
+    content:""; position:absolute; width:26px; height:2px; background:currentColor;
+    transform:rotate(45deg); box-shadow:0 1px white;
+}
+#voice-call button:hover, #voice-outcome button:hover { filter:brightness(.94) }
+#voice-outcome {
+    display:grid; padding:12px; gap:6px; font-size:14px; text-align:center;
+    color:#123e72; overflow:auto; background:white; border-top:1px solid #e3edf6;
+}
+#voice-outcome button[data-choice=report] { color:white; background:#113c6c }
+@container (height < 350px) {
+    #voice-orb { display:none }
+    .voice-visual,.voice-controls { padding:6px }
+}
+@container (width < 310px) { #voice-text svg { display:none } }
+@media (prefers-reduced-motion:reduce) {
+    #voice-orb::before, #voice-orb::after { animation:none }
+    #voice-orb { transform:none }
+}

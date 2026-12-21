@@ -42,6 +42,7 @@
   const feedback = document.querySelector('#location-feedback');
   const roomBuilding = document.querySelector('#new-room-building');
   const roomCode = document.querySelector('#new-room-code');
+  const roomFloor = document.querySelector('#new-room-floor');
   let mode = 'building';
 
   function setMode(nextMode) {
@@ -61,6 +62,9 @@
       field.querySelectorAll('input,select').forEach((input) => { input.disabled = isBuilding; });
     });
     document.querySelector('#location-dialog-title').textContent = isBuilding ? 'Tạo khu nhà' : 'Tạo phòng / không gian';
+    document.querySelector('#location-dialog-description').textContent = isBuilding
+      ? 'Khai báo khu nhà trước, sau đó tạo phòng và chọn khu nhà chứa phòng.'
+      : 'Chọn khu nhà và nhập thông tin phòng hoặc không gian.';
     document.querySelector('#location-submit').textContent = isBuilding ? 'Tạo khu nhà' : 'Tạo phòng';
   }
 
@@ -84,9 +88,9 @@
     feedback.hidden = true;
     setMode('room');
     const building = params.get('building');
-    const option = [...(roomBuilding?.options || [])].find((item) =>
-      item.value === building || item.dataset.code === building,
-    );
+    const options = [...roomBuilding.options];
+    const option = options.find((item) => item.dataset.code === building)
+      ?? options.find((item) => item.value === building);
     if (option) roomBuilding.value = option.value;
     dialog.showModal();
   }
@@ -95,7 +99,6 @@
     event.preventDefault();
     if (!form.reportValidity()) return;
 
-    const buildingOption = roomBuilding?.selectedOptions[0];
     const endpoint = mode === 'building'
       ? '/api/admin/buildings'
       : `/api/admin/buildings/${encodeURIComponent(roomBuilding.value)}/rooms`;
@@ -109,6 +112,7 @@
       : {
           code: document.querySelector('#new-room-code').value.trim(),
           name: document.querySelector('#new-room-name').value.trim(),
+          floor: roomFloor.value === '' ? null : roomFloor.valueAsNumber,
         };
 
     const button = document.querySelector('#location-submit');

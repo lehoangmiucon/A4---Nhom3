@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Tin nhắn · Helpdesk</title>
-    <link rel="stylesheet" href="{{ url('/shared/css/chat.css?v=20261201-title-left1') }}">
+    @include('shared.favicon')
+    <link rel="stylesheet" href="{{ url('/shared/css/chat.css?v=20261209-search-focus1') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/chat-two-tone.css?v=20261128-two-tone1') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/chat-actions.css?v=20261201-remove1') }}">
 </head>
@@ -34,7 +35,7 @@
                 @if(!in_array(auth()->user()->role, ['admin', 'staff'], true))
                     <button class="chat-ai-button chat-support-button" id="chat-support" type="button">
                         <span class="chat-ai-icon" aria-hidden="true">?</span>
-                        <span><strong>Nhắn với bộ phận hỗ trợ</strong><small>Quản lý và nhân viên Helpdesk</small></span>
+                        <span><strong>Nhắn nhân viên xử lý</strong><small>Chat riêng theo phiếu đã phân công</small></span>
                         <span aria-hidden="true">›</span>
                     </button>
                 @endif
@@ -58,10 +59,12 @@
                         <button type="button" class="chat-mobile-back" id="chat-mobile-back" aria-label="Danh sách">‹</button>
                         <div class="chat-avatar" id="chat-avatar">H</div>
                         <div class="chat-thread-title"><strong id="chat-title"></strong><small id="chat-subtitle"></small></div>
+                        <span id="voice-clock" hidden>00:00</span>
                         <span class="chat-live-dot" aria-label="Trò chuyện trực tuyến"></span>
                     </header>
 
                     <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
+                    @include('shared.voice')
                     <form class="chat-composer" id="chat-composer">
                         <div class="chat-image-preview" id="chat-image-preview" hidden>
                             <img id="chat-image-preview-thumbnail" alt="Ảnh xem trước">
@@ -87,6 +90,7 @@
     </script>
     <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
     <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
-    <script src="{{ url('/shared/js/chat.js?v=20261201-campus-permissions-viewer-remove1') }}" defer></script>
+    <link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=1') }}">
+    <script src="{{ url('/shared/js/chat.js?v=20261221-voice') }}" defer></script>
 </body>
 </html>

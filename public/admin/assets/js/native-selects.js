@@ -8,6 +8,18 @@
     || select.classList.contains('helpdesk-select-native')
     || select.closest('.modal-custom-select, .staff-filter');
 
+  function triggerForLabel(target) {
+    if (!(target instanceof Element) || target.closest('a[href], button, input, select, textarea, [contenteditable]')) return null;
+
+    const trigger = target.closest('label')?.control?.nextElementSibling;
+    return trigger?.matches(`
+      .helpdesk-select-native + .helpdesk-select-trigger,
+      .period-select-native + .period-select-trigger,
+      .modal-custom-select-native + .modal-select-trigger,
+      .staff-filter-native + .staff-filter-trigger
+    `) ? trigger : null;
+  }
+
   const labelFor = (select) => {
     const explicit = select.getAttribute('aria-label') || select.labels?.[0]?.textContent || '';
     return explicit.replace(/\s+/g, ' ').trim() || 'lựa chọn';
@@ -176,9 +188,21 @@
 
   document.querySelectorAll('main select').forEach(enhance);
 
+  document.addEventListener('click', (event) => {
+    const trigger = triggerForLabel(event.target);
+    if (!trigger || event.defaultPrevented) return;
+
+    // Keep the label from activating the hidden native select.
+    event.preventDefault();
+    if (trigger.disabled) return;
+    trigger.focus();
+    trigger.click();
+  });
+
   document.addEventListener('pointerdown', (event) => {
+    const trigger = triggerForLabel(event.target);
     document.querySelectorAll('.helpdesk-select-control.is-open').forEach((wrapper) => {
-      if (wrapper.contains(event.target)) return;
+      if (wrapper.contains(event.target) || wrapper.contains(trigger)) return;
       wrapper.querySelector('.helpdesk-select-menu').hidden = true;
       wrapper.querySelector('.helpdesk-select-trigger').setAttribute('aria-expanded', 'false');
       wrapper.classList.remove('is-open');

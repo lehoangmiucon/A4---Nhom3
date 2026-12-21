@@ -1,0 +1,38 @@
+.maintenance-room-field .maintenance-field-label {
+    display: block;
+    margin: 0;
+    color: #365677;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.maintenance-floor-options, .maintenance-picker-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.maintenance-floor-options { margin-bottom: 7px; }
+.maintenance-picker-actions { margin: -2px 0 2px; }
+
+.maintenance-floor-options button, .maintenance-picker-actions button {
+    min-height: 36px;
+    padding: 5px 10px;
+    border: 1px solid #caddee;
+    border-radius: 8px;
+    background: #fff;
+    color: #24618e;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.maintenance-floor-options button:hover:not(:disabled), .maintenance-picker-actions button:hover:not(:disabled) {
+    background: #edf7ff;
+    border-color: #85bce5;
+}
+.maintenance-floor-options button[aria-pressed="true"], .maintenance-floor-options button[aria-pressed="true"]:hover:not(:disabled) {
+    background: #146ea9;
+    border-color: #146ea9;
+    color: #fff;
+}
+.maintenance-floor-options button:disabled, .maintenance-picker-actions button:disabled { opacity: .55; cursor: default; }
+.maintenance-floor-options button:focus-visible, .maintenance-picker-actions button:focus-visible { outline: 2px solid #147fc5; outline-offset: 2px; }

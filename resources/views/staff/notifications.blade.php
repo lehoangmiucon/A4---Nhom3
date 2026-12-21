@@ -6,10 +6,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Thông báo kỹ thuật · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/notifications.css?v=20261110-read-all1">
     <link rel="stylesheet" href="assets/css/staff-notifications.css?v=20261110-read-all1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
 </head>
 <body class="staff-role-page role-page">
 <div class="role-shell">
@@ -61,10 +62,10 @@
             <div class="sn-list">
                 @forelse($notificationGroups as $group)
                     @php($notification = $group['latest'])
-                    @php($notice = $notification->data)
+                    @php($notice = $group['notice'])
                     @php($canOpenTicket = $group['ticket_id'] && $accessibleTicketIds->contains($group['ticket_id']))
                     <a class="notification-group sn-notification {{ $group['unread_count'] ? 'is-unread' : '' }}"
-                       href="{{ ($notice['type'] ?? '') === 'maintenance' ? url('/staff/schedule').'?week='.($notice['maintenance_date'] ?? today()->toDateString()).'#maintenance-'.($notice['maintenance_visit_id'] ?? '') : (($notice['type'] ?? '') === 'chat' && !empty($notice['conversation_id']) ? url('/messages').'?conversation_id='.$notice['conversation_id'] : ($canOpenTicket ? url('/staff/ticket-detail').'?ticket='.$group['ticket_id'] : '#')) }}"
+                       href="{{ ($notice['type'] ?? '') === 'maintenance' ? url('/staff/schedule').'?week='.($notice['maintenance_date'] ?? \App\Support\VietnamTime::today()->toDateString()).'#maintenance-'.($notice['maintenance_visit_id'] ?? '') : (($notice['type'] ?? '') === 'chat' && !empty($notice['conversation_id']) ? url('/messages').'?conversation_id='.$notice['conversation_id'] : ($canOpenTicket ? url('/staff/ticket-detail').'?ticket='.$group['ticket_id'] : '#')) }}"
                        data-notification-read-url="{{ $group['read_url'] }}"
                        data-notification-unread="{{ $group['unread_count'] }}">
                         <span class="sn-notification-icon" aria-hidden="true">
@@ -78,7 +79,7 @@
                             @endif
                             <span class="sn-notification-time">
                                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
-                                {{ $notification->created_at->format('d/m/Y · H:i') }}
+                                {{ $notification->created_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y · H:i') }}
                             </span>
                         </span>
                         <span class="sn-notification-meta">

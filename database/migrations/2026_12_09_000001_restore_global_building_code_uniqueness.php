@@ -15,12 +15,18 @@ return new class extends Migration
             throw new RuntimeException('Hãy đổi các mã khu nhà trùng trước khi cập nhật: '.$duplicates->implode(', '));
         }
 
-        Schema::table('buildings', function (Blueprint $table): void {
-            $table->unique('code');
-        });
-        Schema::table('buildings', function (Blueprint $table): void {
-            $table->dropUnique(['campus_id', 'code']);
-        });
+        if (! Schema::hasIndex('buildings', 'buildings_code_unique', 'unique')) {
+            Schema::table('buildings', fn (Blueprint $table) => $table->unique('code'));
+        }
+        // InnoDB may have discarded the implicit FK index in favor of the composite one.
+        if (! Schema::hasIndex('buildings', ['campus_id'])) {
+            Schema::table('buildings', fn (Blueprint $table) => $table->index('campus_id'));
+        }
+        foreach (['buildings_campus_code_unique', 'buildings_campus_id_code_unique'] as $index) {
+            if (Schema::hasIndex('buildings', $index, 'unique')) {
+                Schema::table('buildings', fn (Blueprint $table) => $table->dropUnique($index));
+            }
+        }
     }
 
     public function down(): void

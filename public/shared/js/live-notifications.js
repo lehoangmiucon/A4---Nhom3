@@ -102,6 +102,8 @@
         window.setTimeout(() => box.remove(), 7000);
     };
 
+    window.addEventListener('helpdesk:chat-message', (event) => notify(event.detail));
+
     const refresh = async () => {
         if (busy || document.hidden) return;
         busy = true;
@@ -109,7 +111,7 @@
             const response = await fetch(`${endpoint}?per_page=5`, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
             if (!response.ok) return;
             const payload = await response.json();
-            const rows = payload.data || [];
+            const rows = (payload.data || []).filter((item) => item.payload?.type !== 'chat');
             if (initialized && rows.length) {
                 const found = rows.findIndex((item) => item.id === latestId);
                 const newer = rows.slice(0, found < 0 ? rows.length : found);

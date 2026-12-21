@@ -50,7 +50,7 @@ class ScheduleDelayAlerts
         $maintenanceAlerts = $includeMaintenance ? MaintenanceVisit::withoutGlobalScope('accessible_campuses')
             ->with(['staff:id,name', 'staffMembers:id,name'])
             ->whereIn('campus_id', $campusIds)
-            ->where('status', 'in_progress')->where('ends_at', '<', now())
+            ->where('status', 'in_progress')->where('ends_at', '<', VietnamTime::now())
             ->get()->map(function (MaintenanceVisit $visit) use ($campusNames): array {
                 return [
                     'kind' => 'maintenance',

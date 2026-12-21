@@ -2,7 +2,6 @@
 
 return [
 
-    'chat_assistant' => env('CHAT_ASSISTANT', 'openai'),
     'openai' => [
         'key' => env('OPENAI_API_KEY'),
         'model' => env('OPENAI_CHAT_MODEL', 'gpt-5.4-mini'),
@@ -69,6 +68,8 @@ return [
     'chat_assistant' => env('CHAT_ASSISTANT', 'gemini'),
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
+        'voice_model' => env('GEMINI_VOICE_MODEL', 'gemini-live-1'),
+        'voice_seconds' => (int) env('GEMINI_VOICE_SECONDS', 300),
         'model' => env('GEMINI_CHAT_MODEL', 'gemini-3.5-flash-lite'),
         'timeout' => env('GEMINI_CHAT_TIMEOUT', 25),
         'max_output_tokens' => env('GEMINI_CHAT_MAX_OUTPUT_TOKENS', 500),

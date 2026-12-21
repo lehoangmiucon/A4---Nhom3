@@ -5,11 +5,10 @@ namespace App\Http\Controllers;
 use App\Contracts\ChatAssistant;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
+use App\Models\Ticket;
 use App\Models\User;
 use App\Services\ChatConversationService;
 use App\Services\FcmPush;
-use App\Notifications\ChatActivity;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +21,7 @@ class ChatController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $conversations = Conversation::query()
+        $conversations = Conversation::inbox()
             ->whereHas('participants', fn ($query) => $query->whereKey($user->id)
                 ->where(function ($visible): void {
                     $visible->whereNull('conversation_user.hidden_through_message_id')
@@ -30,11 +29,8 @@ class ChatController extends Controller
                             ->whereColumn('chat_messages.conversation_id', 'conversations.id')
                             ->whereColumn('chat_messages.id', '>', 'conversation_user.hidden_through_message_id'));
                 }))
-            ->whereNull('ticket_id')
-            ->where('type', '!=', 'ticket')
             ->with([
                 'participants:id,name,email,phone,role,avatar_path',
-                'creator:id,name,role',
                 'ticket:id,ticket_number,title',
                 'lastMessage.sender:id,name,role',
             ])
@@ -130,9 +126,7 @@ class ChatController extends Controller
             );
         }
 
-        $conversation = in_array($other->role, ['student', 'teacher'], true)
-            ? $conversations->supportForStudent($other, [$user->id])
-            : $conversations->directBetween($user, $other);
+        $conversation = $conversations->directBetween($user, $other);
 
         return response()->json([
             'message' => 'Cuộc trò chuyện đã sẵn sàng.',
@@ -148,11 +142,19 @@ class ChatController extends Controller
             'Cuộc trò chuyện hỗ trợ dành cho người báo sự cố.',
         );
 
-        $conversation = $conversations->supportForStudent($request->user());
+        $user = $request->user();
+        $ticket = Ticket::query()->with('assignee')
+            ->where('reporter_id', $user->id)
+            ->whereIn('status', ['assigned', 'in_progress', 'resolved'])
+            ->whereHas('assignee', fn ($staff) => $staff->where('role', 'staff')->where('is_deleted', false))
+            ->latest('updated_at')->latest('id')->first();
+        abort_unless($ticket?->assignee, 422, 'Bạn chưa có phiếu đang xử lý được phân công cho nhân viên.');
+        $conversation = $conversations->syncTicketAssignment($ticket, $ticket->assignee);
+        abort_unless($conversation, 422, 'Không thể mở cuộc trò chuyện cho phiếu này.');
 
         return response()->json([
-            'message' => 'Đã mở cuộc trò chuyện với bộ phận hỗ trợ.',
-            'data' => $this->loadConversation($conversation, $request->user()),
+            'message' => 'Đã mở cuộc trò chuyện riêng với nhân viên xử lý.',
+            'data' => $this->loadConversation($conversation, $user),
         ], 200);
     }
 
@@ -256,16 +258,10 @@ class ChatController extends Controller
         if ($conversation->type !== 'assistant') {
             $recipients = $conversation->participants()->where('users.id', '!=', $request->user()->id)->get();
             foreach ($recipients as $recipient) {
-                Notification::send($recipient, new ChatActivity([
-                    'title' => 'Tin nhắn từ '.$request->user()->name,
-                    'message' => mb_substr($body, 0, 200),
-                    'conversation_id' => $conversation->id,
-                    'type' => 'chat',
-                ]));
                 app(FcmPush::class)->sendToUser(
                     (int) $recipient->id,
                     'Tin nhắn từ '.$request->user()->name,
-                    $request->user()->name.': '.$body,
+                    $message->body,
                     ['type' => 'chat', 'conversation_id' => (string) $conversation->id],
                 );
             }
@@ -290,7 +286,8 @@ class ChatController extends Controller
 
     private function authorizeParticipant(Request $request, Conversation $conversation): void
     {
-        abort_unless($conversation->ticket_id === null && $conversation->type !== 'ticket', 404, 'Cuộc trò chuyện gắn với phiếu không khả dụng trong Tin nhắn.');
+        abort_unless(Conversation::inbox()->whereKey($conversation->id)->exists(),
+            404, 'Cuộc trò chuyện này đã được lưu trữ.');
         abort_unless(
             $conversation->participants()->whereKey($request->user()->id)->exists(),
             403,
@@ -304,7 +301,6 @@ class ChatController extends Controller
         return $this->conversationData(
             $conversation->load([
                 'participants:id,name,email,phone,role,avatar_path',
-            'creator:id,name,role',
                 'ticket:id,ticket_number,title',
                 'lastMessage.sender:id,name,role',
             ]),
@@ -323,12 +319,9 @@ class ChatController extends Controller
 
         return [
             'id' => $conversation->id,
-            'type' => $conversation->type,
+            'type' => $conversation->type === 'support' ? 'direct' : $conversation->type,
             'title' => match ($conversation->type) {
                 'assistant' => 'Trợ lý Helpdesk',
-                'support' => in_array($user->role, ['admin', 'staff'], true)
-                    ? ($conversation->creator?->name ?? 'Hỗ trợ sinh viên')
-                    : 'Hỗ trợ Helpdesk',
                 default => $conversation->ticket?->ticket_number ?? $participants->first()['name'] ?? 'Cuộc trò chuyện',
             },
             'participants' => $participants,

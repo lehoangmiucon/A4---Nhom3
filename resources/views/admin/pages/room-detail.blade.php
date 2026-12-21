@@ -4,7 +4,7 @@
 @section('content_class', 'room-detail-page')
 
 @push('styles')
-<link rel="stylesheet" href="{{ url('/admin/assets/css/room-print.css?v=20261123-print-qr-blue2') }}">
+<link rel="stylesheet" href="{{ url('/admin/assets/css/room-print.css?v=20261211-portrait-compact') }}">
 @endpush
 
 @section('content')
@@ -59,7 +59,7 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
         <p class="eyebrow">MÃ QR BÁO SỰ CỐ</p>
         <h2>Quét mã để báo sự cố tại phòng {{ $room->code }}</h2>
         <img id="room-qr-image" data-qr-value="{{ $reportUrl }}" alt="Mã QR báo sự cố tại phòng {{ $room->code }}" width="240" height="240">
-        <p>{{ $room->building?->campus?->name }} · {{ $room->building?->name }} · {{ $room->name }}</p>
+        <p class="room-qr-location">{{ $room->building?->campus?->name }} · {{ $room->building?->name }} · {{ $room->name }}</p>
         <p class="room-qr-scan-help">Dùng camera điện thoại để quét và gửi báo cáo sự cố.</p>
         <code>{{ $reportUrl }}</code>
         <button class="button button-primary room-qr-print-button" type="button" onclick="window.print()"><i class="fa-solid fa-print" aria-hidden="true"></i> In mã QR</button>
@@ -69,5 +69,5 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
 
 @section('scripts')
 <script src="{{ url('/admin/assets/js/qrcode-generator.js?v=20261103-local1') }}"></script>
-<script src="{{ url('/admin/assets/js/room-qr.js?v=20261103-local1') }}"></script>
+<script src="{{ url('/admin/assets/js/room-qr.js?v=20261211-quiet-zone') }}"></script>
 @endsection

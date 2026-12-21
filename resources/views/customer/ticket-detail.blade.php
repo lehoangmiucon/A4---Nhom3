@@ -6,8 +6,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Chi tiết phiếu {{ $ticket->ticket_number }} · Helpdesk</title>
+    @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/customer.css?v=20261110-priority-labels1"><link rel="stylesheet" href="assets/css/account.css?v=20261103-responsive1"><link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261110-custom-select1">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav">
 </head>
 <body class="customer-role-page role-page ticket-detail-page">
 @php
@@ -32,7 +33,7 @@
                 <span class="role-kicker">CHI TIẾT PHIẾU</span>
                 <div class="ticket-number-line"><span>Mã phiếu</span><strong>{{ $ticket->ticket_number }}</strong></div>
                 <h1>{{ $ticket->title }}</h1>
-                <p>{{ $ticket->room?->building?->name ?? $ticket->building_label ?? 'Chưa có khu nhà' }} · {{ $ticket->room?->name ?? $ticket->room_label ?? 'Chưa có phòng' }} · Gửi lúc {{ $ticket->created_at->format('d/m/Y H:i') }}</p>
+                <p>{{ $ticket->room?->building?->name ?? $ticket->building_label ?? 'Chưa có khu nhà' }} · {{ $ticket->room?->name ?? $ticket->room_label ?? 'Chưa có phòng' }} · Gửi lúc {{ $ticket->created_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</p>
             </div>
             <div class="ticket-heading-actions">
                 <a class="role-button secondary" href="tickets">← Danh sách phiếu</a>

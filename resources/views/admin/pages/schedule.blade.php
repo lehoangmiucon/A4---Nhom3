@@ -9,6 +9,7 @@ Lịch phân công · Helpdesk trường học
 <link rel="stylesheet" href="{{ url('/admin/assets/css/calendar-overflow.css?v=20261202-status1') }}">
 <link rel="stylesheet" href="{{ url('/admin/assets/css/schedule-availability.css?v=20261202-availability1') }}">
 <link rel="stylesheet" href="{{ url('/admin/assets/css/maintenance-modal.css?v=20261202-maintenance1') }}">
+<link rel="stylesheet" href="{{ url('/admin/assets/css/maintenance-room-picker.css?v=20261211-multi-floor') }}">
 @endpush
 
 @section('content')
@@ -31,7 +32,7 @@ Lịch phân công · Helpdesk trường học
                 <section class="panel calendar-panel">
                     <div class="calendar-toolbar schedule-toolbar">
                         <div class="calendar-navigation"><button class="calendar-arrow" type="button" data-calendar-prev aria-label="Th&#225;ng tr&#432;&#7899;c">‹</button><button class="button button-secondary today-button" type="button">H&#244;m nay</button><button class="calendar-arrow" type="button" data-calendar-next aria-label="Th&#225;ng sau">›</button></div>
-                        <h2 class="section-heading calendar-month-title">Tháng {{ now()->month }} năm {{ now()->year }}</h2>
+                        <h2 class="section-heading calendar-month-title">Tháng {{ \App\Support\VietnamTime::now()->month }} năm {{ \App\Support\VietnamTime::now()->year }}</h2>
                         <div class="calendar-tools"><div class="staff-filter" data-staff-filter><i class="fa-solid fa-user" aria-hidden="true"></i><select aria-label="Lọc theo nhân viên">
                                     <option value="">Tất cả nhân viên</option>@foreach($staffMembers as $staffMember)<option value="{{ $staffMember->name }}">{{ $staffMember->name }}</option>@endforeach
                                 </select></div>
@@ -44,12 +45,12 @@ Lịch phân công · Helpdesk trường học
                             <div class="calendar-tabs"><input type="radio" name="calendar-view" id="view-month" checked><label for="view-month">Th&#225;ng</label><input type="radio" name="calendar-view" id="view-week"><label for="view-week">Tu&#7847;n</label><input type="radio" name="calendar-view" id="view-day"><label for="view-day">Ng&#224;y</label></div>
                         </div>
                     </div>
-                    <div class="month-scroll-viewport"><div class="month-grid month-head"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>@php($monthStart = now()->startOfMonth())
+                    <div class="month-scroll-viewport"><div class="month-grid month-head"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>@php($monthStart = \App\Support\VietnamTime::now()->startOfMonth())
                     @php($calendarStart = $monthStart->copy()->startOfWeek(1))
-                    <div class="month-grid month-days" data-time-zone="{{ config('app.timezone') }}">
+                    <div class="month-grid month-days" data-time-zone="{{ \App\Support\VietnamTime::ZONE }}">
                         @for($dayOffset = 0; $dayOffset < 42; $dayOffset++)
                             @php($calendarDate=$calendarStart->copy()->addDays($dayOffset))
-                            <div class="day-cell {{ $calendarDate->month !== $monthStart->month ? 'muted-day' : '' }} {{ $calendarDate->isToday() ? 'today-cell' : '' }}" data-date="{{ $calendarDate->toDateString() }}"><span class="day-number {{ $calendarDate->isToday() ? 'today-number' : '' }}">{{ $calendarDate->day }}</span>@if($calendarDate->gte(today()) && $currentUser->canAccessPermission('ticket.assign'))<button class="day-schedule-add" type="button" data-day-add>＋ Xếp lịch</button>@endif
+                            <div class="day-cell {{ $calendarDate->month !== $monthStart->month ? 'muted-day' : '' }} {{ $calendarDate->isToday() ? 'today-cell' : '' }}" data-date="{{ $calendarDate->toDateString() }}"><span class="day-number {{ $calendarDate->isToday() ? 'today-number' : '' }}">{{ $calendarDate->day }}</span>@if($calendarDate->gte(\App\Support\VietnamTime::today()) && $currentUser->canAccessPermission('ticket.assign'))<button class="day-schedule-add" type="button" data-day-add>＋ Xếp lịch</button>@endif
                                 @foreach($schedules->filter(fn ($item) => $item->starts_at->isSameDay($calendarDate)) as $schedule)
                                 <div class="cal-event category-event" style="--category-color: {{ $schedule->ticket->category?->color ?? '#64748B' }}" data-category-color="{{ $schedule->ticket->category?->color ?? '#64748B' }}" data-category-id="{{ $schedule->ticket->category_id ?? '' }}" data-ticket-status="{{ $schedule->ticket->status }}" data-ticket-id="{{ $schedule->ticket_id }}" data-schedule-id="{{ $schedule->id }}" data-duration-minutes="{{ $schedule->ends_at ? (int) $schedule->starts_at->diffInMinutes($schedule->ends_at) : 60 }}" data-schedule-status="{{ $schedule->status }}" data-staff-id="{{ $schedule->staff_id }}" data-staff-name="{{ $schedule->staff->name }}" data-category-name="{{ $schedule->ticket->category?->name ?? 'Chưa phân loại' }}"><time class="event-time">{{ $schedule->starts_at->format('H:i') }}</time><strong class="event-title">{{ $schedule->ticket->ticket_number }} · {{ $schedule->ticket->room?->code }}</strong><small class="event-meta">{{ $schedule->ticket->category?->name ?? 'Chưa phân loại' }} · {{ $schedule->staff->name }}</small></div>
                                 @endforeach
@@ -90,7 +91,9 @@ Lịch phân công · Helpdesk trường học
                             <div class="modal-assignment-heading"><span><i class="fa-solid fa-screwdriver-wrench" aria-hidden="true"></i></span><div><h3>Phân công bảo trì phòng</h3><p>Chọn dãy, nhiều phòng, nhân viên và chu kỳ. Ca áp dụng cả ngày đã chọn, không cần nhập giờ.</p></div></div>
                             <form id="calendar-maintenance-form"><div class="modal-assignment-grid">
                                 <label class="form-item"><span>Dãy / tòa nhà *</span><select data-maintenance-building required><option value="">Chọn dãy / tòa nhà</option>@foreach($maintenanceBuildings as $building)<option value="{{ $building->id }}">{{ $building->campus?->name }} · {{ $building->name }}</option>@endforeach</select></label>
-                                <div class="form-item maintenance-room-field"><span>Phòng *</span><div class="maintenance-room-list" data-maintenance-rooms>@foreach($maintenanceRooms as $room)<label class="maintenance-room-option" data-building="{{ $room->building_id }}" data-campus="{{ $room->building->campus_id }}"><input type="checkbox" name="room_ids[]" value="{{ $room->id }}" data-interval="{{ $room->maintenance_interval_days }}">{{ $room->code ?: $room->name }} · {{ $room->name }}</label>@endforeach</div></div>
+                                <div class="form-item maintenance-room-field">
+                                    @include('admin.partials.maintenance-room-picker', ['floorControlId' => 'calendar-maintenance-floor', 'showCampus' => true])
+                                </div>
                                 <div class="form-item maintenance-staff-field"><span>Nhân viên kỹ thuật *</span><div class="maintenance-staff-list">@foreach($maintenanceStaff as $member)<label class="maintenance-staff-option"><input type="checkbox" name="staff_ids[]" value="{{ $member->id }}" data-campuses="{{ $member->campuses->pluck('id')->implode(',') }}">{{ $member->name }}</label>@endforeach</div></div>
                                 <label class="form-item"><span>Chu kỳ bảo trì (ngày) *</span><input name="maintenance_interval_days" type="number" min="30" max="3650" value="365" required></label>
                                 <label class="form-item modal-note-field"><span>Nội dung bảo trì *</span><input name="title" maxlength="160" required placeholder="Ví dụ: Kiểm tra máy chiếu và âm thanh"></label>
@@ -106,7 +109,8 @@ Lịch phân công · Helpdesk trường học
 @endsection
 
 @section('scripts')
-<script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261202-availability1') }}"></script>
-<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261202-status1') }}"></script>
-<script src="{{ url('/admin/assets/js/calendar-maintenance.js?v=20261202-maintenance10') }}"></script>
+<script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261211-vn-time') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-modal.js?v=20261209-maintenance-location1') }}"></script>
+<script src="{{ url('/admin/assets/js/maintenance-room-picker.js?v=20261211-multi-floor') }}"></script>
+<script src="{{ url('/admin/assets/js/calendar-maintenance.js?v=20261211-multi-floor') }}"></script>
 @endsection

@@ -344,7 +344,7 @@
       Object.assign(event.dataset, {
         kind: 'maintenance', staffName: item.staff_name || '', status: item.status,
         campusName: item.campus_name || '', buildingName: item.building || '',
-        roomName: item.room || '', visitId: item.id,
+        roomName: item.room || '', locationLabel: item.location_label || '', visitId: item.id,
       });
       const time = document.createElement('time'); time.className = 'event-time'; time.textContent = item.time;
       const title = document.createElement('strong'); title.className = 'event-title';
@@ -719,7 +719,7 @@
         const title = document.createElement('strong');
         title.textContent = 'Bảo trì · ' + (event.dataset.roomName || '');
         const meta = document.createElement('small');
-        meta.textContent = [event.dataset.campusName, event.dataset.buildingName, event.dataset.staffName].filter(Boolean).join(' · ');
+        meta.textContent = [event.dataset.locationLabel, event.dataset.staffName].filter(Boolean).join(' · ');
         const badge = document.createElement('span');
         badge.className = 'modal-schedule-status';
         badge.textContent = event.dataset.status === 'completed' ? 'Đã hoàn thành' : event.dataset.status === 'in_progress' ? 'Đang thực hiện' : 'Đã lên lịch';

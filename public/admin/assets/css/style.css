@@ -7,3 +7,12 @@
 .brand-logo{width:190px;height:64px;max-width:100%;flex:none;object-fit:contain;filter:none}
 
 .page-numbers button{width:29px;height:29px;border:1px solid #e7edf3;border-radius:7px;display:grid;place-items:center;color:#718095;background:#fff;cursor:pointer;font:inherit}.page-numbers button.current{background:#1686df;color:#fff;border-color:#1686df}.page-numbers button:disabled{opacity:.45;cursor:default}.incident-filter-bar [data-select-search]{order:-1}
+
+.ticket-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding:12px 2px;border-top:1px solid var(--line,#e4ebf2);color:var(--muted,#718399);font-size:12px}
+.ticket-pagination-links{display:flex;align-items:center;gap:5px}
+.ticket-pagination-links a,.ticket-pagination-links button,.ticket-pagination-links>span{display:grid;min-width:32px;height:32px;place-items:center;padding:0 8px;border:1px solid var(--line,#e4ebf2);border-radius:8px;background:#fff;color:#294761;font-family:inherit;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer}
+.ticket-pagination-links .current{border-color:#1686df;background:#1686df;color:#fff}
+.ticket-pagination-links [aria-disabled="true"],.ticket-pagination-links button:disabled{opacity:.45;cursor:default}
+@media(max-width:560px){.ticket-pagination{align-items:flex-start;flex-direction:column}.ticket-pagination-links{max-width:100%;flex-wrap:wrap}}
+
+.ticket-pagination-links .ellipsis{min-width:18px;border-color:transparent;background:transparent;cursor:default}

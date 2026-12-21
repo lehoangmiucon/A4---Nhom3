@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\VietnamTime;
 use App\Models\Building;
 use App\Models\Category;
 use App\Models\Ticket;
@@ -59,7 +60,7 @@ class ApiDashboardController extends Controller
             'status_labels' => $labels,
             'counts' => $counts,
             'total' => array_sum($counts),
-            'unread_notifications' => $request->user()->unreadNotifications()->count(),
+            'unread_notifications' => $request->user()->unreadActivityNotifications()->count(),
             'recent_tickets' => (clone $query)->with(['room.building', 'category', 'assignee:id,name', 'reporter:id,name,role'])
                 ->latest()->limit(6)->get(),
         ];
@@ -93,6 +94,7 @@ class ApiDashboardController extends Controller
             ])
         ])->orderBy('code')->get()->map(fn ($building) => [
             'id' => $building->id, 'code' => $building->code, 'name' => $building->name,
+            'campus_id' => $building->campus_id,
             'rooms_count' => $building->rooms_count,
             'open_tickets_count' => $building->rooms->sum('open_tickets_count'),
         ]);
@@ -106,7 +108,7 @@ class ApiDashboardController extends Controller
         $schedules = TicketSchedule::where('status', '!=', 'cancelled');
         if ($request->user()->role !== 'admin') $schedules->where('staff_id', $request->user()->id);
         $data['today_schedules'] = (clone $schedules)->with(['ticket.room.building', 'ticket.category'])
-            ->whereDate('starts_at', today())->orderBy('starts_at')->get();
+            ->whereDate('starts_at', VietnamTime::today())->orderBy('starts_at')->get();
         $data['today_schedule_count'] = $data['today_schedules']->count();
         $data['pending_acknowledgements'] = (clone $schedules)->where('status', 'scheduled')->count();
         return response()->json(['data' => $data]);

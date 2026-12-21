@@ -2,7 +2,10 @@
   const config = window.HELPDESK_CONFIG || {};
   const base = new URL(config.appUrl || '/', window.location.origin).pathname.replace(/\/+$/, '');
   const sequence = new WeakMap();
-  const time = (value) => new Date(value).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  const time = (value) => clock.format(new Date(value));
   const label = (value) => new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN');
 
   async function render(target, { staffId, date, start, durationMinutes = 60, excludeScheduleId = '' }) {
@@ -34,13 +37,13 @@
         target.append(empty);
         return;
       }
-      const proposedStart = start ? new Date(start) : null;
+      const proposedStart = start ? new Date(`${start}+07:00`) : null;
       const proposedEnd = proposedStart && !Number.isNaN(proposedStart.getTime())
         ? new Date(proposedStart.getTime() + Number(durationMinutes) * 60000) : null;
       let hasConflict = false;
       for (const [period, entries] of [
-        ['Bu\u1ed5i s\u00e1ng', slots.filter(slot => new Date(slot.starts_at).getHours() < 12)],
-        ['Bu\u1ed5i chi\u1ec1u', slots.filter(slot => new Date(slot.starts_at).getHours() >= 12)],
+        ['Bu\u1ed5i s\u00e1ng', slots.filter(slot => time(slot.starts_at) < '12:00')],
+        ['Bu\u1ed5i chi\u1ec1u', slots.filter(slot => time(slot.starts_at) >= '12:00')],
       ]) {
         if (!entries.length) continue;
         const group = document.createElement('div');

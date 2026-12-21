@@ -31,7 +31,26 @@ class Room extends Model
 
     protected $fillable = ['building_id', 'code', 'name', 'floor', 'qr_code', 'maintenance_interval_days'];
 
-    protected function casts(): array { return ['maintenance_interval_days' => 'integer']; }
+    protected function casts(): array { return ['floor' => 'integer', 'maintenance_interval_days' => 'integer']; }
+
+    public function floorLabel(): string
+    {
+        return match ($this->floor) {
+            null => 'Chưa khai báo tầng',
+            0 => 'Tầng trệt',
+            default => 'Tầng '.$this->floor,
+        };
+    }
+
+    public function locationLabel(): string
+    {
+        return implode(' · ', array_filter([
+            $this->building?->campus?->name,
+            $this->building?->name,
+            $this->floorLabel(),
+        ], fn ($part) => filled($part)));
+    }
+
     public function building(): BelongsTo
     {
         return $this->belongsTo(Building::class);

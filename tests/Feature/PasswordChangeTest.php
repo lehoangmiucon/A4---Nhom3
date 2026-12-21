@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\AccessRole;
+use App\Models\Campus;
 use App\Models\Category;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -151,11 +153,16 @@ class PasswordChangeTest extends TestCase
 
     public function test_admin_cannot_set_staff_password_to_its_existing_value(): void
     {
+        // Account 1 is protected from edits, so create the administrator first.
+        $admin = $this->account('admin');
         $staff = $this->account('staff');
         $oldHash = $staff->password;
         $category = Category::create(['name' => 'Network', 'color' => '#008689']);
         $staff->categories()->sync([$category->id]);
-        $admin = $this->account('admin');
+        $campus = Campus::firstOrFail();
+        $staff->campuses()->attach($campus);
+        $admin->campuses()->attach($campus);
+        $admin->accessRoles()->attach(AccessRole::where('name', 'Quản lý')->firstOrFail());
         $this->withToken($admin->createToken('admin-device')->plainTextToken)
             ->putJson('/api/admin/staff/'.$staff->id, [
                 'name' => 'Changed name', 'category_ids' => [$category->id], 'password' => self::OLD_PASSWORD,

@@ -8,7 +8,7 @@
     const frame = document.querySelector('.chat-frame');
     const list = document.getElementById('chat-conversation-list');
     const count = document.getElementById('conversation-count');
-    const launcherUnread = document.getElementById('chat-launcher-unread');
+    const unreadBadges = document.querySelectorAll('[data-chat-unread]');
     const launcher = document.querySelector('.chat-widget-launcher');
     const search = document.getElementById('chat-search');
     const contacts = document.getElementById('chat-contact-results');
@@ -42,10 +42,13 @@
     let launcherPollTimer = null;
     let searchTimer = null;
     let conversationRevision = 0;
+    let latestInboxMessageId = null;
     let lastUserMessageBody = '';
     let imagePreviewUrl = null;
     let sendingMessage = false;
     let startingAssistantConversation = false;
+    let voice;
+    const voiceModule = new URL('./voice/index.js', document.currentScript?.src || location.href);
 
     const clearImagePreview = () => {
         if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -79,12 +82,11 @@
         if (status === 404) return 'Không tìm thấy dữ liệu yêu cầu.';
         if (status === 429) return 'Bạn thao tác quá nhanh. Vui lòng chờ một lúc rồi thử lại.';
         if (status >= 500) return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.';
+        if (/[À-ỹ]/.test(message) && !/<(?:!doctype|html)/i.test(message)) return message;
         if (normalized.includes('invalid') || status === 422) {
             return 'Dữ liệu gửi lên chưa hợp lệ. Vui lòng kiểm tra lại.';
         }
-        return /[À-ỹ]/.test(message) && !/<(?:!doctype|html)/i.test(message)
-            ? message
-            : 'Không thể thực hiện thao tác. Vui lòng kiểm tra lại và thử lại.';
+        return 'Không thể thực hiện thao tác. Vui lòng kiểm tra lại và thử lại.';
     };
 
     const request = async (path, options = {}) => {
@@ -115,8 +117,10 @@
     const showNotice = (message) => {
         notice.textContent = message;
         notice.hidden = !message;
-        emptyNotice.textContent = message;
-        emptyNotice.hidden = !message;
+        if (emptyNotice) {
+            emptyNotice.textContent = message;
+            emptyNotice.hidden = !message;
+        }
     };
 
     const conversationName = (conversation) => conversation.title || 'Cuộc trò chuyện';
@@ -185,32 +189,47 @@
     };
 
     const renderConversationHeader = () => {
+        const isSupport = current.type === 'support';
+        const participants = current.participants || [];
+        const roles = participants.map((person) => roleLabel(person.role));
+        const details = current.type === 'direct' ? ['Tin nhắn riêng', ...roles] : roles;
         title.textContent = conversationName(current);
         renderConversationAvatar(avatar, current);
         subtitle.textContent = current.type === 'assistant'
             ? 'Hỏi về quy trình và cách sử dụng Helpdesk'
-            : current.type === 'support'
-                ? 'Trao đổi hỗ trợ Helpdesk'
-                : (current.participants || []).map((person) => roleLabel(person.role)).filter(Boolean).join(' · ');
+            : isSupport
+                ? `Nhóm hỗ trợ · ${participants.length + 1} thành viên`
+                : details.join(' · ');
+        input.placeholder = isSupport ? 'Nhắn cho nhóm hỗ trợ…' : 'Nhập tin nhắn...';
+        input.setAttribute('aria-label', isSupport ? 'Tin nhắn cho nhóm hỗ trợ' : 'Tin nhắn');
+        voice?.header();
     };
+
+    const timeZone = 'Asia/Ho_Chi_Minh';
+    const calendarDate = new Intl.DateTimeFormat('en', {
+        timeZone, year: 'numeric', month: 'numeric', day: 'numeric',
+    });
+    const calendarDay = (date) => {
+        const parts = Object.fromEntries(calendarDate.formatToParts(date).map(({ type, value }) => [type, Number(value)]));
+        return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+    };
+    const messageTime = (date) => date.toLocaleTimeString('vi-VN', {
+        timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
 
     const messageDateInfo = (value) => {
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return null;
-        const key = [date.getFullYear(), date.getMonth() + 1, date.getDate()].join('-');
-        const today = new Date();
-        const dateOnly = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-        const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        const dayOffset = Math.round((todayOnly - dateOnly) / 86400000);
-        const time = date.toLocaleTimeString('vi-VN', {
-            hour: '2-digit', minute: '2-digit', hour12: false,
-        });
+        const day = calendarDay(date);
+        const key = day.toISOString().slice(0, 10);
+        const dayOffset = (calendarDay(new Date()) - day) / 86400000;
+        const time = messageTime(date);
         const weekdays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
-        const weekday = weekdays[(date.getDay() + 6) % 7];
+        const weekday = weekdays[(day.getUTCDay() + 6) % 7];
         const dateText = [
-            String(date.getDate()).padStart(2, '0'),
-            String(date.getMonth() + 1).padStart(2, '0'),
-            date.getFullYear(),
+            String(day.getUTCDate()).padStart(2, '0'),
+            String(day.getUTCMonth() + 1).padStart(2, '0'),
+            day.getUTCFullYear(),
         ].join('/');
         const label = dayOffset === 0
             ? time
@@ -231,11 +250,11 @@
             return searchable.includes(query);
         }) : listedConversations;
         const unreadTotal = listedConversations.reduce((total, conversation) => total + Number(conversation.unread_count || 0), 0);
-        if (launcherUnread) {
-            launcherUnread.textContent = unreadTotal > 99 ? '99+' : String(unreadTotal);
-            launcherUnread.hidden = unreadTotal === 0;
-            launcherUnread.setAttribute('aria-label', `${unreadTotal} tin nhắn chưa đọc`);
-        }
+        unreadBadges.forEach((badge) => {
+            badge.textContent = unreadTotal > 99 ? '99+' : String(unreadTotal);
+            badge.hidden = unreadTotal === 0;
+            badge.setAttribute('aria-label', `${unreadTotal} tin nhắn chưa đọc`);
+        });
         if (launcher) {
             launcher.setAttribute('aria-label', unreadTotal > 0 ? `${unreadTotal} tin nhắn chưa đọc. Mở khung tin nhắn` : 'Mở khung tin nhắn');
             launcher.title = unreadTotal > 0 ? `${unreadTotal} tin nhắn chưa đọc` : 'Tin nhắn';
@@ -264,7 +283,8 @@
             const name = document.createElement('strong');
             name.textContent = conversationName(conversation);
             const preview = document.createElement('small');
-            preview.textContent = conversation.last_message?.body || conversation.ticket?.title || 'Bắt đầu trò chuyện';
+            const lastMessage = conversation.last_message?.body || conversation.ticket?.title || 'Bắt đầu trò chuyện';
+            preview.textContent = conversation.type === 'support' ? `Nhóm hỗ trợ · ${lastMessage}` : lastMessage;
             copy.append(name, preview);
             button.append(face, copy);
             if (unreadCount > 0) {
@@ -364,7 +384,7 @@
         if (message.sender_type !== 'system' && message.created_at) {
             const time = document.createElement('time');
             const date = new Date(message.created_at);
-            time.textContent = Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+            time.textContent = Number.isNaN(date.getTime()) ? '' : messageTime(date);
             item.append(time);
         }
         if (day) {
@@ -387,14 +407,21 @@
     const refreshMessages = async (initial = false) => {
         if (!current) return;
         const conversationId = current.id;
-        const query = initial ? '' : `?after_id=${lastId}`;
-        const payload = await request(`/conversations/${current.id}/messages${query}`);
-        if (current?.id !== conversationId) return;
-        (payload.data || []).forEach(renderMessage);
-        if (initial || payload.data?.length) messages.scrollTop = messages.scrollHeight;
+        let cursor = initial ? 0 : lastId;
+        do {
+            const query = cursor ? `?after_id=${cursor}` : '';
+            const payload = await request(`/conversations/${conversationId}/messages${query}`);
+            if (current?.id !== conversationId) return;
+            const rows = payload.data || [];
+            rows.forEach(renderMessage);
+            if (initial || rows.length) messages.scrollTop = messages.scrollHeight;
+            if (current.type !== 'assistant' || rows.length < 100 || rows.at(-1).id <= cursor) break;
+            cursor = rows.at(-1).id;
+        } while (true);
     };
 
-    const openConversation = async (conversation) => {
+    const openConversation = async (conversation, fromVoice = false) => {
+        if (!fromVoice) voice?.leave();
         current = conversation;
         lastId = 0;
         lastMessageDay = null;
@@ -418,12 +445,53 @@
         }
     };
 
+    const notifyNewMessages = (rows) => {
+        const previousId = latestInboxMessageId;
+        const newMessages = [];
+        let newestId = previousId ?? 0;
+
+        for (const conversation of rows) {
+            if (conversation.type === 'assistant') continue;
+            const message = conversation.last_message;
+            const messageId = Number(message?.id || 0);
+            newestId = Math.max(newestId, messageId);
+            const reading = (!widget || !widget.hidden) && current?.id === conversation.id
+                && frame.classList.contains('thread-open');
+            if (previousId !== null && messageId > previousId && !reading && Number(conversation.unread_count) > 0
+                && message.sender_type === 'user' && Number(message.user_id) !== currentUserId) {
+                newMessages.push({
+                    id: messageId,
+                    title: `Tin nhắn từ ${message.sender?.name || conversationName(conversation)}`,
+                    body: (message.body || '').slice(0, 200),
+                    payload: { type: 'chat', conversation_id: conversation.id },
+                });
+            }
+        }
+
+        latestInboxMessageId = newestId;
+        newMessages.sort((a, b) => a.id - b.id).forEach((item) => {
+            window.dispatchEvent(new CustomEvent('helpdesk:chat-message', { detail: item }));
+        });
+    };
+
     const refreshConversations = async () => {
         if (document.querySelector('.chat-remove-dialog[open]')) return;
         const revision = conversationRevision;
-        const payload = await request('/conversations');
+        let payload;
+        try {
+            payload = await request('/conversations');
+        } catch (error) {
+            if (revision === conversationRevision && !conversations.some((row) => row.type !== 'assistant')) {
+                const hint = document.createElement('p');
+                hint.className = 'chat-empty-list';
+                hint.textContent = 'Không tải được cuộc trò chuyện. Bấm nút tải lại để thử lại.';
+                list.replaceChildren(hint);
+            }
+            throw error;
+        }
         if (revision !== conversationRevision || document.querySelector('.chat-remove-dialog[open]')) return;
         conversations = payload.data || [];
+        notifyNewMessages(conversations);
         renderConversations();
         if (current) {
             current = conversations.find((item) => item.id === current.id) || current;
@@ -434,6 +502,7 @@
 
     const openWidget = async () => {
         if (!widget) return;
+        voice?.leave();
         widget.hidden = false;
         frame.classList.remove('thread-open');
         if (pollTimer) window.clearInterval(pollTimer);
@@ -454,6 +523,7 @@
     };
 
     const closeWidget = () => {
+        voice?.leave();
         if (widget) widget.hidden = true;
         if (pollTimer) window.clearInterval(pollTimer);
         pollTimer = null;
@@ -538,8 +608,11 @@
         } catch (error) { showNotice(error.message); }
     });
     document.getElementById('chat-refresh').addEventListener('click', () => refreshConversations().catch((error) => showNotice(error.message)));
-    document.getElementById('chat-mobile-back').addEventListener('click', () => frame.classList.remove('thread-open'));
-    document.getElementById('chat-empty-browse').addEventListener('click', () => frame.classList.remove('thread-open'));
+    document.getElementById('chat-mobile-back').addEventListener('click', () => {
+        voice?.leave();
+        frame.classList.remove('thread-open');
+    });
+    document.getElementById('chat-empty-browse')?.addEventListener('click', () => frame.classList.remove('thread-open'));
     document.querySelectorAll('[data-open-chat-widget]').forEach((button) => {
         button.addEventListener('click', (event) => {
             event.preventDefault();
@@ -553,6 +626,8 @@
     });
 
     const postMessage = async (body, image = null) => {
+        const conversationId = current.id;
+        if (current.type === 'assistant' && voice?.pending()) await voice.pending();
         let options;
         if (image) {
             const form = new FormData();
@@ -562,14 +637,15 @@
         } else {
             options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) };
         }
-        const payload = await request(`/conversations/${current.id}/messages`, options);
+        const payload = await request(`/conversations/${conversationId}/messages`, options);
+        if (current?.id !== conversationId) return;
         renderMessage(payload.data);
         if (payload.assistant) renderMessage(payload.assistant);
         messages.scrollTop = messages.scrollHeight;
         await refreshConversations().catch(() => {});
     };
 
-    emptyComposer.addEventListener('submit', async (event) => {
+    emptyComposer?.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (startingAssistantConversation) return;
         const body = emptyInput.value.trim();
@@ -596,7 +672,7 @@
 
     composer.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (sendingMessage) return;
+        if (sendingMessage || voice?.active()) return;
         const body = input.value.trim();
         const image = imageInput?.files?.[0] || null;
         if (!body && !image) { showNotice('Nhập tin nhắn hoặc chọn ảnh trước khi gửi.'); return; }
@@ -645,14 +721,52 @@
     sendOnEnter(emptyInput, emptyComposer);
     sendOnEnter(input, composer);
 
+    import(voiceModule.href).then(({ mountVoice }) => {
+        voice = mountVoice({
+            request, root: appRoot, notice: showNotice,
+            canReport: ['student', 'teacher', 'staff'].includes(currentUserRole),
+            busy: () => sendingMessage || startingAssistantConversation,
+            isAssistant: () => current?.type === 'assistant',
+            prepare(fromEmpty) {
+                if (fromEmpty) {
+                    empty.hidden = true;
+                    active.hidden = false;
+                    frame.classList.add('thread-open');
+                    title.textContent = 'Trợ lý Helpdesk';
+                }
+                subtitle.textContent = 'Cuộc gọi thoại với AI';
+            },
+            async conversation(fromEmpty, valid) {
+                if (fromEmpty) {
+                    const payload = await request('/assistant', { method: 'POST' });
+                    if (!valid()) return;
+                    openConversation(payload.data, true);
+                }
+                return current.id;
+            },
+            restore() {
+                if (current) {
+                    renderConversationHeader();
+                    requestAnimationFrame(() => { messages.scrollTop = messages.scrollHeight; });
+                }
+                else {
+                    active.hidden = true;
+                    empty.hidden = false;
+                }
+            },
+            refresh: () => current?.type === 'assistant' ? refreshMessages() : Promise.resolve(),
+            close: () => widget ? closeWidget() : frame.classList.remove('thread-open'),
+        });
+    }).catch(() => showNotice('Không tải được chức năng gọi. Bạn vẫn có thể nhắn tin.'));
+
     const queryParams = new URLSearchParams(window.location.search);
     const requestedConversationId = queryParams.get('conversation_id');
     if (requestedConversationId) {
-        queryParams.delete('conversation_id');
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.delete('conversation_id');
+        nextUrl.searchParams.delete('open_chat');
         window.history.replaceState({}, '', nextUrl);
-        refreshConversations().then(() => {
+        (widget ? openWidget() : refreshConversations()).then(() => {
             const conversation = conversations.find((item) => String(item.id) === requestedConversationId);
             if (conversation) return openConversation(conversation);
             showNotice('Không tìm thấy cuộc trò chuyện được thông báo.');

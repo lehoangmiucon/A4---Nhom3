@@ -291,7 +291,7 @@
             </div>
             <div>
                 <dt>Ngày tạo tài khoản</dt>
-                <dd>{{ $teamMember->created_at?->format('d/m/Y H:i') ?? '—' }}</dd>
+                <dd>{{ $teamMember->created_at?->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') ?? '—' }}</dd>
             </div>
             @if($teamMember->role === 'staff')
             <div>
