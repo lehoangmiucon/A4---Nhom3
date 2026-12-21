@@ -2,7 +2,7 @@
 <div class="maintenance-floor-options" data-maintenance-floor-options role="group" aria-labelledby="{{ $floorControlId }}-label"></div>
 <span id="{{ $floorControlId }}-rooms" class="maintenance-field-label">Phòng cần bảo trì *</span>
 <div class="maintenance-picker-actions" aria-label="Chọn phòng" role="group">
-    <button type="button" data-maintenance-select-visible disabled>Chọn phòng đang hiện</button>
+    <button type="button" data-maintenance-select-visible disabled title="Chọn các phòng thuộc tòa nhà và tầng đang hiển thị">Chọn tất cả</button>
     <button type="button" data-maintenance-clear-rooms disabled>Bỏ chọn tất cả</button>
 </div>
 <div class="maintenance-room-list" data-maintenance-rooms role="group" aria-labelledby="{{ $floorControlId }}-rooms">

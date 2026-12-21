@@ -152,14 +152,18 @@ class MaintenanceVisitController extends Controller
             }
             return $created;
         });
-        foreach ($visits as $visit) {
-            $room = $rooms[$visit->room_id];
-            foreach ($staffMembers as $member) {
-                $member->notify(new TicketActivity([
-                    'type' => 'maintenance', 'message' => 'Bạn được phân công bảo trì '.$room->building->name.' · '.$room->name.' ngày '.$start->format('d/m/Y').'.',
-                    'notification_title' => 'Lịch bảo trì phòng mới', 'maintenance_visit_id' => $visit->id, 'maintenance_date' => $visit->starts_at->toDateString(), 'campus_id' => $campusId,
-                ]));
-            }
+        $firstVisit = $visits->first();
+        $firstRoom = $rooms[$firstVisit->room_id];
+        $roomCount = $visits->count();
+        $message = $roomCount === 1
+            ? 'Bạn được phân công bảo trì '.$firstRoom->building->name.' · '.$firstRoom->name.' ngày '.$start->format('d/m/Y').'.'
+            : 'Bạn được phân công bảo trì '.$roomCount.' phòng tại '.$firstRoom->building->campus?->name.' ngày '.$start->format('d/m/Y').'.';
+        foreach ($staffMembers as $member) {
+            $member->notify(new TicketActivity([
+                'type' => 'maintenance', 'message' => $message,
+                'notification_title' => $roomCount === 1 ? 'Lịch bảo trì phòng mới' : 'Lịch bảo trì nhiều phòng mới',
+                'maintenance_visit_id' => $firstVisit->id, 'maintenance_date' => $firstVisit->starts_at->toDateString(), 'campus_id' => $campusId,
+            ]));
         }
         $loaded = $visits->map(fn (MaintenanceVisit $visit) => $visit->load(['staff:id,name', 'staffMembers:id,name', 'campus:id,name']))->values();
         return response()->json([

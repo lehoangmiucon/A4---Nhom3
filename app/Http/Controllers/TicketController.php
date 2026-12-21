@@ -425,6 +425,23 @@ class TicketController extends Controller
             : $ticket->reportAttachments->concat($ticket->repairAttachments)->values()->toArray();
         $data['assigned_staff'] = $ticket->assignee;
         $data['equipment'] = ['name' => $ticket->equipment_label];
+        $aiReview = $ticket->aiReview()->first(['outcome', 'confidence', 'reason', 'reviewed_at']);
+        $data['ai_review'] = $aiReview ? [
+            'outcome' => $aiReview->outcome,
+            'reviewed_at' => $aiReview->reviewed_at,
+            ...($request->user()->role === 'admin' ? [
+                'confidence' => $aiReview->confidence,
+                'reason' => $aiReview->reason,
+            ] : []),
+        ] : null;
+        $data['auto_review'] = [
+            'enabled' => in_array($ticket->priority, ['high', 'urgent'], true)
+                && config('services.emergency_ticket_review.auto_assign', true)
+                && filled(config('services.gemini.key')),
+            'eligible_at' => $ticket->created_at?->copy()->addMinutes(
+                max(1, (int) config('services.emergency_ticket_review.minutes', 15))
+            )?->toIso8601String(),
+        ];
         $schedules = $ticket->schedules()->where('status', '!=', 'cancelled')->orderBy('starts_at');
         if ($request->user()->role === 'staff') $schedules->where('staff_id', $request->user()->id);
         if (in_array($request->user()->role, ['student', 'teacher'], true)) {

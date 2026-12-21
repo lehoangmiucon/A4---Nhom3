@@ -15,6 +15,7 @@
     <title>Đăng nhập · Helpdesk</title>
     @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/auth.css?v=20261121-remember1">
+    <link rel="stylesheet" href="{{ url('/shared/css/app-download.css?v=20261219-compact6') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
 </head>
 
@@ -56,6 +57,7 @@
                     <div class="role-form-note">Sau khi xác thực, hệ thống mở khu vực phù hợp với vai trò đã được cấp cho tài khoản.</div>
                     <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
                 </form>
+                @include('shared.app-download')
                 <div class="auth-switch"><a href="forgot-password">Quên mật khẩu?</a></div>
                 <div class="auth-switch">Chưa xác thực email? <a href="verify-otp" data-verification-link>Nhập hoặc gửi lại mã OTP</a></div>
                 <div class="auth-switch">Chưa có tài khoản sinh viên? <a href="register">Đăng ký</a></div>

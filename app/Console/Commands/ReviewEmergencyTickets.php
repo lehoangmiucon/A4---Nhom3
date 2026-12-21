@@ -9,12 +9,12 @@ class ReviewEmergencyTickets extends Command
 {
     protected $signature = 'tickets:review-emergency';
 
-    protected $description = 'Rà soát và phân công phiếu khẩn cấp quá hạn tiếp nhận.';
+    protected $description = 'Rà soát và phân công phiếu ưu tiên quá hạn tiếp nhận.';
 
     public function handle(EmergencyTicketReviewService $reviewer): int
     {
         $count = $reviewer->reviewOverdue();
-        $this->info("Đã rà soát {$count} phiếu khẩn cấp quá hạn.");
+        $this->info("Đã rà soát {$count} phiếu ưu tiên quá hạn.");
 
         return self::SUCCESS;
     }

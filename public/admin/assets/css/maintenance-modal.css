@@ -6,3 +6,49 @@
 .modal-assignment-grid textarea:focus{outline:3px solid #1686df22;border-color:#64a8d5}
 .calendar-modal-footer[data-modal-details-actions]{flex-wrap:wrap}
 .calendar-modal-footer[data-modal-details-actions] .button{white-space:nowrap}
+
+/* Calendar maintenance form */
+#calendar-modal [data-modal-maintenance] .modal-assignment-heading{align-items:flex-start;gap:12px;margin-bottom:20px}
+#calendar-modal [data-modal-maintenance] .modal-assignment-heading>span{flex:0 0 40px;width:40px;height:40px;background:#e8f4fd;color:#1279bc}
+#calendar-modal [data-modal-maintenance] .modal-assignment-heading h3{font-size:17px;line-height:1.35;color:#193c5a}
+#calendar-modal [data-modal-maintenance] .modal-assignment-heading p{margin-top:5px;line-height:1.5;color:#667d93}
+#calendar-maintenance-form .modal-assignment-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px 14px}
+#calendar-maintenance-form .form-item{min-width:0}
+#calendar-maintenance-form .form-item>span{display:block;margin-bottom:7px;font-size:12px;font-weight:700;color:#36516c}
+#calendar-maintenance-form .maintenance-building-field,#calendar-maintenance-form .maintenance-room-field{grid-column:1/-1}
+#calendar-maintenance-form [data-maintenance-building],#calendar-maintenance-form input,#calendar-maintenance-form textarea{border-color:#cdddec;border-radius:9px;background:#fff;color:#213d56;font-size:13px}
+#calendar-maintenance-form [data-maintenance-building],#calendar-maintenance-form input:not([type="checkbox"]){min-height:44px}
+#calendar-maintenance-form [data-maintenance-building]:focus-visible,#calendar-maintenance-form input:focus-visible,#calendar-maintenance-form textarea:focus-visible{outline:3px solid #1686df25;outline-offset:1px;border-color:#1686df}
+#calendar-maintenance-form .maintenance-room-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;padding:15px;border:1px solid #d9e8f4;border-radius:12px;background:#f7fbfe}
+#calendar-maintenance-form .maintenance-room-field .maintenance-field-label{margin:0;font-size:12px;color:#36516c}
+#calendar-maintenance-form .maintenance-room-field .maintenance-field-label:first-child,#calendar-maintenance-form .maintenance-floor-options,#calendar-maintenance-form .maintenance-room-list,#calendar-maintenance-form [data-maintenance-room-count]{grid-column:1/-1}
+#calendar-maintenance-form .maintenance-floor-options{margin:0 0 5px}
+#calendar-maintenance-form .maintenance-picker-actions{justify-content:flex-end;margin:0}
+#calendar-maintenance-form .maintenance-floor-options button,#calendar-maintenance-form .maintenance-picker-actions button{min-height:34px;padding:5px 11px}
+#calendar-maintenance-form .maintenance-room-list{min-height:92px;max-height:165px;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:8px;border:1px solid #d5e3ef;border-radius:9px;background:#fff}
+#calendar-maintenance-form .maintenance-room-option{min-width:0;align-items:flex-start;padding:7px 8px;border-radius:7px;line-height:1.4;cursor:pointer}
+#calendar-maintenance-form .maintenance-room-option:hover{background:#edf7fd}
+#calendar-maintenance-form .maintenance-room-option:has(input:checked){background:#e7f4fd;color:#135e93}
+#calendar-maintenance-form .maintenance-room-option input{margin-top:2px;accent-color:#1686d2}
+#calendar-maintenance-form .maintenance-room-option>span{min-width:0;overflow-wrap:anywhere}
+#calendar-maintenance-form [data-maintenance-room-empty]{grid-column:1/-1;align-self:center;text-align:center;padding:14px;color:#70869b}
+#calendar-maintenance-form [data-maintenance-room-count]{font-weight:700;color:#1673aa}
+#calendar-maintenance-form .maintenance-staff-list{min-height:82px;max-height:165px;gap:4px;padding:8px;border:1px solid #d5e3ef;border-radius:9px;background:#fff}
+#calendar-maintenance-form .maintenance-staff-option{padding:7px 8px;border-radius:7px;cursor:pointer}
+#calendar-maintenance-form .maintenance-staff-option[hidden]{display:none!important}
+#calendar-maintenance-form .maintenance-staff-option:hover{background:#edf7fd}
+#calendar-maintenance-form .maintenance-staff-option:has(input:checked){background:#e7f4fd;color:#135e93}
+#calendar-maintenance-form .maintenance-staff-option input{accent-color:#1686d2}
+#calendar-maintenance-form .maintenance-staff-empty{align-self:center;margin:0;padding:12px 8px;color:#70869b;font-size:12px;text-align:center}
+#calendar-maintenance-form .maintenance-staff-empty[hidden]{display:none!important}
+#calendar-modal [data-modal-maintenance-actions]{flex-wrap:wrap;padding-top:14px;border-top:1px solid #e7edf3}
+#calendar-modal [data-modal-maintenance-actions] [type="submit"]{box-shadow:0 5px 14px #1686d222}
+@media(max-width:600px){
+  #calendar-maintenance-form .modal-assignment-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+  #calendar-maintenance-form .maintenance-building-field,#calendar-maintenance-form .maintenance-room-field{grid-column:auto}
+  #calendar-maintenance-form .maintenance-room-field{grid-template-columns:minmax(0,1fr);padding:12px}
+  #calendar-maintenance-form .maintenance-room-field .maintenance-field-label,#calendar-maintenance-form .maintenance-floor-options,#calendar-maintenance-form .maintenance-picker-actions,#calendar-maintenance-form .maintenance-room-list,#calendar-maintenance-form [data-maintenance-room-count]{grid-column:1}
+  #calendar-maintenance-form .maintenance-picker-actions{justify-content:flex-start}
+  #calendar-maintenance-form .maintenance-room-list{grid-template-columns:minmax(0,1fr)}
+  #calendar-modal [data-modal-maintenance-actions]{gap:8px}
+}

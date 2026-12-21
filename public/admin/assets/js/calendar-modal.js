@@ -621,7 +621,11 @@
     assignmentActions.hidden = true;
     eventList.hidden = false;
     emptyState.hidden = dayHasEvents;
-    if (addAssignmentButton) addAssignmentButton.hidden = !canAssign || isPastDate(selectedDate);
+    if (addAssignmentButton) {
+      addAssignmentButton.hidden = !canAssign;
+      addAssignmentButton.textContent = isPastDate(selectedDate) ? '＋ Phân công phiếu hôm nay' : '＋ Phân công phiếu';
+      addAssignmentButton.title = isPastDate(selectedDate) ? 'Ngày đã qua; lịch phân công mới sẽ bắt đầu từ hôm nay.' : '';
+    }
     if (isPastDate(selectedDate) && !dayHasEvents) emptyState.textContent = 'Ngày này không có lịch xử lý.';
     updateSaveButton();
   }
@@ -864,7 +868,20 @@
     renderCalendar();
   }));
 
-  modal.querySelector('[data-modal-add]')?.addEventListener('click', () => openAssignment());
+  addAssignmentButton?.addEventListener('click', () => {
+    if (!canAssign) return;
+    if (isPastDate(selectedDate)) {
+      modal.close();
+      activeDate = currentDayDate();
+      renderCalendar();
+      const todayCell = [...calendar.querySelectorAll('.day-cell')].find((cell) => cell.dataset.date === currentDayKey());
+      if (todayCell) {
+        openDay(todayCell);
+        return;
+      }
+    }
+    openAssignment();
+  });
   modal.addEventListener('helpdesk:clear-assignment-draft', () => { assignmentDraft = null; });
   modal.addEventListener('helpdesk:save-assignment-draft', () => {
     assignmentDraft = {
