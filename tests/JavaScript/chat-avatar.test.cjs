@@ -4,7 +4,20 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 class Element {
-    constructor() { this.children = []; this.events = {}; this.attributes = {}; this.dataset = {}; this.value = ''; this.classList = { add() {}, remove() {}, toggle() {} }; }
+    constructor() {
+        this.children = []; this.events = {}; this.attributes = {}; this.dataset = {}; this.value = '';
+        const classes = new Set();
+        this.classList = {
+            add: name => classes.add(name),
+            remove: name => classes.delete(name),
+            contains: name => classes.has(name),
+            toggle(name, enabled = !classes.has(name)) {
+                if (enabled) classes.add(name);
+                else classes.delete(name);
+                return enabled;
+            },
+        };
+    }
     set textContent(value) { this.text = value; this.children = []; }
     get textContent() { return this.text || ''; }
     append(...children) { this.children.push(...children); }
@@ -26,7 +39,7 @@ async function loadChat() {
     vm.runInNewContext(fs.readFileSync('public/shared/js/chat.js', 'utf8'), {
         document: {
             getElementById: get,
-            querySelector: () => new Element(),
+            querySelector: selector => selector.includes('[open]') ? null : new Element(),
             querySelectorAll: () => [],
             addEventListener() {},
             createElement: tagName => Object.assign(new Element(), { tagName }),
@@ -50,7 +63,7 @@ test('chat shows profile photos and Vietnamese roles, then refreshes a changed a
     const button = get('chat-conversation-list').children[0];
     assert.equal(button.children[0].querySelector('img').src, person.avatar_url);
     await button.events.click();
-    assert.equal(get('chat-subtitle').textContent, 'Sinh viên');
+    assert.equal(get('chat-subtitle').textContent, 'Tin nhắn riêng · Sinh viên');
     const oldImage = get('chat-avatar').querySelector('img');
     person.avatar_url = 'http://localhost/storage/new.png';
     await get('chat-refresh').events.click();
@@ -63,7 +76,7 @@ test('chat shows profile photos and Vietnamese roles, then refreshes a changed a
 
 test('contact search shows avatar and translates all supported roles', async () => {
     const { get, person, timers } = await loadChat();
-    for (const [role, label] of Object.entries({ student: 'Sinh viên', teacher: 'Giảng viên', staff: 'Kỹ thuật viên', admin: 'Quản trị viên' })) {
+    for (const [role, label] of Object.entries({ student: 'Sinh viên', teacher: 'Giảng viên', staff: 'Nhân viên kỹ thuật', admin: 'Quản lý' })) {
         person.role = role;
         get('chat-search').value = 'test';
         get('chat-search').events.input();

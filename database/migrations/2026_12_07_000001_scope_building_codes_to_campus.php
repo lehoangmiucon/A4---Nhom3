@@ -9,10 +9,14 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('buildings', function (Blueprint $table): void {
-            $table->dropUnique('buildings_code_unique');
-            $table->unique(['campus_id', 'code']);
-        });
+        if (! Schema::hasIndex('buildings', 'buildings_campus_id_code_unique', 'unique')) {
+            Schema::table('buildings', fn (Blueprint $table) => $table->unique(['campus_id', 'code']));
+        }
+        foreach (['buildings_code_unique', 'buildings_campus_code_unique'] as $index) {
+            if (Schema::hasIndex('buildings', $index, 'unique')) {
+                Schema::table('buildings', fn (Blueprint $table) => $table->dropUnique($index));
+            }
+        }
     }
 
     public function down(): void
@@ -21,9 +25,10 @@ return new class extends Migration
             throw new RuntimeException('Cannot restore global building code uniqueness while duplicate codes exist across campuses.');
         }
 
-        Schema::table('buildings', function (Blueprint $table): void {
-            $table->dropUnique(['campus_id', 'code']);
-            $table->unique('code');
-        });
+        Schema::table('buildings', fn (Blueprint $table) => $table->unique('code'));
+        if (! Schema::hasIndex('buildings', ['campus_id'])) {
+            Schema::table('buildings', fn (Blueprint $table) => $table->index('campus_id'));
+        }
+        Schema::table('buildings', fn (Blueprint $table) => $table->dropUnique(['campus_id', 'code']));
     }
 };

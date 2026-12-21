@@ -39,7 +39,7 @@ function page(clock, storage, endpoint, payload) {
     vm.runInNewContext(source, {
         window, document, URL, URLSearchParams, Date: ClockDate, FormData: class {},
         sessionStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: (key) => storage.delete(key) },
-        fetch: async () => { requests++; return { ok: true, headers: { get: () => 'application/json' }, json: async () => payload }; },
+        fetch: async () => { requests++; return { ok: true, text: async () => JSON.stringify(payload) }; },
     });
     return {
         expiry, button, classes, requests: () => requests,
