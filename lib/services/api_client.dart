@@ -165,8 +165,11 @@ class ApiClient {
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send('GET', path, query: query);
-  Future<dynamic> post(String path, {Map<String, dynamic>? body}) =>
-      _send('POST', path, body: body);
+  Future<dynamic> post(
+    String path, {
+    Map<String, dynamic>? body,
+    Duration? timeout,
+  }) => _send('POST', path, body: body, timeout: timeout);
   Future<dynamic> patch(String path, {Map<String, dynamic>? body}) =>
       _send('PATCH', path, body: body);
   Future<dynamic> put(String path, {Map<String, dynamic>? body}) =>
@@ -200,36 +203,38 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? query,
     Map<String, dynamic>? body,
+    Duration? timeout,
   }) async {
     final uri = _uri(path, query);
     try {
       late http.Response response;
       final headers = _headers(json: body != null);
+      final responseTimeout = timeout ?? const Duration(seconds: 15);
       switch (method) {
         case 'GET':
           response = await http
               .get(uri, headers: headers)
-              .timeout(const Duration(seconds: 15));
+              .timeout(responseTimeout);
           break;
         case 'POST':
           response = await http
               .post(uri, headers: headers, body: jsonEncode(body ?? {}))
-              .timeout(const Duration(seconds: 15));
+              .timeout(responseTimeout);
           break;
         case 'PATCH':
           response = await http
               .patch(uri, headers: headers, body: jsonEncode(body ?? {}))
-              .timeout(const Duration(seconds: 15));
+              .timeout(responseTimeout);
           break;
         case 'PUT':
           response = await http
               .put(uri, headers: headers, body: jsonEncode(body ?? {}))
-              .timeout(const Duration(seconds: 15));
+              .timeout(responseTimeout);
           break;
         case 'DELETE':
           response = await http
               .delete(uri, headers: headers)
-              .timeout(const Duration(seconds: 15));
+              .timeout(responseTimeout);
           break;
         default:
           throw ApiException('HTTP method không được hỗ trợ: $method');

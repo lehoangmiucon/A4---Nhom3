@@ -53,8 +53,9 @@ String _priorityLabel(dynamic priority) => switch (priority?.toString()) {
   'normal' => 'B\u{00ec}nh th\u{01b0}\u{1edd}ng',
   'high' => 'Cao',
   'urgent' => 'Kh\u{1ea9}n c\u{1ea5}p',
+  'Thấp' || 'Bình thường' || 'Cao' || 'Khẩn cấp' => priority.toString(),
   null || '' => '',
-  _ => priority.toString(),
+  _ => 'Không xác định',
 };
 
 class UserAvatar extends StatelessWidget {
@@ -3473,7 +3474,8 @@ String _scheduleStatusLabel(dynamic status) => switch (status?.toString()) {
   'completed' => 'Đã xác nhận hoàn thành',
   'cancelled' => 'Đã hủy',
   'pending' => 'Đang chờ',
-  _ => status?.toString() ?? '',
+  null || '' => '',
+  _ => 'Trạng thái không xác định',
 };
 
 class _StatusChip extends StatelessWidget {
@@ -3488,6 +3490,8 @@ class _StatusChip extends StatelessWidget {
       'resolved': 'Ch\u{1edd} duy\u{1ec7}t',
       'closed': '\u{0110}\u{00e3} \u{0111}\u{00f3}ng',
       'reopened': 'M\u{1edf} l\u{1ea1}i',
+      'rejected': 'Đã từ chối',
+      'pending_assignment': 'Chờ phân công',
     };
     final isLight = Theme.of(context).brightness == Brightness.light;
     final color = switch (status) {
@@ -3508,7 +3512,7 @@ class _StatusChip extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: .24)),
       ),
       child: Text(
-        labels[status] ?? status,
+        labels[status] ?? 'Trạng thái không xác định',
         style: TextStyle(
           fontSize: 10,
           fontWeight: FontWeight.w700,
@@ -4187,7 +4191,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
               _ReviewRow(label: 'Tiêu đề', value: title.text.trim()),
               _ReviewRow(
                 label: 'Ưu tiên',
-                value: priority == 'normal' ? 'Bình thường' : priority,
+                value: _priorityLabel(priority),
               ),
               if (phone.text.trim().isNotEmpty)
                 _ReviewRow(label: 'Điện thoại', value: phone.text.trim()),
@@ -5260,6 +5264,8 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
     final schedules = asRows(ticket['schedules']);
     final logs = asRows(ticket['logs']);
     final attachments = asRows(ticket['attachments']);
+    final aiReview = asMap(ticket['ai_review']);
+    final autoReview = asMap(ticket['auto_review']);
     final colors = Theme.of(context).colorScheme;
     final status = ticket['status']?.toString() ?? '';
     final isReporter =
@@ -5327,6 +5333,11 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                             ticket['priority_label'] ?? ticket['priority'],
                           ),
                         ),
+                        if (asMap(ticket['assignee'])['name'] != null)
+                          _detailRow(
+                            'Được phân công',
+                            asMap(ticket['assignee'])['name'].toString(),
+                          ),
                         _detailRow(
                           'Người báo',
                           asMap(ticket['reporter'])['name']?.toString() ??
@@ -5341,6 +5352,29 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     ),
                   ),
                 ),
+                if (aiReview.isNotEmpty ||
+                    (autoReview['enabled'] == true &&
+                        status == 'new' &&
+                        ticket['assigned_to_id'] == null))
+                  Card(
+                    color: colors.tertiaryContainer,
+                    child: ListTile(
+                      leading: const Icon(Icons.auto_awesome_outlined),
+                      title: Text(switch (aiReview['outcome']) {
+                        'auto_assigned' => 'AI đã hỗ trợ phân công',
+                        'manager_review' => 'Cần quản lý kiểm tra',
+                        _ => 'Đang chờ rà soát tự động',
+                      }),
+                      subtitle: Text(aiReview['outcome'] == 'auto_assigned'
+                          ? 'Ảnh và nội dung đã được rà soát; nhân viên phù hợp đã được phân công.'
+                          : aiReview['outcome'] == 'manager_review'
+                              ? (role == 'admin' &&
+                                      (aiReview['reason']?.toString() ?? '').isNotEmpty
+                                  ? aiReview['reason'].toString()
+                                  : 'Quản lý cần kiểm tra và phân công thủ công.')
+                              : 'Sau 15 phút chưa được phân công, hệ thống sẽ đối chiếu ảnh và nội dung để chọn nhân viên phù hợp.'),
+                    ),
+                  ),
                 if (isReporter && status == 'new')
                   OutlinedButton.icon(
                     onPressed: busy ? null : editReport,
@@ -5778,7 +5812,7 @@ class _SchedulePageState extends State<SchedulePage> {
       var campusId = scopedCampus ?? '';
       var buildingId = '';
       final selectedFloors = <String>{};
-      String? roomId;
+      final selectedRoomIds = <String>{};
       String? staffId;
       DateTime selected = _vietnamNow().add(const Duration(hours: 1));
       int durationMinutes = 60;
@@ -5801,8 +5835,13 @@ class _SchedulePageState extends State<SchedulePage> {
         builder: (dialog) => StatefulBuilder(
           builder: (context, update) {
             Map<String, dynamic>? selectedRoom;
-            for (final row in rooms) {
-              if (row['id']?.toString() == roomId) selectedRoom = row;
+            if (selectedRoomIds.length == 1) {
+              for (final row in rooms) {
+                if (row['id']?.toString() == selectedRoomIds.single) {
+                  selectedRoom = row;
+                  break;
+                }
+              }
             }
             final campusRooms = rooms.where(
               (room) => room['campus_id'].toString() == campusId,
@@ -5832,9 +5871,9 @@ class _SchedulePageState extends State<SchedulePage> {
                   selectedFloors.contains(room['floor']?.toString() ?? 'unknown'),
             ).toList();
             final floorFilterKey = floorKeys.where(selectedFloors.contains).join(',');
-            final visibleRoomId = visibleRooms.any((room) => room['id'].toString() == roomId)
-                ? roomId
-                : null;
+            final allVisibleSelected = visibleRooms.isEmpty ||
+                visibleRooms.every((room) =>
+                    selectedRoomIds.contains(room['id'].toString()));
             final lastMaintenanceDays = int.tryParse(
               selectedRoom?['days_since_maintenance']?.toString() ?? '',
             );
@@ -5854,7 +5893,7 @@ class _SchedulePageState extends State<SchedulePage> {
             }).toList();
             final canSave =
                 campusId.isNotEmpty &&
-                selectedRoom != null &&
+                selectedRoomIds.isNotEmpty &&
                 staffId != null &&
                 title.isNotEmpty;
             return AlertDialog(
@@ -5880,7 +5919,7 @@ class _SchedulePageState extends State<SchedulePage> {
                           campusId = value ?? '';
                           buildingId = '';
                           selectedFloors.clear();
-                          roomId = null;
+                          selectedRoomIds.clear();
                           staffId = null;
                           refreshStaffAvailability();
                         }),
@@ -5907,7 +5946,7 @@ class _SchedulePageState extends State<SchedulePage> {
                         onChanged: (value) => update(() {
                           buildingId = value ?? '';
                           selectedFloors.clear();
-                          roomId = null;
+                          selectedRoomIds.clear();
                         }),
                       ),
                     if (floorKeys.isNotEmpty)
@@ -5942,31 +5981,76 @@ class _SchedulePageState extends State<SchedulePage> {
                           ],
                         ),
                       ),
-                    HelpdeskSelectField<String>(
-                      key: ValueKey(
-                        'maintenance-room-$campusId-$buildingId-$floorFilterKey',
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Phòng cần bảo trì · ${selectedRoomIds.length} đã chọn',
+                        style: Theme.of(context).textTheme.labelLarge,
                       ),
-                      initialValue: visibleRoomId,
-                      decoration: const InputDecoration(labelText: 'Phòng'),
-                      disabledHint: Text(
-                        campusId.isEmpty
-                            ? 'Chọn cơ sở trước'
-                            : 'Không có phòng phù hợp',
-                      ),
-                      items: visibleRooms.map((row) {
-                        final label =
-                            row['location_label']?.toString() ??
-                            row['label']?.toString() ??
-                            '';
-                        return DropdownMenuItem(
-                          value: row['id'].toString(),
-                          child: Text(label, overflow: TextOverflow.ellipsis),
-                        );
-                      }).toList(),
-                      onChanged: visibleRooms.isEmpty
-                          ? null
-                          : (value) => update(() => roomId = value),
                     ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: allVisibleSelected
+                              ? null
+                              : () => update(() {
+                                  selectedRoomIds.addAll(visibleRooms.map(
+                                    (room) => room['id'].toString(),
+                                  ));
+                                }),
+                          child: Text('Chọn tất cả (${visibleRooms.length})'),
+                        ),
+                        TextButton(
+                          onPressed: selectedRoomIds.isEmpty
+                              ? null
+                              : () => update(selectedRoomIds.clear),
+                          child: const Text('Bỏ chọn tất cả'),
+                        ),
+                      ],
+                    ),
+                    if (visibleRooms.isEmpty)
+                      Text(campusId.isEmpty
+                          ? 'Chọn cơ sở trước'
+                          : 'Không có phòng phù hợp')
+                    else
+                      SizedBox(
+                        key: ValueKey(
+                          'maintenance-room-$campusId-$buildingId-$floorFilterKey',
+                        ),
+                        width: (MediaQuery.sizeOf(context).width * 0.65)
+                            .clamp(180.0, 320.0)
+                            .toDouble(),
+                        height: 190,
+                        child: ListView.builder(
+                          itemCount: visibleRooms.length,
+                          itemBuilder: (context, index) {
+                            final room = visibleRooms[index];
+                            final id = room['id'].toString();
+                            final label = room['location_label']?.toString() ??
+                                room['label']?.toString() ?? '';
+                            return CheckboxListTile(
+                              key: ValueKey('maintenance-room-option-$id'),
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text(label, maxLines: 2),
+                              value: selectedRoomIds.contains(id),
+                              onChanged: (checked) => update(() {
+                                if (checked == true) {
+                                  selectedRoomIds.add(id);
+                                } else {
+                                  selectedRoomIds.remove(id);
+                                }
+                              }),
+                            );
+                          },
+                        ),
+                      ),
+                    if (selectedRoomIds.length > 1)
+                      const Text(
+                        'Các phòng đã chọn sẽ dùng cùng thời gian và nhân viên bảo trì.',
+                      ),
                     if (selectedRoom != null) ...[
                       if (selectedRoom['location_label']
                           case final String location)
@@ -6145,7 +6229,7 @@ class _SchedulePageState extends State<SchedulePage> {
                 ),
                 FilledButton(
                   onPressed: canSave ? () => Navigator.pop(dialog, true) : null,
-                  child: const Text('Tạo ca'),
+                  child: Text('Tạo ${selectedRoomIds.length} ca'),
                 ),
               ],
             );
@@ -6155,9 +6239,10 @@ class _SchedulePageState extends State<SchedulePage> {
       if (save != true || !mounted) return;
       await state.api.post(
         '/admin/maintenance',
+        timeout: const Duration(seconds: 90),
         body: {
           'campus_id': campusId,
-          'room_id': roomId,
+          'room_ids': selectedRoomIds.map(int.parse).toList(),
           'staff_id': staffId,
           'starts_at': _scheduleTime(selected),
           'duration_minutes': durationMinutes,
@@ -6605,39 +6690,36 @@ class _SchedulePageState extends State<SchedulePage> {
         if (dueRooms.isNotEmpty)
           Card(
             color: Theme.of(context).colorScheme.tertiaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${dueRooms.length} phòng đến hạn hoặc cần bảo trì',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  ...dueRooms.map((room) {
-                    final days = int.tryParse(
-                      room['days_since_maintenance']?.toString() ?? '',
-                    );
-                    final overdue = int.tryParse(
-                      room['days_overdue']?.toString() ?? '',
-                    ) ?? 0;
-                    final interval = int.tryParse(
-                      room['maintenance_interval_days']?.toString() ?? '',
-                    ) ?? 365;
-                    final detail = days == null
-                        ? 'Chưa có lần bảo trì hoàn tất · chu kỳ $interval ngày'
-                        : overdue > 0
-                            ? '$days ngày từ lần gần nhất · quá hạn $overdue ngày · chu kỳ $interval ngày'
-                            : 'Đến hạn hôm nay · $days ngày từ lần gần nhất · chu kỳ $interval ngày';
-                    return ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.warning_amber_rounded),
-                      title: Text(room['label']?.toString() ?? 'Phòng'),
-                      subtitle: Text(detail),
-                    );
-                  }),
-                ],
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => _DueMaintenanceRoomsPage(rooms: dueRooms),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    const Icon(Icons.warning_amber_rounded),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${dueRooms.length} phòng đến hạn hoặc cần bảo trì',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          const Text('Chạm để xem và tìm phòng cần xử lý'),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right),
+                  ],
+                ),
               ),
             ),
           ),
@@ -6772,6 +6854,135 @@ class _SchedulePageState extends State<SchedulePage> {
       ],
     ),
   );
+  }
+}
+
+class _DueMaintenanceRoomsPage extends StatefulWidget {
+  const _DueMaintenanceRoomsPage({required this.rooms});
+
+  final List<Map<String, dynamic>> rooms;
+
+  @override
+  State<_DueMaintenanceRoomsPage> createState() =>
+      _DueMaintenanceRoomsPageState();
+}
+
+class _DueMaintenanceRoomsPageState extends State<_DueMaintenanceRoomsPage> {
+  final search = TextEditingController();
+  String filter = 'all';
+
+  @override
+  void dispose() {
+    search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = search.text.trim().toLowerCase();
+    final rooms = widget.rooms.where((room) {
+      final days = int.tryParse(
+        room['days_since_maintenance']?.toString() ?? '',
+      );
+      final overdue = int.tryParse(room['days_overdue']?.toString() ?? '') ?? 0;
+      if (filter == 'overdue' && overdue <= 0) return false;
+      if (filter == 'never' && days != null) return false;
+      return (room['label']?.toString() ?? '').toLowerCase().contains(query);
+    }).toList()
+      ..sort((first, second) {
+        final firstOverdue =
+            int.tryParse(first['days_overdue']?.toString() ?? '') ?? 0;
+        final secondOverdue =
+            int.tryParse(second['days_overdue']?.toString() ?? '') ?? 0;
+        final priority = secondOverdue.compareTo(firstOverdue);
+        if (priority != 0) return priority;
+        return (first['label']?.toString() ?? '').compareTo(
+          second['label']?.toString() ?? '',
+        );
+      });
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Phòng cần bảo trì')),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: TextField(
+                controller: search,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Tìm phòng hoặc cơ sở',
+                  prefixIcon: Icon(Icons.search),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 52,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final option in const [
+                    ('all', 'Tất cả'),
+                    ('overdue', 'Quá hạn'),
+                    ('never', 'Chưa bảo trì'),
+                  ]) ...[
+                    ChoiceChip(
+                      label: Text(option.$2),
+                      selected: filter == option.$1,
+                      onSelected: (_) => setState(() => filter = option.$1),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('${rooms.length} / ${widget.rooms.length} phòng'),
+              ),
+            ),
+            Expanded(
+              child: rooms.isEmpty
+                  ? const Center(child: Text('Không tìm thấy phòng phù hợp.'))
+                  : ListView.builder(
+                      itemCount: rooms.length,
+                      itemBuilder: (context, index) {
+                        final room = rooms[index];
+                        final days = int.tryParse(
+                          room['days_since_maintenance']?.toString() ?? '',
+                        );
+                        final overdue = int.tryParse(
+                              room['days_overdue']?.toString() ?? '',
+                            ) ??
+                            0;
+                        final interval = int.tryParse(
+                              room['maintenance_interval_days']?.toString() ?? '',
+                            ) ??
+                            365;
+                        final detail = days == null
+                            ? 'Chưa có lần bảo trì hoàn tất · chu kỳ $interval ngày'
+                            : overdue > 0
+                                ? '$days ngày từ lần gần nhất · quá hạn $overdue ngày · chu kỳ $interval ngày'
+                                : 'Đến hạn hôm nay · $days ngày từ lần gần nhất · chu kỳ $interval ngày';
+                        return ListTile(
+                          leading: Icon(
+                            Icons.warning_amber_rounded,
+                            color: Theme.of(context).colorScheme.tertiary,
+                          ),
+                          title: Text(room['label']?.toString() ?? 'Phòng'),
+                          subtitle: Text(detail),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -8354,7 +8565,7 @@ class _AdminListState extends State<_AdminList> {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: Text(editing ? 'S?a ph?ng' : 'Th?m ph?ng ? ${buildingName ?? ''}'),
+        title: Text(editing ? 'Sửa phòng' : 'Thêm phòng · ${buildingName ?? ''}'),
         scrollable: true,
         content: Form(
           key: formKey,
@@ -8364,27 +8575,27 @@ class _AdminListState extends State<_AdminList> {
             children: [
               TextFormField(
                 initialValue: room?['code']?.toString(),
-                decoration: const InputDecoration(labelText: 'M? ph?ng'),
+                decoration: const InputDecoration(labelText: 'Mã phòng'),
                 onSaved: (value) => body['code'] = (value ?? '').trim(),
               ),
               TextFormField(
                 initialValue: room?['name']?.toString(),
-                decoration: const InputDecoration(labelText: 'T?n ph?ng'),
+                decoration: const InputDecoration(labelText: 'Tên phòng'),
                 onSaved: (value) => body['name'] = (value ?? '').trim(),
               ),
               TextFormField(
                 initialValue: room?['floor']?.toString(),
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'T?ng (t?y ch?n)',
-                  helperText: 'Nh?p 0 cho t?ng tr?t.',
+                  labelText: 'Tầng (tùy chọn)',
+                  helperText: 'Nhập 0 cho tầng trệt.',
                 ),
                 validator: (value) {
                   final text = value?.trim() ?? '';
                   if (text.isEmpty) return null;
                   final floor = int.tryParse(text, radix: 10);
                   if (floor == null || floor < 0 || floor > 99) {
-                    return 'Nh?p s? nguy?n t? 0 ??n 99.';
+                    return 'Nhập số nguyên từ 0 đến 99.';
                   }
                   return null;
                 },
@@ -8399,7 +8610,7 @@ class _AdminListState extends State<_AdminList> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('H?y'),
+            child: const Text('Hủy'),
           ),
           FilledButton(
             onPressed: () {
@@ -8408,7 +8619,7 @@ class _AdminListState extends State<_AdminList> {
               form.save();
               Navigator.pop(dialog, true);
             },
-            child: Text(editing ? 'L?u' : 'Th?m ph?ng'),
+            child: Text(editing ? 'Lưu' : 'Thêm phòng'),
           ),
         ],
       ),
@@ -9072,9 +9283,7 @@ class _ScheduleCard extends StatelessWidget {
                   ticket['room_label']?.toString() ??
                   ''),
         ),
-        trailing: _StatusChip(
-          status: schedule['status']?.toString() ?? 'scheduled',
-        ),
+        trailing: Chip(label: Text(scheduleStatusLabel(schedule['status']))),
       ),
     );
   }
@@ -9133,7 +9342,7 @@ class _AdminPersonDetailPageState extends State<AdminPersonDetailPage> {
     final categories = asRows(user['categories']);
     return Scaffold(
       appBar: AppBar(
-        title: Text(user['name']?.toString() ?? 'Account details'),
+        title: Text(user['name']?.toString() ?? 'Chi tiết tài khoản'),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
@@ -9173,9 +9382,9 @@ class _AdminPersonDetailPageState extends State<AdminPersonDetailPage> {
                   ),
                   _MetricGrid(
                     values: {
-                      'Reported': sumCounts(detail['reported_counts']),
-                      'Assigned': sumCounts(detail['assigned_counts']),
-                      'Schedules':
+                      'Đã báo': sumCounts(detail['reported_counts']),
+                      'Được giao': sumCounts(detail['assigned_counts']),
+                      'Lịch xử lý':
                           detail['schedules_count'] ??
                           user['schedules_count'] ??
                           0,
@@ -9183,13 +9392,13 @@ class _AdminPersonDetailPageState extends State<AdminPersonDetailPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    widget.team ? 'Assigned tickets' : 'Reported tickets',
+                    widget.team ? 'Phiếu được giao' : 'Phiếu đã báo',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   if (tickets.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(18),
-                      child: Text('No tickets.'),
+                      child: Text('Chưa có phiếu.'),
                     ),
                   ...tickets.map((ticket) => _TicketTile(ticket: ticket)),
                 ],
@@ -9299,7 +9508,7 @@ class _AdminRoomDetailPageState extends State<AdminRoomDetailPage> {
         ? ''
         : AppScope.stateOf(context).api.resolveServerUrl(reportUrl);
     return Scaffold(
-      appBar: AppBar(title: Text(room['name']?.toString() ?? 'Room details')),
+      appBar: AppBar(title: Text(room['name']?.toString() ?? 'Chi tiết phòng')),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -9322,11 +9531,11 @@ class _AdminRoomDetailPageState extends State<AdminRoomDetailPage> {
                           if (room['floor'] != null)
                             Text(
                               room['floor'].toString() == '0'
-                                  ? 'T?ng tr?t'
-                                  : 'T?ng ${room['floor']}',
+                                  ? 'Tầng trệt'
+                                  : 'Tầng ${room['floor']}',
                             ),
                           if (room['qr_code'] != null)
-                            Text('Room code: ' + room['qr_code'].toString()),
+                            Text('Mã phòng: ' + room['qr_code'].toString()),
                         ],
                       ),
                     ),
@@ -9338,7 +9547,7 @@ class _AdminRoomDetailPageState extends State<AdminRoomDetailPage> {
                         child: Column(
                           children: [
                             const Text(
-                              'Scan to open the issue report page for this room',
+                              'Quét mã QR để mở trang báo sự cố của phòng này',
                             ),
                             const SizedBox(height: 10),
                             Center(
@@ -9371,25 +9580,25 @@ class _AdminRoomDetailPageState extends State<AdminRoomDetailPage> {
                     ),
                   if (equipment.isNotEmpty) ...[
                     Text(
-                      'Equipment',
+                      'Thiết bị',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     ...equipment.map(
                       (item) => ListTile(
                         leading: const Icon(Icons.build_outlined),
-                        title: Text(item['name']?.toString() ?? 'Equipment'),
+                        title: Text(item['name']?.toString() ?? 'Thiết bị'),
                         subtitle: Text(item['code']?.toString() ?? ''),
                       ),
                     ),
                   ],
                   Text(
-                    'Room tickets (' + ticketRows.length.toString() + ')',
+                    'Phiếu của phòng (${ticketRows.length})',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   if (ticketRows.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(18),
-                      child: Text('No tickets.'),
+                      child: Text('Chưa có phiếu.'),
                     ),
                   ...ticketRows.map((ticket) => _TicketTile(ticket: ticket)),
                 ],
@@ -9461,11 +9670,11 @@ class _AdminBuildingDetailPageState extends State<AdminBuildingDetailPage> {
                             item['name']?.toString() ?? '',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
-                          Text('Code: ' + (item['code']?.toString() ?? '')),
+                          Text('Mã khu nhà: ' + (item['code']?.toString() ?? '')),
                           if (item['description'] != null)
                             Text(item['description'].toString()),
                           Text(
-                            'Rooms: ' +
+                            'Số phòng: ' +
                                 (item['rooms_count']?.toString() ??
                                     rooms.length.toString()),
                           ),
@@ -9480,7 +9689,7 @@ class _AdminBuildingDetailPageState extends State<AdminBuildingDetailPage> {
                         title: Text(room['name']?.toString() ?? ''),
                         subtitle: Text(
                           (room['code']?.toString() ?? '') +
-                              ' - Tickets: ' +
+                              ' · Phiếu: ' +
                               (room['tickets_count']?.toString() ?? '0'),
                         ),
                         onTap: () => Navigator.push(

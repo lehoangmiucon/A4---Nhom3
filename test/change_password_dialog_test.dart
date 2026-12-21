@@ -8,7 +8,11 @@ class _PasswordApi extends ApiClient {
   Map<String, dynamic>? submitted;
 
   @override
-  Future<dynamic> post(String path, {Map<String, dynamic>? body}) async {
+  Future<dynamic> post(
+    String path, {
+    Map<String, dynamic>? body,
+    Duration? timeout,
+  }) async {
     expect(path, '/account/password');
     submitted = body;
     return {};

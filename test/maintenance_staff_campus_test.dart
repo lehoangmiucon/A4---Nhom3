@@ -103,7 +103,11 @@ class _MaintenanceApi extends ApiClient {
   }
 
   @override
-  Future<dynamic> post(String path, {Map<String, dynamic>? body}) async {
+  Future<dynamic> post(
+    String path, {
+    Map<String, dynamic>? body,
+    Duration? timeout,
+  }) async {
     expect(path, '/admin/maintenance');
     saved = body;
     return {'data': {}};
@@ -171,18 +175,44 @@ void main() {
     expect(tester.widget<FilterChip>(firstFloor).selected, isTrue);
     expect(tester.widget<FilterChip>(thirdFloor).selected, isTrue);
 
-    await openMenu(
-      tester,
-      find.byKey(const ValueKey('maintenance-room-1--1,3')),
-    );
     expect(find.text(firstRoom), findsWidgets);
     expect(find.text(upperFloorRoom), findsWidgets);
     expect(find.text(middleFloorRoom), findsNothing);
-    await pick(tester, firstRoom);
+    await tester.ensureVisible(find.text(firstRoom));
+    await tester.tap(find.text(firstRoom));
+    await tester.pumpAndSettle();
     await openMenu(tester, find.widgetWithText(ChoiceChip, 'Tất cả tầng'));
     await tester.pumpAndSettle();
-    await openMenu(tester, find.byKey(const ValueKey('maintenance-room-1--')));
-    expect(find.text(middleFloorRoom), findsWidgets);
+    expect(find.text('Chọn tất cả (3)'), findsOneWidget);
+  });
+
+  testWidgets('select all uses only rooms in the current floor filter', (
+    tester,
+  ) async {
+    final api = _MaintenanceApi(scope: '1');
+    await openMaintenance(tester, api);
+    await tester.tap(find.widgetWithText(FilterChip, 'Tầng 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'Tầng 3'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Chọn tất cả (2)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Phòng cần bảo trì · 2 đã chọn'), findsOneWidget);
+    expect(find.text(middleFloorRoom), findsNothing);
+
+    await openMenu(tester, staffAt('1'));
+    await pick(tester, 'Nhân viên An');
+    final title = find.widgetWithText(TextField, 'Nội dung bảo trì');
+    await tester.ensureVisible(title);
+    await tester.enterText(title, 'Kiểm tra định kỳ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Tạo 2 ca'));
+    await tester.pumpAndSettle();
+
+    expect(api.saved, containsPair('room_ids', [101, 103]));
+    expect(api.saved, containsPair('campus_id', '1'));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
@@ -197,7 +227,7 @@ void main() {
       expect(find.text('Chọn cơ sở để xem nhân viên'), findsOneWidget);
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Tạo ca'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Tạo 0 ca'))
             .onPressed,
         isNull,
       );
@@ -226,20 +256,18 @@ void main() {
       expect(find.text('Nhân viên Chung'), findsWidgets);
       await pick(tester, 'Nhân viên Chung');
 
-      await openMenu(
-        tester,
-        find.byKey(const ValueKey('maintenance-room-2--')),
-      );
-      await pick(tester, secondRoom);
+      await tester.ensureVisible(find.text(secondRoom));
+      await tester.tap(find.text(secondRoom));
+      await tester.pumpAndSettle();
       expect(tester.state<FormFieldState<String>>(staffAt('2')).value, '33');
       final title = find.widgetWithText(TextField, 'Nội dung bảo trì');
       await tester.ensureVisible(title);
       await tester.enterText(title, 'Kiểm tra phòng học');
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Tạo ca'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Tạo 1 ca'));
       await tester.pumpAndSettle();
       expect(api.saved, containsPair('campus_id', '2'));
-      expect(api.saved, containsPair('room_id', '201'));
+      expect(api.saved, containsPair('room_ids', [201]));
       expect(api.saved, containsPair('staff_id', '33'));
       expect(tester.takeException(), isNull);
     },
