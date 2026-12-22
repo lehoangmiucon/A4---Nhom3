@@ -34,6 +34,7 @@ class TicketCreationService
                 'reporter_email' => $actor->email,
                 'reporter_phone' => $data['phone'] ?? null,
                 'room_id' => $room->id,
+                'campus_id' => $room->building?->campus_id,
                 'room_label' => $room->name,
                 'building_label' => $room->building?->name,
                 'category_id' => $category->id,

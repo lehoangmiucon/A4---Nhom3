@@ -7,6 +7,7 @@ function element(properties = {}) {
   return Object.assign({
     value: '', hidden: false, dataset: {}, listeners: {}, queries: {},
     addEventListener(type, listener) { this.listeners[type] = listener; },
+    dispatchEvent(event) { this.listeners[event.type]?.(event); },
     querySelector(selector) { return this.queries[selector] ?? null; },
     querySelectorAll() { return []; },
     append(child) { this.queries['[data-team-filter-empty]'] = child; },
@@ -40,7 +41,7 @@ function page(kind, initialValue = '') {
   };
   const calls = [];
   const context = vm.createContext({
-    URL, URLSearchParams, AbortController,
+    URL, URLSearchParams, AbortController, Event,
     window: { HELPDESK_CONFIG: {}, location: { origin: 'http://localhost' }, clearTimeout, setTimeout },
     document: {
       querySelector: (selector) => nodes[selector] ?? null,

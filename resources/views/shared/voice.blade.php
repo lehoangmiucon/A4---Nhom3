@@ -1,11 +1,17 @@
-<section id="voice-call" aria-label="Cuộc gọi với trợ lý AI" hidden>
-    <div id="voice-captions" role="log" tabindex="0" aria-label="Phụ đề cuộc gọi"></div>
+<section id="voice-call" data-auto-dismiss="false" data-state="connecting" aria-label="Cuộc gọi với trợ lý AI" hidden>
     <div class="voice-visual">
         <div id="voice-orb" aria-hidden="true"></div>
-        <strong id="voice-state" role="status"></strong>
-        <button type="button" id="voice-draft" hidden>Xem phiếu nháp</button>
+        <div class="voice-status" aria-live="polite" aria-atomic="true">
+            <strong id="voice-state"></strong>
+            <span id="voice-hint"></span>
+        </div>
+        <span id="voice-location" aria-live="polite" hidden></span>
+        <button type="button" id="voice-confirm-room" hidden>Đúng vị trí này</button>
+        <span id="voice-directory" role="status" aria-atomic="true" tabindex="0" hidden></span>
+        <button type="button" id="voice-draft" hidden>Kết thúc để xem phiếu nháp</button>
     </div>
-    <div class="voice-controls">
+    <div id="voice-captions" role="log" tabindex="0" aria-label="Phụ đề cuộc gọi" aria-relevant="additions text"></div>
+    <div class="voice-controls" role="group" aria-label="Điều khiển cuộc gọi">
         <button type="button" id="voice-text"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 10h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg>Nhắn tin</button>
         <button type="button" id="voice-mic" aria-label="Tắt mic" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M4 11a8 8 0 0 0 16 0M12 19v3"/></svg></button>
         <button type="button" id="voice-speaker" aria-label="Tắt loa" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
@@ -14,8 +20,12 @@
 </section>
 <section id="voice-outcome" hidden>
     <strong tabindex="-1">Sự cố của bạn đã được giải quyết chưa?</strong>
-    <button type="button" data-choice="resolved">Đã giải quyết</button>
+    <span id="voice-sync" aria-live="polite"></span>
+    <button type="button" data-choice="retry" hidden>Gọi lại</button>
     <button type="button" data-choice="report">Chưa giải quyết, cần nhân viên hỗ trợ</button>
+    <button type="button" data-choice="resolved">Đã giải quyết</button>
+    <button type="button" data-choice="continue">Hỏi bước tiếp theo</button>
+    <button type="button" data-choice="new">Cuộc trò chuyện mới</button>
     <button type="button" data-choice="text">Tiếp tục nhắn tin</button>
     <button type="button" data-choice="close">Đóng</button>
 </section>

@@ -108,6 +108,16 @@ class User extends Authenticatable
         return $this->belongsToMany(Campus::class)->withTimestamps();
     }
 
+    public static function managersForCampus(?int $campusId): \Illuminate\Database\Eloquent\Builder
+    {
+        return static::query()->where('role', 'admin')->where('is_deleted', false)
+            ->where(function ($query) use ($campusId) {
+                $query->whereHas('campuses', fn ($campuses) => $campuses
+                    ->where('campuses.is_active', true)->where('campuses.id', $campusId))
+                    ->orWhereDoesntHave('campuses');
+            });
+    }
+
     public function accessibleCampusIds(): \Illuminate\Support\Collection
     {
         $ids = $this->campuses()->where('is_active', true)->pluck('campuses.id');

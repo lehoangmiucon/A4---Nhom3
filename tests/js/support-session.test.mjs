@@ -181,21 +181,27 @@ test('late list response cannot overwrite a newer refresh', async () => {
 function portal() {
     const nodes = new Map();
     const get = (id) => {
-        if (!nodes.has(id)) { const node = element(); node.querySelector = () => get(id + '-copy'); nodes.set(id, node); }
+        if (!nodes.has(id)) {
+            const node = element();
+            node.querySelector = get;
+            node.closest = selector => get(selector);
+            nodes.set(id, node);
+        }
         return nodes.get(id);
     };
     const listeners = {};
     let resolveRooms;
-    const context = vm.createContext({ URL, URLSearchParams,
-        window: { HELPDESK_CONFIG: {}, location: { search: '?room=OLD', origin: 'http://localhost' } },
-        document: { querySelector: get, createElement: element, addEventListener: (type, fn) => { listeners[type] = fn; } },
+    const context = vm.createContext({ URL, URLSearchParams, AbortController, setTimeout, clearTimeout,
+        Option: class { constructor(label, value) { this.label = label; this.value = value; } },
+        window: { HELPDESK_CONFIG: {}, location: { hash: '', search: '?room=OLD', origin: 'http://localhost' } },
+        document: { querySelector: get, getElementById: get, createElement: element, addEventListener: (type, fn) => { listeners[type] = fn; } },
         fetch: () => new Promise((resolve) => { resolveRooms = resolve; }),
     });
     vm.runInContext(readFileSync(new URL('../../public/customer/assets/js/portal-qr.js', import.meta.url), 'utf8'), context);
     return { get, select: (roomId) => listeners['helpdesk:select-room']?.({ detail: { roomId } }),
         load: () => resolveRooms({ ok: true, json: async () => ({ data: [
-            { id: 1, code: 'OLD', name: 'Phòng cũ', building: { code: 'A', name: 'Tòa A' } },
-            { id: 2, code: 'B2', name: 'Phòng B2', qr_code: 'QR_B2', building: { code: 'B', name: 'Tòa B' } },
+            { id: 1, code: 'OLD', name: 'Phòng cũ', building: { id: 11, code: 'A', name: 'Tòa A' } },
+            { id: 2, code: 'B2', name: 'Phòng B2', qr_code: 'QR_B2', building: { id: 12, code: 'B', name: 'Tòa B' } },
         ] }) }),
     };
 }

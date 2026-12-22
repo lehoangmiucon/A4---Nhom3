@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\SupportConversationController;
+use App\Http\Controllers\SupportSessionController;
+
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\UserController;
@@ -34,6 +37,27 @@ Route::get('/categories', [CategoryController::class, 'options']);
 Route::post('/tickets', [TicketController::class, 'store'])->middleware(['auth:sanctum', 'account.active']);
 
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
+    // Existing clients use the versioned support-session workflow. The Chat/Voice
+    // widget keeps its own conversation IDs and never posts to these routes.
+    Route::middleware('role:student,teacher')->group(function () {
+        Route::post('/support-conversations', [SupportConversationController::class, 'store'])
+            ->middleware('throttle:30,1,support-write');
+        Route::prefix('support-sessions')->group(function () {
+            Route::get('/', [SupportSessionController::class, 'index']);
+            Route::post('/', [SupportSessionController::class, 'store'])->middleware('throttle:30,1,support-write');
+            Route::prefix('{supportSession}')->whereNumber('supportSession')->group(function () {
+                Route::get('/', [SupportSessionController::class, 'show']);
+                Route::delete('/', [SupportSessionController::class, 'destroy'])->withTrashed();
+                Route::get('/messages', [SupportSessionController::class, 'messages']);
+                Route::get('/conversation', [SupportConversationController::class, 'show']);
+                Route::get('/commands/{command}', [SupportConversationController::class, 'command'])->whereUuid('command');
+                Route::post('/messages', [SupportConversationController::class, 'message'])->middleware('throttle:30,1,support-write');
+                Route::post('/escalations', [SupportConversationController::class, 'escalate'])->middleware('throttle:30,1,support-write');
+            });
+        });
+    });
+    Route::get('/tickets/{ticket}/attachments/{attachment}', [\App\Http\Controllers\RepairEvidenceController::class, 'show'])
+        ->whereNumber(['ticket', 'attachment'])->name('tickets.repair-evidence');
     Route::post('/push/devices', [PushDeviceController::class, 'store'])->middleware('throttle:20,1');
     Route::delete('/push/devices', [PushDeviceController::class, 'destroy'])->middleware('throttle:20,1');
     Route::get('/chat/conversations', [ChatController::class, 'index']);
@@ -41,9 +65,16 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/chat/support', [ChatController::class, 'startSupport'])->middleware('throttle:30,1');
     Route::get('/chat/contacts', [ChatController::class, 'contacts'])->middleware('throttle:60,1');
     Route::post('/chat/conversations', [ChatController::class, 'startDirect'])->middleware('throttle:30,1');
-    Route::post('/chat/assistant', [ChatController::class, 'startAssistant']);
+    Route::get('/chat/assistant/draft', [ChatController::class, 'draft']);
+    Route::get('/chat/assistant', [ChatController::class, 'history']);
+    Route::post('/chat/conversations/{conversation}/close', [ChatController::class, 'close'])->whereNumber('conversation');
+    Route::post('/chat/conversations/{conversation}/voice/{session}/end', [VoiceController::class, 'end'])
+        ->whereNumber('conversation')->whereUuid('session');
+    Route::post('/chat/assistant', [ChatController::class, 'startAssistant'])->middleware('throttle:30,1');
     Route::post('/chat/conversations/{conversation}/voice', [VoiceController::class, 'start'])
         ->whereNumber('conversation')->middleware('throttle:5,1,voice-start');
+    Route::post('/chat/conversations/{conversation}/voice/{session}/rooms', [VoiceController::class, 'rooms'])
+        ->whereNumber('conversation')->whereUuid('session')->middleware('throttle:30,1,voice-rooms');
     Route::post('/chat/conversations/{conversation}/voice/{session}/turns', [VoiceController::class, 'store'])
         ->whereNumber('conversation')->whereUuid('session')->middleware('throttle:90,1,voice-turn');
     Route::get('/chat/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereNumber('conversation');
@@ -56,7 +87,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::post('/account/profile', [AccountController::class, 'updateProfile']);
     Route::get('/campuses', [CampusController::class, 'options']);
     Route::get('/buildings', [ApiDirectoryController::class, 'buildingOptions']);
-    Route::post('/account/password', [AuthController::class, 'changePassword']);
+    Route::post('/account/password', [AuthController::class, 'changePassword'])->middleware('throttle:account-password');
     Route::get('/tickets', [TicketController::class, 'index']);
     Route::patch('/tickets/{ticket}', [TicketController::class, 'updateReport']);
     Route::post('/tickets/{ticket}', [TicketController::class, 'updateReport']);

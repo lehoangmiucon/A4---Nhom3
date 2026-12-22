@@ -12,6 +12,7 @@
   const config = window.HELPDESK_CONFIG || {};
   const appBase = new URL(config.appUrl || '/', window.location.origin).pathname.replace(/\/+$/, '');
   let requestSequence = 0;
+  let pendingFilter;
   let noResultsRow = null;
   let currentPage = 1;
   let matchingRows = rows;
@@ -82,17 +83,30 @@
 
   async function applyFilters() {
     const sequence = ++requestSequence;
+    pendingFilter?.abort();
     const params = new URLSearchParams();
     if (searchInput?.value.trim()) params.set('search', searchInput.value.trim());
     if (statusSelect?.value) params.set('status', statusSelect.value);
     if (categorySelect?.value) params.set('category', categorySelect.value);
     if (buildingSelect?.value) params.set('building', buildingSelect.value);
     if (reporterRoleSelect?.value) params.set('reporter_role', reporterRoleSelect.value);
+    // The server-rendered rows already reflect the period selected by navigation.
+    if (!params.size) {
+      if (matchingRows !== rows) rows.forEach(row => tableBody.append(row));
+      matchingRows = rows;
+      currentPage = 1;
+      if (noResultsRow) noResultsRow.hidden = true;
+      delete filterBar.dataset.filterError;
+      filterBar.removeAttribute('aria-description');
+      renderPage();
+      return;
+    }
+    pendingFilter = new AbortController();
     if (periodSelect?.value && periodSelect.value !== 'all') params.set('period', periodSelect.value);
 
     try {
       const response = await fetch(`${appBase}/api/admin/tickets/filter?${params.toString()}`, {
-        credentials: 'same-origin',
+        credentials: 'same-origin', signal: pendingFilter.signal,
         headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       });
       const result = await response.json();

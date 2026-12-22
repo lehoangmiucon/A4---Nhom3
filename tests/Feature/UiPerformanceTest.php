@@ -15,6 +15,7 @@ use Tests\TestCase;
 class UiPerformanceTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\WithHelpdeskAccess;
 
     private User $admin;
 
@@ -24,8 +25,8 @@ class UiPerformanceTest extends TestCase
     {
         parent::setUp();
         $this->travelTo(now()->setDate(2026, 11, 6)->setTime(10, 0));
-        $this->admin = User::create(['name' => 'Admin', 'email' => 'admin@example.test', 'password' => 'local-test-password', 'role' => 'admin', 'email_verified_at' => now()]);
-        $building = Building::create(['code' => 'A', 'name' => 'Building A']);
+        $this->admin = $this->campusAdmin();
+        $building = Building::create(['code' => 'A', 'name' => 'Building A', 'campus_id' => $this->admin->campuses()->firstOrFail()->id]);
         $this->room = Room::create(['building_id' => $building->id, 'code' => 'A101', 'name' => 'Room A101']);
         $this->actingAs($this->admin);
     }
@@ -34,7 +35,7 @@ class UiPerformanceTest extends TestCase
     {
         return Ticket::forceCreate(array_merge([
             'ticket_number' => (string) Str::uuid(), 'reporter_id' => $this->admin->id,
-            'reporter_name' => 'Reporter', 'room_id' => $this->room->id,
+            'reporter_name' => 'Reporter', 'room_id' => $this->room->id, 'campus_id' => $this->room->building->campus_id,
             'title' => 'Test issue', 'description' => 'Test description', 'status' => $status,
             'created_at' => now(), 'updated_at' => now(),
         ], $attributes));
@@ -97,7 +98,10 @@ class UiPerformanceTest extends TestCase
         DB::enableQueryLog();
         $response = $this->get('/admin/pages/incidents')->assertOk();
         $this->assertSame(2, $response->viewData('incidentCounts')['pending']);
-        $queries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains($query['query'], 'count(*)') && $query['bindings'] === ['new', 'reopened']);
+        // Campus filters add bindings. Count every matching pending query across scopes.
+        $queries = collect(DB::getQueryLog())->filter(fn ($query) => str_contains(strtolower($query['query']), 'count(*)')
+            && str_contains($query['query'], 'assigned_to_id')
+            && ! array_diff(['new', 'reopened'], $query['bindings']));
         $this->assertCount(1, $queries);
     }
 

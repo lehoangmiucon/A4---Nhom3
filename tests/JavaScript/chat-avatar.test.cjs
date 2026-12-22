@@ -36,7 +36,7 @@ async function loadChat() {
     const person = { name: 'Test', role: 'student', avatar_url: 'http://localhost/storage/first.png' };
     const conversation = { id: 1, type: 'direct', title: 'Test', participants: [person] };
     const timers = [];
-    vm.runInNewContext(fs.readFileSync('public/shared/js/chat.js', 'utf8'), {
+    const context = vm.createContext({
         document: {
             getElementById: get,
             querySelector: selector => selector.includes('[open]') ? null : new Element(),
@@ -52,8 +52,11 @@ async function loadChat() {
             clearInterval() {}, clearTimeout() {}, setTimeout: callback => { timers.push(callback); },
         },
         fetch: async url => ({ ok: true, json: async () => ({ data: url.includes('/messages') ? [] : url.includes('/contacts') ? [person] : [conversation] }) }),
-        URLSearchParams,
+        URL, URLSearchParams, location: { href: 'http://localhost/chat' },
+        AbortController, clearTimeout, setTimeout,
     });
+    vm.runInContext(fs.readFileSync('public/shared/js/ai-history.js', 'utf8'), context);
+    vm.runInContext(fs.readFileSync('public/shared/js/chat.js', 'utf8'), context);
     await new Promise(setImmediate);
     return { get, person, timers };
 }

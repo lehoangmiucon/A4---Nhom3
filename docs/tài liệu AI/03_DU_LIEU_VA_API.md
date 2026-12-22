@@ -244,3 +244,84 @@ Từ điển field/constraint: [14](14_TU_DIEN_DU_LIEU.md). Quy tắc xử lý v
 ## 6. Quản lý hợp đồng
 
 Hợp đồng mục này là baseline schema, Swagger mô tả phần đã triển khai. Trước mỗi endpoint mới: khóa field/enum/status/error, thêm contract test, triển khai rồi cập nhật trạng thái CURRENT_CODE. Không thêm trường response bằng cách trả toàn bộ model. Thay đổi breaking cần CR và phương án tương thích client; thêm field cũng phải kiểm tra consumer.
+
+## AI-BRIEF-01 · Thông tin sự cố khi bàn giao (22/12/2026)
+
+CURRENT_CODE đã xác minh cột tickets.incident_summary trên MySQL local. Chưa xác minh gửi phiếu trên trình duyệt hay provider. Tóm tắt có cụm “khuyến nghị” hoặc “nguy cơ về điện” bị loại, giữ mô tả gốc. Liên quan AI-FR-008, AI-FR-014, AI-NFR-005, TC-012 và TC-021.
+
+- Chat có thể trả thêm `ticket_draft.summary`. Voice nhận thêm `brief.summary` tùy chọn tối đa 360 ký tự trong lượt thoại hiện có. Không yêu cầu lượt sinh riêng.
+- Nếu ghi chú thay đổi sau phụ đề cuối, POST `/api/chat/conversations/{id}/voice/{session}/end` nhận thêm `brief` cùng quy tắc với `turns`. Laravel chỉ gắn ghi chú vào tin cuối của đúng cuộc gọi còn hạn. `brief_saved` trong phản hồi cho biết lần kết thúc này có lưu thêm ghi chú hay không. Nếu không có tin để gắn, trình duyệt giữ nội dung chưa đồng bộ để người báo kiểm tra.
+- GET `/api/chat/assistant/draft` trả thêm `ai_summary` hoặc null. `ai_description` ưu tiên bản nháp còn phù hợp và bổ sung có chọn lọc lời người báo theo AI-CHAT-02. Người báo cần đối chiếu và bổ sung dữ kiện còn thiếu trước khi gửi.
+- POST `/api/tickets` nhận thêm `incident_summary` tùy chọn. Chỉ lưu bản khớp với ghi chú mới nhất trong phiên ACTIVE do người gửi sở hữu, đúng tiêu đề, mô tả, danh mục và vị trí đã biết. Đối chiếu ID Voice, mã phòng hoặc QR của bản nháp và mã dạng “phòng H301” trong tóm tắt nếu có. Khi nhiều phòng cùng khớp, trả 422 để chọn lại. Mô tả người báo duyệt gửi vẫn là `tickets.description`. Không sao chép toàn bộ hội thoại vào trường mới. Đổi vị trí, danh mục, tiêu đề hoặc mô tả khi sửa phiếu sẽ xóa tóm tắt đã lưu.
+- Migration `2026_12_22_170000_add_incident_summary_to_tickets` thêm cột nullable 360 ký tự. Không cập nhật hàng cũ. Màn hình chi tiết đọc dữ liệu đã lưu, có thể rút gọn theo nhãn cũ mà không gọi provider. Không cấp thêm quyền đọc hội thoại.
+- `config/incident_tools.php` cung cấp gợi ý tham khảo cho máy chiếu mất nguồn hoặc mất tín hiệu, máy tính không hiển thị, mạng LAN mất kết nối và micro mất tiếng. Laravel đối chiếu từng nhóm thiết bị trong tiêu đề, mô tả và nhãn danh mục với dấu hiệu trong tiêu đề hoặc mô tả. Bỏ qua trường tóm tắt AI. Chỉ hiện khi có đúng một bộ dụng cụ phù hợp sau khi xét triệu chứng và không có cảnh báo an toàn. Ví dụ máy tính mất mạng đã cắm lại dây mạng vẫn nhận gợi ý LAN. Không cần ID trong môi trường, không tra kho, không xác nhận sở hữu dụng cụ, nguyên nhân hay linh kiện phải thay.
+
+## AI-CHAT-03 · Đối chiếu hợp đồng sau kiểm thử (22/12/2026)
+
+CURRENT_CODE trong workspace. Chưa xác minh trên môi trường triển khai.
+
+- Widget của cổng báo cáo và trang Chat dùng chung /api/chat. Nút mở phiếu nháp chuyển sang /customer/portal#ai_conversation_id=… để người dùng kiểm tra và chủ động gửi. Không gửi báo cáo khi mở bản nháp.
+- Với POST /api/chat/conversations/{conversation}/voice/{session}/turns trong phiên còn hiệu lực, gửi lại cùng số lượt và cùng nội dung trả kết quả đã lưu. Khác lời thoại, bản nháp hoặc xác nhận phòng trả 409. Thứ tự các trường JSON không ảnh hưởng. Lượt cũ chưa lưu dấu đối chiếu chỉ so được lời thoại và vai trò. Dấu đối chiếu nằm trong metadata nội bộ.
+- Câu hỏi tra cứu không thay đổi phòng đã xác nhận. Đính chính phòng làm mất hiệu lực của xác nhận cũ. Bản nháp loại thông tin phòng mâu thuẫn với danh mục và tách câu tra cứu khỏi các dấu hiệu mới do người báo nêu. Đây là bộ quy tắc có giới hạn, người dùng vẫn cần kiểm tra lại mô tả.
+- Đã khôi phục đăng ký 10 phương thức của /api/support-sessions và /api/support-conversations ở mục 2 cùng POST /customer/portal/chat cho ứng dụng dùng hợp đồng cũ. Các API này yêu cầu đăng nhập và vai trò sinh viên hoặc giảng viên. Chúng dùng HelpdeskAiService, có cấu hình HELPDESK_AI_PROVIDER riêng. Chúng không chia sẻ ID, bản ghi hội thoại hay giới hạn chi phí với /api/chat. Không gửi đồng thời cùng một sự cố qua cả hai luồng.
+- OPENAI_CHAT_MODEL, OPENAI_CHAT_TIMEOUT, OPENAI_CHAT_MAX_OUTPUT_TOKENS và OPENAI_CHAT_MONTHLY_BUDGET_USD áp dụng cho OpenAiChatAssistant. Khi không đặt OPENAI_CHAT_MODEL, giữ tương thích với OPENAI_MODEL. HelpdeskAiService vẫn dùng OPENAI_MODEL khi chọn OpenAI. Chưa đo chi phí bằng nhà cung cấp thật.
+- Phiếu từ hội thoại hỗ trợ lấy cơ sở từ tòa nhà của phòng. Thông báo cho quản trị dùng cùng bộ lọc cơ sở với biểu mẫu. Quản trị chưa gán cơ sở tiếp tục nhận theo quy tắc hiện có.
+
+## AI-CHAT-02 · Ngữ cảnh chung của Trợ lý Helpdesk (22/12/2026)
+
+CURRENT_CODE trong workspace. Chỉ áp dụng cho hội thoại assistant. Laravel kiểm tra chủ phiên và tư cách thành viên. Dữ liệu lấy theo conversation_id hiện tại, không ghép phiên theo tài khoản. Không đổi bảng, đường dẫn, quyền tạo phiếu hay lịch xóa dữ liệu. Không áp dụng cho support_sessions.
+
+- Chat dùng Gemini hoặc OpenAI và lúc mở Gemini Live đều lấy dữ liệu từ AssistantContext. Giữ tin đầu của người dùng trong phạm vi sự cố (720 ký tự), các tin trong 16 tin gần nhất (ngân sách 4.200 ký tự), tối đa 6 tin cũ được đánh dấu (260 ký tự mỗi tin) và tối đa 6 câu liên quan ngay trước phản hồi ngắn (190 ký tự mỗi câu). Loại trùng theo ID, xếp theo thời gian. Ghi chú Chat hoặc Voice phù hợp gần nhất có mô tả tối đa 1.600 ký tự khi đưa vào ngữ cảnh. Không gửi lại tệp ảnh cũ.
+- Đánh dấu một số cách diễn đạt tiếng Việt về việc đổi sự cố, đính chính, báo kết quả và nhắc phòng trong metadata của tin người dùng mới. Đây là dấu chọn lịch sử, không xác thực việc đã làm. Câu đổi sự cố rõ ràng mở phạm vi mới trong cùng lịch sử. Bấm cuộc trò chuyện mới tạo phiên độc lập. Tin cũ chưa có dấu vẫn có thể vào cửa sổ tin gần nhất. Không chạy cập nhật hàng loạt.
+- GET messages có thể nhận `include_location=1`. Khi có tin trả về hoặc cần làm mới vị trí, GET trả `location_label` và `confirm_room` (code, label hoặc null). POST messages cho lượt AI mới cũng trả hai trường này. Hỏi vị trí một phòng theo các mẫu tra cứu chỉ lấy kết quả tham khảo. Mã phòng đã nêu được đối chiếu danh mục, có thể bổ sung số cơ sở. Nút xác nhận chỉ xuất hiện khi khớp duy nhất. Tin xác nhận phải qua tra cứu lại. Đổi phòng hay phủ nhận rõ ràng sẽ vô hiệu hóa lựa chọn cũ. Không lấy mã do mô hình tự sinh làm bằng chứng chọn phòng.
+- Nút xác nhận phòng gửi thêm confirm_label qua POST messages. Máy chủ đối chiếu nhãn và mã đang chờ của phiên với danh mục, trả 409 nếu lựa chọn đã thay đổi.
+- Dùng lại client_id với cùng nội dung, ảnh và nhãn xác nhận sẽ trả tin đã lưu và phản hồi đã liên kết nếu có. Cùng mã nhưng thay nội dung trả 409. Với dữ liệu trước bản này chỉ đối chiếu văn bản và việc có đính kèm ảnh. Nếu đã có lượt mới trước khi AI trả lời, bỏ phản hồi muộn và trả `superseded=true`. Không giữ khóa DB trong khi gọi AI. Không ghi khóa API, dữ liệu băm hoặc dấu nội bộ vào phản hồi lịch sử.
+- Mở Voice nhận thêm `room_hint` nếu có mã đang chờ xác nhận. POST turns trả thêm `reset_brief`, `reset_location` và `new_issue` để trình duyệt loại thông tin cũ khỏi hàng đợi lưu. Khi chuyển sang Chat, chờ đồng bộ trước khi gửi. Có thể thiếu lời cuối nếu chưa nhận dạng hoặc mất mạng.
+- Thông báo AI không khả dụng được đánh dấu unavailable. Không dùng thông báo này làm câu hướng dẫn hoặc tạo bản nháp thay thế. Nếu thiếu bản nháp phù hợp, lấy lời người báo có chọn lọc trong phạm vi hiện tại, tối đa một mô tả ban đầu và bốn cập nhật. Khi bổ sung thông tin sau bản nháp, bỏ tóm tắt cũ. Người dùng luôn kiểm tra biểu mẫu trước khi gửi.
+
+## AI-VOICE-07 · Đồng bộ mic, âm thanh và lượt nói (22/12/2026)
+
+CURRENT_CODE trong workspace, chưa đo trên thiết bị. Giữ nguyên API Laravel, phân quyền và cách lưu lượt thoại. Trình duyệt gửi PCM thẳng tới Gemini Live. Xem [sự kiện của Live API](https://ai.google.dev/api/live).
+
+- Mic dùng khung 20 ms, giữ tối đa 240 ms trước ngưỡng mở và gửi thêm khoảng 1 giây yên lặng trước khi báo `audioStreamEnd`. Khi tắt mic thì báo dừng ngay nếu đang gửi. Cấu hình nhận biết giọng nói tự động có `prefixPaddingMs` 220 và `silenceDurationMs` 520. Phần yên lặng gửi thêm có thể tăng lượng dữ liệu đầu vào.
+- Tín hiệu mức âm cục bộ chỉ mở đường truyền. Khi Live báo `ACTIVITY_START` hoặc `interrupted`, dừng âm thanh cũ. Phụ đề đầu vào có thể về trễ. `generationComplete`, `turnComplete` và `waitingForInput` được xử lý riêng với thời điểm loa phát hết. Bộ đệm khi bắt đầu phát là 75 ms, tăng tối đa 180 ms sau khi hụt dữ liệu rồi giảm dần.
+- Khi có yêu cầu tra phòng từ phụ đề, ưu tiên phản hồi `verify_location` của cùng lượt. Đợi 350 ms trước khi gửi kết quả dự phòng, hoãn khi còn âm thanh và hủy nếu đổi lượt, đổi kết nối hoặc kết thúc. Tạm dừng truy vấn tin nhắn định kỳ của phiên AI trong lúc gọi và đồng bộ lại sau cuộc gọi.
+- Nếu hết âm thanh 3 giây tính từ gói cuối mà thiếu sự kiện kết thúc, đóng phần trả lời khi không chờ công cụ. Quá 12 giây chờ phản hồi khi không còn phát và không có tín hiệu đang nói từ Live, thử khôi phục phiên nếu có handle. Không phát lại mic cũ.
+- Chẩn đoán tùy chọn tại tab đang gọi. Trước khi gọi, chạy `sessionStorage.setItem('helpdesk.voice.debug', '1')` trong Console và bật mức Verbose. Lọc `[Helpdesk Voice]`. Tắt cho các cuộc gọi tiếp theo bằng `sessionStorage.removeItem('helpdesk.voice.debug')`. Chỉ ghi mốc thời gian cục bộ và tên sự kiện, không ghi PCM, lời thoại, mã phiên hay token.
+- Đọc từ `mic-open` đến `activity-start` hoặc `first-input-caption` để xem đầu vào. `activity-end` đến `first-pcm` gồm cả đường truyền và xử lý phía dịch vụ. `tools-start` đến `tools-reply` là thời gian xử lý công cụ tại ứng dụng. `first-pcm` đến `playback-start` là ước lượng theo đồng hồ phát ở trình duyệt, lấy mẫu mỗi 60 ms. `playback-gap-ms` là khoảng trống lịch phát giữa các gói trong cùng câu, gồm thời gian đệm lại. Các mốc tùy thuộc sự kiện thực nhận.
+
+## AI-VOICE-03 · Xác nhận vị trí sửa chữa (22/12/2026)
+
+### AI-VOICE-06 · Đọc danh mục trường trong cuộc gọi
+
+Laravel giữ nguyên kiểm tra chủ hội thoại, phiên còn hạn, phạm vi cơ sở và giới hạn 30 lượt/phút trên đường dẫn tra phòng. Chỉ truy vấn đọc theo chế độ định sẵn. Gemini nhận nhãn hiển thị và thông tin phân trang, không nhận khóa kết nối hay quyền chạy SQL.
+
+| mode | Bộ lọc | Kết quả |
+| --- | --- | --- |
+| campuses | Không cần bộ lọc | items gồm tên các cơ sở hoạt động có tòa trong phạm vi truy cập |
+| buildings | Bắt buộc campus | items gồm tên tòa |
+| floors | Bắt buộc campus, tùy chọn building | items gồm các tầng phân biệt đã có phòng khai báo tầng |
+| list | Bắt buộc campus, tùy chọn building và floor | rooms theo mã phòng |
+
+Bốn chế độ trên nhận page từ 1 đến 1000, mặc định 1, mỗi trang tối đa 8 mục. Trả kèm page, total và more. Công cụ next lấy trang tiếp theo với cùng bộ lọc trong cuộc gọi. Công cụ find dùng mode=lookup để hỏi thông tin phòng. Xem danh mục và find giữ nguyên lựa chọn sửa chữa. Chỉ lookup để chọn phòng mới cần xác nhận.
+
+### Tra cứu và lưu vị trí
+
+- POST /api/chat/conversations/{id}/voice/{session}/rooms chỉ cho chủ phiên ACTIVE có cuộc gọi còn hiệu lực tra phòng thuộc cơ sở đang hoạt động trong phạm vi được phép. Chế độ mặc định lookup yêu cầu room_code (mã hoặc tên phòng), cho phép lọc theo campus, building và floor, trả tối đa 6 kết quả. Khi có nhiều kết quả, trợ lý hỏi lại để phân biệt.
+- AI-VOICE-04 bổ sung mode=list khi hỏi danh sách phòng. Yêu cầu campus, có thể lọc theo building và floor. Trả rooms gồm tối đa 8 phòng theo mã và more cho biết còn kết quả. Xem danh sách giữ vị trí đã xác nhận.
+- AI-VOICE-05 dùng lại mode=lookup khi phụ đề của người dùng có một mã phòng rõ ràng. Trình duyệt ưu tiên cơ sở, tòa, tầng thực sự được nhắc trong câu và dùng chung kết quả với verify_location cùng lượt. Khi chỉ có một phòng phù hợp, hiển thị vị trí chờ xác nhận bằng lời hoặc nút “Đúng vị trí này”. Lỗi truy cập, lỗi dữ liệu và danh sách rỗng được thông báo riêng.
+- Công cụ verify_location tra phòng, đọc lại vị trí và chờ người dùng xác nhận ở lượt sau. Khi đổi vị trí, trợ lý xóa lựa chọn trước. POST turns và end nhận thêm confirmed_room_id khi thay đổi, giá trị null để xóa. Laravel tra lại phòng và lưu thông tin trong metadata.voice_location của tin thoại. API mở cuộc gọi trả thêm location.
+- GET /api/chat/assistant/draft trả voice_room_id cho vị trí Voice đã lưu. Nếu phòng bị xóa, thay đổi hoặc ngoài phạm vi, giá trị là null. Biểu mẫu điền cơ sở, tòa nhà, tầng và phòng theo ID và mã phòng khớp danh mục. Người dùng có thể chỉnh và tự gửi phiếu.
+
+## AI-CHAT-01 · Chat và Voice trong Trợ lý Helpdesk (21/12/2026)
+
+CURRENT_CODE trong workspace, chưa xác minh MySQL, giao diện và provider. Phạm vi là conversations.type=assistant. Quy tắc của support_sessions và chat nhân viên vẫn giữ riêng.
+
+- Mọi đường dẫn dưới /api/chat yêu cầu xác thực và tài khoản hoạt động. Phiên thuộc người tạo đồng thời là thành viên. GET /conversations dành cho hộp thư nhân viên.
+- POST /assistant tạo phiên ACTIVE mới. GET /assistant?q=&page=1 trả data và more, 20 phiên có tin mỗi trang. Tìm trên tiêu đề, nội dung, mã phiếu. Tiêu đề lấy từ mô tả đầu tiên. Phiên có transcript Voice hiển thị là cuộc gọi, kể cả khi tiếp tục bằng Chat.
+- GET /conversations/{id}/messages?after_id=0 trả session và tối đa 100 tin theo ID. POST cùng đường dẫn tiếp tục phiên ACTIVE. Dùng lại UUID client_id khi gửi lại cùng lượt. Máy chủ khóa phiên và kiểm tra metadata trước khi thêm tin. Ngữ cảnh và xử lý gửi lại theo AI-CHAT-02.
+- POST /conversations/{id}/voice cấp phiên gọi, POST /conversations/{id}/voice/{session}/turns lưu văn bản theo số lượt tăng dần. POST /conversations/{id}/voice/{session}/end hết hiệu lực lượt gọi sau khi đồng bộ. Nếu mất kết nối, thời hạn của voice_sessions bảo vệ cuộc gọi đến khi hết hạn.
+- AI-VOICE-02 (22/12/2026) bổ sung brief tùy chọn khi lưu lượt thoại. Giới hạn title 180, description 1.600, room_code 64, building và campus 120 ký tự mỗi trường, category_id nguyên dương hoặc null. Ghi chú được lưu trong metadata.voice_brief của tin đầu lượt khi có cập nhật. API mở cuộc gọi trả thêm brief gần nhất hoặc mảng rỗng. Phiếu nháp dùng ghi chú gần nhất của phiên, có thể kèm voice_building và voice_campus. Dữ liệu do trình duyệt cung cấp chỉ dùng tham khảo, người dùng kiểm tra và xác nhận tại biểu mẫu. Nội dung PCM đi trực tiếp tới Gemini Live.
+- POST /conversations/{id}/close nhận status RESOLVED hoặc CANCELLED. GET /assistant/draft nhận ai_conversation_id hoặc voice_session. Biểu mẫu chỉnh sửa gửi cùng định danh qua POST /api/tickets. Chỉ giao dịch tạo phiếu mới thành công mới gắn ticket_id và chuyển ESCALATED. Trùng phòng và danh mục trả thông báo trùng, phiên vẫn ACTIVE.
+- DELETE /conversations/{id} xóa vĩnh viễn phiên AI của chủ tài khoản. Với chat nhân viên vẫn chỉ ẩn. Scheduler kiểm tra mỗi 5 phút, chuyển ACTIVE quá AI_CHAT_SESSION_TIMEOUT_MINUTES (30) sang EXPIRED trừ khi còn cuộc gọi hợp lệ. Lúc 00:00 Asia/Ho_Chi_Minh, xóa phiên đóng đủ AI_CHAT_RETENTION_DAYS (30) tính từ closed_at, thư mục local chat/{id} và bản ghi con. Phiếu và ảnh chứng minh nằm ngoài phạm vi này.
+- Migration bổ sung title, status, channel, last_activity_at, closed_at và hai chỉ mục. Dùng lại ticket_id và suy ra hạn từ cấu hình. Hội thoại cũ giữ nguyên ID và tin nhắn, lấy thời điểm cập nhật làm mốc hoạt động. Không suy đoán ranh giới sự cố hoặc gán phiếu từ các cuộc gọi cũ có thể thuộc nhiều sự cố.

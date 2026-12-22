@@ -3,6 +3,7 @@
 namespace Tests\Feature\Support;
 
 use App\Models\Building;
+use App\Models\Campus;
 use App\Models\Category;
 use App\Models\Room;
 use App\Models\SupportReport;
@@ -13,6 +14,7 @@ use App\Services\HelpdeskAiService;
 use App\Services\Support\ConversationContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -20,6 +22,7 @@ use Tests\TestCase;
 class SupportHandoffBriefTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\WithHelpdeskAccess;
 
     private const PROBLEM = 'Máy chiếu không có hình. Đã đổi dây HDMI nhưng vẫn báo No Signal.';
 
@@ -30,7 +33,7 @@ class SupportHandoffBriefTest extends TestCase
 
     private function start(bool $withContext = true, string $content = self::PROBLEM): SupportSession
     {
-        $building = Building::create(['code' => 'A', 'name' => 'Tòa A']);
+        $building = Building::create(['code' => 'A', 'name' => 'Tòa A', 'campus_id' => Campus::firstOrFail()->id]);
         $room = Room::create(['building_id' => $building->id, 'code' => 'A203', 'name' => 'Phòng A203', 'qr_code' => 'QR_A203']);
         $category = Category::create(['name' => 'Máy chiếu', 'color' => '#123456']);
         $response = $this->actingAs($this->actor())->postJson('/api/support-conversations', [
@@ -81,11 +84,29 @@ class SupportHandoffBriefTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request['text']['format']['schema']['properties']['handoff_brief']['type'] === 'object');
         Http::assertSent(fn ($request) => $request['text']['format']['schema']['properties']['handoff_brief']['properties']['reported_checks']['items']['enum'] === ['U1']);
-        $staff = $this->actor('staff');
+        $staff = $this->assignCampusRole($this->actor('staff'));
         $ticket->update(['assigned_to_id' => $staff->id, 'status' => 'assigned']);
         $this->actingAs($staff)->getJson('/api/tickets/'.$ticket->id)->assertOk()->assertJsonPath('data.description', $ticket->description);
         $this->get('/staff/ticket-detail?ticket='.$ticket->id)->assertOk()->assertSee($this->brief()['summary']);
-        $this->actingAs($this->actor('staff'))->getJson('/api/tickets/'.$ticket->id)->assertForbidden();
+        $unassigned = $this->assignCampusRole($this->actor('staff'));
+        $this->actingAs($unassigned)->getJson('/api/tickets/'.$ticket->id)->assertForbidden();
+        $unassigned->campuses()->sync([Campus::create(['code' => 'T98', 'name' => 'Other', 'is_active' => true])->id]);
+        $this->actingAs($unassigned->fresh())->getJson('/api/tickets/'.$ticket->id)->assertNotFound();
+    }
+
+    public function test_handoff_routes_the_ticket_and_notifications_to_the_reported_campus(): void
+    {
+        Notification::fake();
+        $manager = $this->campusAdmin();
+        $other = $this->campusAdmin();
+        $other->campuses()->sync([Campus::create(['code' => 'T99', 'name' => 'Other', 'is_active' => true])->id]);
+        $this->fakeAi($this->brief());
+        $session = $this->start();
+        $this->report($session, (string) Str::uuid());
+        $ticket = Ticket::sole();
+        $this->assertSame($manager->campuses()->firstOrFail()->id, $ticket->campus_id);
+        Notification::assertSentTo($manager, \App\Notifications\TicketActivity::class);
+        Notification::assertNothingSentTo($other);
     }
 
     public function test_new_facts_invalidate_a_previous_ai_brief_without_calling_ai_at_handoff(): void

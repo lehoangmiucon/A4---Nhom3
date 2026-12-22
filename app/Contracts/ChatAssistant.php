@@ -12,7 +12,7 @@ interface ChatAssistant
         User $user,
         Conversation $conversation,
         string $message,
-        array $history = [],
+        array $context = [],
         ?UploadedFile $image = null,
     ): array;
 }

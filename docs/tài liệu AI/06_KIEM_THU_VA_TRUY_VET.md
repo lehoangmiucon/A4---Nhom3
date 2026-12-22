@@ -2,6 +2,45 @@
 
 ## 1. Trạng thái bằng chứng
 
+### AI-CHAT-03 · Kiểm thử tự động ngày 22/12/2026
+
+CURRENT_CODE trong workspace. Chưa kiểm chứng trên hệ thống triển khai.
+
+| Phạm vi | Lệnh | Kết quả |
+| --- | --- | --- |
+| PHP lần đầu, CLI chưa bật GD | `php vendor/bin/phpunit --colors=never --no-progress` | 322 ca, 2.346 assertions, 172 thất bại, 4 lỗi, 1 ca bị đánh dấu rủi ro |
+| Hồi quy trợ lý và bàn giao | `php vendor/bin/phpunit tests/Feature/AssistantContinuityTest.php` | 22 ca, 261 assertions |
+| Toàn bộ PHPUnit | `php -d extension=gd vendor/bin/phpunit --colors=never --no-progress` | 347 ca, 4.207 assertions, 0 lỗi, 0 thất bại |
+| Đảo thứ tự | Thêm `--order-by=random --random-order-seed=20261222` vào lệnh trên | 347 ca, 4.207 assertions, 0 lỗi, 0 thất bại |
+| Node | `node --test --test-reporter=spec "tests/JavaScript/*.test.cjs" "tests/js/*.test.mjs"` | Từ 12/70 ca thất bại đến 82/82 đạt, không bỏ qua ca nào |
+| Chrome headless | `node tests/browser/assistant-widget-smoke.mjs` | Đạt ở 390 và 1.440 px. Render Blade thật, fetch giả lập, chặn kết nối mạng của trang. Thử lại lịch sử và gửi tin sau 503, kiểm tra mã gửi lại, số tin, chiều rộng nút và liên kết bản nháp. |
+| Kiểm tra tĩnh | `php -l`, BladeCompiler và TOKEN_PARSE, `node --check`, `git diff --check` | Đạt trên 51 tệp PHP, 22 view, 21 tệp JS mới hoặc đang sửa. Git chỉ đối chiếu phần đã theo dõi. |
+
+Dùng PHP 8.3.36, PHPUnit 11.5.57 và SQLite :memory:. Nếu CLI đã bật GD, bỏ `-d extension=gd`. Chrome dùng CHROME_PATH nếu có. Không chạy migrate:fresh. TestCase chặn HTTP ngoài ý muốn từ Laravel, tách thư mục ảnh và tắt thông tin kết nối thật. Dùng HTTP giả lập, thông báo nội bộ hoặc Notification::fake. Một lượt MobileApiTest ban đầu tạo tệp PNG thử 68 byte trong vùng ảnh riêng. Đã đối chiếu nội dung và chuyển đúng tệp thử sang storage/framework/testing trước khi cô lập cả ba disk.
+
+Đã tái hiện lỗi giữ phòng bị phủ nhận, lấy câu tra cứu làm vị trí sửa chữa, lẫn mã phòng khác trong tiêu đề do AI trả về, bỏ triệu chứng khi câu hỏi và dấu hiệu mới nằm cùng tin, gửi lại lượt thoại đã đổi nội dung, mic tự nâng mức nền theo giọng đều và hẹn giờ xóa vùng trạng thái. Có ca kiểm tra mùi khét, mất mạng có dây, Wi-Fi, đèn báo máy chiếu và mô tả đã sửa.
+
+Đã rà lại kỳ vọng theo hợp đồng. Chat nhân viên được ẩn theo tài khoản, phiên AI bị xóa vĩnh viễn. Portal dùng widget chung và chuyển phiếu qua bản nháp. Test ảnh phải chứng minh tải lên thành công, đọc được qua đường dẫn xác thực và không lưu công khai. Các test dùng vai trò và cơ sở từ migration. Test Voice phân biệt tra cứu đang chờ (pending) và xác nhận quá sớm (unconfirmed), sau đó yêu cầu lượt mới để xác nhận.
+
+Chưa chạy ba kịch bản Chrome của giao diện support cũ. Chưa kiểm tra MySQL, độ trễ dịch vụ, nhận dạng giọng nói, loa ngoài, thiết bị thật, chi phí hay di chuyển ảnh cũ. Xem [hướng dẫn chuyển ảnh và đăng nhập lại](../mobile-api.md).
+
+### AI-CHAT-02 · Kiểm thử thủ công cho hội thoại assistant (22/12/2026)
+
+Chưa chạy. Kiểm tra cả widget và trang Chat trong cùng phiên ACTIVE. Dùng phòng thực trong danh mục local và tài khoản có quyền. Đối chiếu TC-003/005/012/021.
+
+| Luồng | Điều cần kiểm tra |
+| --- | --- |
+| Báo sự cố qua Chat, xác nhận phòng rồi mở Voice | Đúng phòng, đúng thiết bị, tiếp tục ý gần nhất. Không nhầm hướng dẫn đã đưa với bước đã thử. |
+| Báo kết quả một bước, đi qua hơn 16 tin rồi hỏi lại | Đối chiếu lời báo và câu hướng dẫn liên quan. Ghi nhận nếu trợ lý hỏi lại hoặc suy diễn kết quả. |
+| Vừa nói đính chính, ngắt lời, chuyển sang Chat và nhắn ngay | Chờ lưu, kiểm tra phụ đề cuối, trạng thái phòng, tin mới và bản nháp sau tải lại. |
+| Hỏi vị trí phòng khác rồi đổi phòng sửa chữa | Tra cứu giữ vị trí, đính chính loại lựa chọn cũ. Mã trùng cần cơ sở. Nút xác nhận cũ ở tab khác không ghi đè. |
+| Nêu rõ “Sự cố khác” rồi mở phiếu nháp | Giữ lịch sử để đọc, không mang vị trí, bước hoặc tóm tắt cũ vào phiếu mới. |
+| Đổi phiên, tài khoản hoặc vai trò | Không lẫn dữ liệu. Quản lý không thấy thao tác tạo phiếu nhanh. |
+| Lỗi mạng khi gửi tin hoặc AI tạm ngừng | Thử gửi lại đúng tin, kiểm tra chỉ có một bản ghi người dùng. Bản nháp không bị thay bằng thông báo lỗi. |
+| Mở một phiên ở hai tab, gửi hai nội dung kế tiếp nhau | Phản hồi cũ về muộn không thay bản nháp của lượt mới. Kiểm tra thứ tự tin sau khi mở lại. |
+
+### Các mốc xác minh trước AI-CHAT-02
+
 Checkpoint hiện tại đến CR-13 (20/11/2026): **276 PHP / 2892 assertions, 62 JavaScript**, Chrome bố cục 1440/390px với service SQLite :memory: và model giả. [CR-13](../../tasks/verification-cr13.md) sở hữu bằng chứng; số liệu các đoạn M1a/CR-01–03 phía dưới là lịch sử, không phải kết quả hiện tại. Ollama thật đã smoke tại LOCAL-AI-01/CR-02 và E2E local cũ; chưa eval model thật sau CR-13, chưa nghiệm thu staging/MySQL concurrency/screen reader. [DOC-SYNC-01](../../tasks/verification-doc-sync01.md) kiểm tra tài liệu, không phải một đợt unit test/runtime mới.
 
 Bằng chứng hiện có là [M1a](../../tasks/verification-m1a.md) và [review M1b](../../tasks/verification-m1b.md). Các TC dưới đây là thiết kế kiểm thử; chỉ những phần có evidence mới được coi là kiểm chứng. Viết tên test dự kiến không chứng minh nó đã tồn tại.

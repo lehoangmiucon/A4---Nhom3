@@ -49,6 +49,7 @@
                 <div class="chat-conversation-list" id="chat-conversation-list" aria-live="polite"></div>
             </aside>
             <section class="chat-thread" id="chat-thread">
+                @include('shared.ai-history')
                 <div class="chat-empty" id="chat-empty">
                     <div class="chat-empty-icon">✉</div>
                     <h2>Trao đổi công việc</h2>
@@ -63,8 +64,10 @@
                         <span class="chat-live-dot" aria-label="Trò chuyện trực tuyến"></span>
                     </header>
 
+                    <div id="ai-ticket" hidden></div>
                     <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
                     @include('shared.voice')
+                    @include('shared.ai-actions')
                     <form class="chat-composer" id="chat-composer">
                         <div class="chat-image-preview" id="chat-image-preview" hidden>
                             <img id="chat-image-preview-thumbnail" alt="Ảnh xem trước">
@@ -75,7 +78,7 @@
                         <textarea id="chat-message-input" rows="1" maxlength="5000" placeholder="Nhập tin nhắn..." aria-label="Tin nhắn"></textarea>
                         <button type="submit" id="chat-send" aria-label="Gửi tin nhắn"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Gửi</span></button>
                     </form>
-                    <p class="chat-notice" id="chat-notice" role="status" hidden></p>
+                    <p class="chat-notice" id="chat-notice" role="status" data-auto-dismiss="false" hidden></p>
                 </div>
             </section>
         </section>
@@ -90,7 +93,7 @@
     </script>
     <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
     <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
-    <link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=1') }}">
-    <script src="{{ url('/shared/js/chat.js?v=20261221-voice') }}" defer></script>
+    <link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=20261222-brief') }}">
+    <script src="{{ url('/shared/js/chat.js?v=20261222-fix') }}" defer></script>
 </body>
 </html>

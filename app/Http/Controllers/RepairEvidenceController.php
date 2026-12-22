@@ -14,7 +14,10 @@ class RepairEvidenceController extends Controller
     {
         abort_unless((int) $attachment->ticket_id === (int) $ticket->id && $attachment->attachment_type === 'repair', 404);
         $user = $request->user();
-        abort_unless($user->role === 'admin' || ($user->role === 'staff' && (int) $ticket->assigned_to_id === (int) $user->id), 403);
+        $manager = $user->role === 'admin' && $user->canAccessPermission('ticket.view');
+        $assignee = $user->role === 'staff' && $user->canAccessPermission('work.ticket.view')
+            && (int) $ticket->assigned_to_id === (int) $user->id;
+        abort_unless(($manager || $assignee) && $user->accessibleCampusIds()->contains($ticket->campus_id), 403);
 
         $disk = Storage::disk('repair-evidence');
         abort_unless($disk->exists($attachment->path), 404);

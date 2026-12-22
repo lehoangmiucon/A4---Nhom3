@@ -62,10 +62,12 @@
         if (email && emailInput && !emailInput.value) emailInput.value = email;
     });
 
+    const savingForms = new WeakSet();
     document.addEventListener("submit", async (event) => {
         const form = event.target.closest("form[data-api-endpoint]");
         if (!form) return;
         event.preventDefault();
+        if (savingForms.has(form)) return;
         if (!form.reportValidity()) return;
         if (!apiEnabled) {
             showFeedback(form, "API chưa được bật.", "error");
@@ -88,7 +90,8 @@
         }
 
         const button = form.querySelector('button[type="submit"]');
-        const originalLabel = button?.textContent;
+        savingForms.add(form);
+        form.setAttribute("aria-busy", "true");
         if (button) button.disabled = true;
         const feedback = form.querySelector("[data-api-feedback]");
         if (feedback) feedback.hidden = true;
@@ -115,9 +118,10 @@
             const isJson = (
                 response.headers.get("content-type") || ""
             ).includes("application/json");
-            const payload = isJson
-                ? await response.json()
-                : { message: await response.text() };
+            if (!isJson) throw new Error(response.redirected || response.status === 419
+                ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                : "Chưa xác nhận được kết quả. Vui lòng kiểm tra trước khi gửi lại.");
+            const payload = await response.json();
             if (!response.ok) throw new Error(messageFrom(payload));
 
             if (
@@ -174,10 +178,9 @@
                 "error",
             );
         } finally {
-            if (button) {
-                button.disabled = false;
-                if (originalLabel) button.textContent = originalLabel;
-            }
+            savingForms.delete(form);
+            form.removeAttribute("aria-busy");
+            if (button) button.disabled = false;
         }
     });
 

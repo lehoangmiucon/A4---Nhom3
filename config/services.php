@@ -4,7 +4,8 @@ return [
 
     'openai' => [
         'key' => env('OPENAI_API_KEY'),
-        'model' => env('OPENAI_CHAT_MODEL', 'gpt-5.4-mini'),
+        'model' => env('OPENAI_CHAT_MODEL', env('OPENAI_MODEL', 'gpt-4.1-mini')),
+        'support_model' => env('OPENAI_MODEL', 'gpt-4.1-mini'),
         'timeout' => (int) env('OPENAI_CHAT_TIMEOUT', 25),
         'max_output_tokens' => (int) env('OPENAI_CHAT_MAX_OUTPUT_TOKENS', 500),
         'monthly_budget_usd' => (float) env('OPENAI_CHAT_MONTHLY_BUDGET_USD', 7),
@@ -46,11 +47,6 @@ return [
     'ollama' => [
         'url' => env('OLLAMA_URL', 'http://127.0.0.1:11434'),
         'model' => env('OLLAMA_MODEL', 'qwen2.5:7b'),
-    ],
-
-    'openai' => [
-        'key' => env('OPENAI_API_KEY'),
-        'model' => env('OPENAI_MODEL', 'gpt-4.1-mini'),
     ],
 
     'slack' => [

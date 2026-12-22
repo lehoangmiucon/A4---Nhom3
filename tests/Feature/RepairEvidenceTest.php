@@ -15,14 +15,16 @@ use Tests\TestCase;
 class RepairEvidenceTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\WithHelpdeskAccess;
 
     private function evidence(): TicketAttachment
     {
         Storage::fake('repair-evidence');
         Storage::fake('public');
         $reporter = User::factory()->create(['role' => 'student']);
-        $staff = User::factory()->create(['role' => 'staff']);
+        $staff = $this->assignCampusRole(User::factory()->create(['role' => 'staff']));
         $ticket = Ticket::create([
+            'campus_id' => $staff->campuses()->firstOrFail()->id,
             'ticket_number' => 'SEC-01', 'reporter_id' => $reporter->id,
             'reporter_name' => $reporter->name, 'reporter_email' => $reporter->email,
             'assigned_to_id' => $staff->id, 'title' => 'Repair', 'description' => 'Evidence',
@@ -51,7 +53,8 @@ class RepairEvidenceTest extends TestCase
         $url = "/api/tickets/{$attachment->ticket_id}/attachments/{$attachment->id}";
         $this->get($url)->assertUnauthorized();
         $this->withToken('invalid')->get($url)->assertUnauthorized();
-        foreach ([$attachment->ticket->reporter, User::factory()->create(['role' => 'teacher']), User::factory()->create(['role' => 'staff'])] as $user) {
+        $otherStaff = $this->assignCampusRole(User::factory()->create(['role' => 'staff']));
+        foreach ([$attachment->ticket->reporter, User::factory()->create(['role' => 'teacher']), $otherStaff, User::factory()->create(['role' => 'admin'])] as $user) {
             Auth::forgetGuards();
             $this->withToken($user->createToken('test')->plainTextToken)->get($url)->assertForbidden();
         }
@@ -64,7 +67,7 @@ class RepairEvidenceTest extends TestCase
     public function test_admin_session_and_assigned_staff_token_can_read_without_shared_caching(): void
     {
         $attachment = $this->evidence();
-        $this->actingAs(User::factory()->create(['role' => 'admin']), 'web')
+        $this->actingAs($this->campusAdmin(), 'web')
             ->get($attachment->url)->assertOk()->assertHeader('Content-Type', 'image/png')
             ->assertHeader('Cache-Control', 'no-store, private');
         Auth::forgetGuards();
@@ -78,7 +81,7 @@ class RepairEvidenceTest extends TestCase
         $otherTicket = $attachment->ticket->replicate();
         $otherTicket->ticket_number = 'OTHER';
         $otherTicket->save();
-        $this->actingAs(User::factory()->create(['role' => 'admin']), 'web')
+        $this->actingAs($this->campusAdmin(), 'web')
             ->get("/api/tickets/{$otherTicket->id}/attachments/{$attachment->id}")->assertNotFound();
         $staff = $attachment->ticket->assignee;
         $attachment->ticket->update(['assigned_to_id' => null]);
@@ -89,7 +92,7 @@ class RepairEvidenceTest extends TestCase
     public function test_reopening_deletes_private_evidence_and_invalidates_its_url(): void
     {
         $attachment = $this->evidence();
-        $this->actingAs(User::factory()->create(['role' => 'admin']), 'web')
+        $this->actingAs($this->campusAdmin(), 'web')
             ->postJson("/api/admin/tickets/{$attachment->ticket_id}/reopen", ['note' => 'Check again'])->assertOk();
         Storage::disk('repair-evidence')->assertMissing($attachment->path);
         $this->get($attachment->url)->assertNotFound();
@@ -100,14 +103,14 @@ class RepairEvidenceTest extends TestCase
         $attachment = $this->evidence();
         Storage::disk('repair-evidence')->delete($attachment->path);
         Storage::disk('public')->put($attachment->path, 'legacy copy');
-        $this->actingAs(User::factory()->create(['role' => 'admin']), 'web')
+        $this->actingAs($this->campusAdmin(), 'web')
             ->get($attachment->url)->assertNotFound();
     }
 
     public function test_web_pages_render_protected_evidence_urls(): void
     {
         $attachment = $this->evidence();
-        $this->actingAs(User::factory()->create(['role' => 'admin']), 'web');
+        $this->actingAs($this->campusAdmin(), 'web');
         foreach (['ticket-detail', 'ticket-review'] as $page) {
             $this->get("/admin/pages/{$page}?ticket={$attachment->ticket_id}")
                 ->assertOk()->assertSee($attachment->url, false)

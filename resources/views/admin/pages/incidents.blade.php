@@ -95,5 +95,5 @@ Phiếu sự cố · Helpdesk trường học
 @endsection
 
 @section('scripts')
-<script src="{{ url('/admin/assets/js/incidents.js?v=20261202-pending-link1') }}"></script>
+<script src="{{ url('/admin/assets/js/incidents.js?v=20261222-fix') }}"></script>
 @endsection

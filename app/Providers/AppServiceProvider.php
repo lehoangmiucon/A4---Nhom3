@@ -15,6 +15,9 @@ use App\Observers\ActivityLogObserver;
 use App\Services\UnavailableChatAssistant;
 use App\Services\OpenAiChatAssistant;
 use App\Services\GeminiChatAssistant;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -36,6 +39,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('account-password', static fn (Request $request) => Limit::perMinute(5)
+            ->by((string) $request->user()->getAuthIdentifier()));
+
         foreach ([
             User::class,
             Category::class,

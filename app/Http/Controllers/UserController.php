@@ -236,12 +236,7 @@ class UserController extends Controller
                 'Nhân viên còn phiếu mở thuộc danh mục bị bỏ chọn. Hãy chuyển phiếu trước.');
         }
         DB::transaction(function () use ($request, $user, $data, $campusIds): void {
-            $user->fill(['name' => $data['name'], 'phone' => $data['phone'] ?? null]);
-            if (! empty($data['password'])) {
-                PasswordPolicy::ensureDifferent($data['password'], $user->password);
-                $user->password = Hash::make($data['password']);
-            }
-            $user->save();
+            $this->saveTeamProfile($user, $data);
             $user->campuses()->sync($campusIds->all());
             if ($user->role === 'staff') $user->categories()->sync($data['category_ids'] ?? []);
             ActivityLog::record($request, 'team.campuses_updated', $user, 'Updated team campus access.', [
@@ -273,32 +268,45 @@ class UserController extends Controller
         abort_if($user->assignedTickets()->whereNotIn('status', ['closed', 'rejected'])
             ->whereNotIn('category_id', $data['category_ids'])->exists(), 422,
             'Nhân viên còn phiếu mở thuộc danh mục bị bỏ chọn. Hãy chuyển phiếu trước.');
-        $previousCategoryIds = $user->categories()->pluck('categories.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-        if (! empty($data['password'])) {
-            PasswordPolicy::ensureDifferent($data['password'], $user->password);
-        }
-        $user->fill([
-            'name' => $data['name'],
-            'phone' => $data['phone'] ?? null,
-        ]);
-        if (! empty($data['password'])) {
-            $user->password = Hash::make($data['password']);
-        }
-        $user->save();
-        $user->categories()->sync($data['category_ids']);
-        $newCategoryIds = array_map('intval', $data['category_ids']);
-        sort($newCategoryIds);
-        if ($previousCategoryIds !== $newCategoryIds) {
-            ActivityLog::record($request, 'staff.categories_updated', $user, 'Updated staff issue categories.', [
-                'old_values' => ['category_ids' => $previousCategoryIds],
-                'new_values' => ['category_ids' => $newCategoryIds],
-            ]);
-        }
+        DB::transaction(function () use ($request, $user, $data): void {
+            $this->saveTeamProfile($user, $data);
+            $previousCategoryIds = $user->categories()->pluck('categories.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $user->categories()->sync($data['category_ids']);
+            $newCategoryIds = array_map('intval', $data['category_ids']);
+            sort($newCategoryIds);
+            if ($previousCategoryIds !== $newCategoryIds) {
+                ActivityLog::record($request, 'staff.categories_updated', $user, 'Updated staff issue categories.', [
+                    'old_values' => ['category_ids' => $previousCategoryIds],
+                    'new_values' => ['category_ids' => $newCategoryIds],
+                ]);
+            }
+        });
 
         return response()->json([
-            'message' => 'Đã cập nhật thông tin, mật khẩu và danh mục xử lý của nhân viên.',
+            'message' => ! empty($data['password'])
+                ? 'Đã đổi mật khẩu và đăng xuất nhân viên khỏi các thiết bị.'
+                : 'Đã cập nhật thông tin và danh mục xử lý của nhân viên.',
             'data' => $user->fresh()->load('categories:id,name,color')->only('id', 'name', 'email', 'role', 'is_deleted', 'categories'),
         ]);
+    }
+
+    // Both staff editors call this inside the same transaction as role/category updates.
+    private function saveTeamProfile(User $user, array $data): void
+    {
+        $user->fill(['name' => $data['name'], 'phone' => $data['phone'] ?? null]);
+        if (empty($data['password'])) {
+            $user->save();
+            return;
+        }
+
+        PasswordPolicy::ensureDifferent($data['password'], $user->password);
+        $user->password = Hash::make($data['password']);
+        $user->setRememberToken(Str::random(60));
+        $user->save();
+        $user->tokens()->delete();
+        if (config('session.driver') === 'database' && Schema::hasTable('sessions')) {
+            DB::table('sessions')->where('user_id', $user->id)->delete();
+        }
     }
 
     public function updateRole(Request $request, User $user): JsonResponse

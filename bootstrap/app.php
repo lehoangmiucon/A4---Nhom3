@@ -23,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->appendToGroup('web', \App\Http\Middleware\EnsureStaffSessionCurrent::class);
+        $middleware->appendToGroup('api', \App\Http\Middleware\EnsureStaffSessionCurrent::class);
         $middleware->prependToGroup('api', \App\Http\Middleware\SwaggerTokenRequests::class);
         $middleware->alias([
             'role' => EnsureRole::class,
@@ -37,9 +39,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen($expectsJson);
 
         $exceptions->render(function (Throwable $exception, Request $request) use ($expectsJson) {
+            if ($request->is('api/support-sessions', 'api/support-sessions/*', 'api/support-conversations')) {
+                return \App\Support\SupportApiResponse::error($exception);
+            }
             $json = $expectsJson($request);
 
-            if ($exception instanceof ValidationException && ! $json) {
+            if (! $json && ($exception instanceof ValidationException || $exception instanceof AuthenticationException)) {
                 return null;
             }
 
@@ -92,16 +97,17 @@ return Application::configure(basePath: dirname(__DIR__))
                     'Đã xảy ra lỗi. Vui lòng thử lại.',
             };
 
+            $headers = $exception instanceof HttpExceptionInterface ? $exception->getHeaders() : [];
             if ($json) {
                 return response()->json([
                     'message' => $message,
                     ...($errors !== [] ? ['errors' => $errors] : []),
-                ], $status);
+                ], $status, $headers);
             }
 
             return response()->view('errors.localized', [
                 'message' => $message,
                 'status' => $status,
-            ], $status);
+            ], $status, $headers);
         });
     })->create();

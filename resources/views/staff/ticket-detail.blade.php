@@ -70,7 +70,7 @@
                     <div class="staff-ticket-section-heading">
                         <div><span class="role-kicker">NỘI DUNG BÁO CÁO</span><h2>Thông tin sự cố</h2></div>
                     </div>
-                    <div class="staff-ticket-description"><span class="staff-ticket-detail-icon">!</span><div><strong>Mô tả chi tiết</strong><p>{{ $ticket->description }}</p></div></div>
+                    @include('shared.incident-brief')
                     <dl class="staff-ticket-facts">
                         <div><dt>Danh mục lỗi</dt><dd><i style="--category-color:{{ $ticket->category?->color ?? '#64748b' }}"></i>{{ $ticket->category?->name ?? $ticket->equipment_label ?? 'Chưa phân loại' }}</dd></div>
                         <div><dt>Địa điểm</dt><dd>{{ $ticket->room?->building?->name ?? $ticket->building_label ?? '—' }} · {{ $ticket->room?->name ?? $ticket->room_label ?? '—' }}</dd></div>
@@ -82,7 +82,7 @@
                             <h3>Ảnh sinh viên gửi ban đầu <span>{{ $ticket->reportAttachments->count() }}</span></h3>
                             <div class="staff-ticket-attachment-grid">
                                 @foreach($ticket->reportAttachments as $attachment)
-                                    <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh do sinh viên gửi: {{ $attachment->original_name }}" loading="lazy"></a>
+                                    <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh do sinh viên gửi: {{ $attachment->original_name }}" loading="lazy"></a>
                                 @endforeach
                             </div>
                         </div>
@@ -92,7 +92,7 @@
                             <h3>Ảnh nhân viên minh chứng sửa chữa <span>{{ $ticket->repairAttachments->count() }}</span></h3>
                             <div class="staff-ticket-attachment-grid">
                                 @foreach($ticket->repairAttachments as $attachment)
-                                    <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}" loading="lazy"></a>
+                                    <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}" loading="lazy"></a>
                                 @endforeach
                             </div>
                         </div>

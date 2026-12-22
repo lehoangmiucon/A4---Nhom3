@@ -18,6 +18,7 @@ use Tests\TestCase;
 class SecurityAuditTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\WithHelpdeskAccess;
 
     /**
      * SEC-01 [KỲ VỌNG AN TOÀN]: Ảnh minh chứng sửa chữa KHÔNG ĐƯỢC lưu trên disk public.
@@ -25,6 +26,8 @@ class SecurityAuditTest extends TestCase
     public function test_sec_01_repair_attachment_must_not_be_stored_on_public_disk(): void
     {
         Storage::fake('public');
+        Storage::fake('repair-evidence');
+        \Illuminate\Support\Facades\Notification::fake();
 
         $student = User::factory()->create([
             'role' => 'student',
@@ -45,9 +48,11 @@ class SecurityAuditTest extends TestCase
             'email_verified_at' => now(),
             'is_deleted' => false,
         ]);
+        $staff = $this->assignCampusRole($staff);
         $staff->categories()->sync([$category->id]);
 
         $ticket = Ticket::create([
+            'campus_id' => $staff->campuses()->firstOrFail()->id,
             'ticket_number' => 'HD-20261114-TEST01',
             'reporter_id' => $student->id,
             'reporter_name' => $student->name,
@@ -75,7 +80,10 @@ class SecurityAuditTest extends TestCase
             'status' => 'resolved',
             'note' => 'Đã sửa xong chân bàn',
             'attachments' => [$repairPhoto],
-        ]);
+        ])->assertOk();
+        $attachment = $ticket->attachments()->sole();
+        Storage::disk('repair-evidence')->assertExists($attachment->path);
+        Storage::disk('public')->assertMissing($attachment->path);
 
         // KỲ VỌNG BẢO MẬT: Ảnh minh chứng sửa chữa KHÔNG ĐƯỢC xuất hiện trên disk 'public'
         $publicPath = "ticket-attachments/repairs/{$ticket->ticket_number}_1.jpg";
@@ -90,11 +98,7 @@ class SecurityAuditTest extends TestCase
      */
     public function test_sec_02_staff_tokens_must_be_revoked_when_admin_changes_password(): void
     {
-        $admin = User::factory()->create([
-            'role' => 'admin',
-            'email_verified_at' => now(),
-            'is_deleted' => false,
-        ]);
+        $admin = $this->campusAdmin();
 
         $category = Category::firstOrCreate(['name' => 'Thiết bị mạng'], ['color' => '#10B981']);
 
@@ -106,6 +110,7 @@ class SecurityAuditTest extends TestCase
         ]);
         $staff->categories()->sync([$category->id]);
 
+        $staff = $this->assignCampusRole($staff);
         // Nhân viên có 1 token đăng nhập
         $staff->createToken('StaffMobileDevice');
         $this->assertDatabaseCount('personal_access_tokens', 1);
@@ -116,7 +121,7 @@ class SecurityAuditTest extends TestCase
             'phone' => '0901234567',
             'password' => 'NewPassword456',
             'category_ids' => [$category->id],
-        ]);
+        ])->assertOk();
 
         // KỲ VỌNG BẢO MẬT: Toàn bộ token cũ PHẢI bị xóa (số lượng = 0)
         $remainingTokens = DB::table('personal_access_tokens')->where('tokenable_id', $staff->id)->count();
@@ -156,7 +161,8 @@ class SecurityAuditTest extends TestCase
         ]);
 
         // KỲ VỌNG BẢO MẬT: Bắt buộc trả về lỗi 422 từ chối tệp SVG
-        $response->assertStatus(422);
+        $response->assertStatus(422)->assertJsonValidationErrors('attachments.0');
+        $this->assertDatabaseCount('tickets', 0);
     }
 
     /**

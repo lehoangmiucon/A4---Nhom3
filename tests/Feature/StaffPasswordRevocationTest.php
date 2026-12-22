@@ -13,6 +13,7 @@ use Tests\TestCase;
 class StaffPasswordRevocationTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\WithHelpdeskAccess;
 
     private User $staff;
 
@@ -25,8 +26,9 @@ class StaffPasswordRevocationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->staff = User::factory()->create(['role' => 'staff', 'password' => 'Current123!']);
-        $this->admin = User::factory()->create(['role' => 'admin']);
+        // ID 1 is reserved for the protected system account.
+        $this->admin = $this->campusAdmin();
+        $this->staff = $this->assignCampusRole(User::factory()->create(['role' => 'staff', 'password' => 'Current123!']));
         $this->category = Category::create(['name' => 'Network', 'color' => '#008689']);
         $this->staff->categories()->sync([$this->category->id]);
         $this->adminToken = $this->admin->createToken('admin')->plainTextToken;
@@ -173,6 +175,18 @@ class StaffPasswordRevocationTest extends TestCase
         } finally {
             DB::unprepared('DROP TRIGGER reject_token_delete');
         }
+    }
+
+    public function test_team_editor_also_revokes_credentials_when_resetting_a_staff_password(): void
+    {
+        $token = $this->staff->createToken('device');
+        $oldRemember = $this->staff->remember_token;
+        $this->withToken($this->adminToken)->putJson('/api/admin/team/'.$this->staff->id, [
+            'name' => 'Updated staff', 'category_ids' => [$this->category->id],
+            'campus_ids' => $this->staff->campuses()->allRelatedIds()->all(), 'password' => 'Changed456!',
+        ])->assertOk();
+        $this->assertNotSame($oldRemember, $this->staff->fresh()->remember_token);
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $token->accessToken->id]);
     }
 
     public function test_edit_without_password_preserves_staff_login(): void

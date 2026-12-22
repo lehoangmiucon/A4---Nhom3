@@ -40,7 +40,7 @@ class SupportSessionUiTest extends TestCase
         ]);
     }
 
-    public function test_customer_portal_renders_support_session_components_and_config(): void
+    public function test_customer_portal_renders_the_shared_assistant_and_report_form_with_user_config(): void
     {
         $user = $this->customer('student');
         $room = $this->room('A', 'A203');
@@ -50,17 +50,19 @@ class SupportSessionUiTest extends TestCase
         $response = $this->actingAs($user)->get('/customer/portal');
 
         $response->assertOk();
-        $response->assertSee('report-ai-view', false);
-        $response->assertSee('report-mode-ai', false);
-        $response->assertSee('conversation-history-list', false);
-        $response->assertSee('conversation-form', false);
-        $response->assertSee('conversation-log', false);
-        $response->assertSee('support-conversation.js', false);
-        $response->assertSee('currentUserId', false);
+        $response->assertSee('id="helpdesk-chat-widget"', false);
+        $response->assertSee('id="chat-ai"', false);
+        $response->assertSee('id="ai-list"', false);
+        $response->assertSee('id="chat-composer"', false);
+        $response->assertSee('id="chat-messages"', false);
+        $response->assertSee('/shared/js/chat.js', false);
+        $response->assertSee('/shared/js/ai-history.js', false);
+        $response->assertSee('currentUserId: '.$user->id.',', false);
         $response->assertSee('csrf-token', false);
-        $response->assertSee('conversation-category', false);
+        $response->assertSee('id="category_id"', false);
+        $response->assertSee('Máy chiếu');
         // Hai cách báo sự cố cùng có mặt, form thủ công vẫn gửi tới API cũ.
-        $response->assertSee('conversation-escalate', false);
+        $response->assertSee('data-ai="report"', false);
         $response->assertSee('Gửi báo cáo sự cố');
     }
 
@@ -71,10 +73,11 @@ class SupportSessionUiTest extends TestCase
 
         $response = $this->actingAs($teacher)->get('/customer/portal');
         $response->assertOk();
-        $response->assertSee('report-ai-view', false);
+        $response->assertSee('id="chat-ai"', false)->assertSee('data-ai="report"', false)
+            ->assertSee('id="voice-call"', false)->assertSee('id="ai-history"', false);
     }
 
-    public function test_portal_has_manual_and_ai_modes_with_reporting_inside_the_conversation(): void
+    public function test_one_assistant_hands_off_to_a_separate_manual_report_for_review(): void
     {
         $response = $this->actingAs($this->customer())->get('/customer/portal')->assertOk();
         $document = new \DOMDocument;
@@ -83,9 +86,16 @@ class SupportSessionUiTest extends TestCase
 
         $this->assertSame(0, $xpath->query('//button[contains(concat(" ", normalize-space(@class), " "), " portal-chat-launch ")]')->length);
         $this->assertSame(0, $xpath->query('//*[@popover]')->length);
-        $this->assertSame(1, $xpath->query('//*[@id="report-ai-view"]//*[@id="conversation-form"]')->length);
-        $response->assertSee('report-mode-manual', false);
-        $response->assertSee('conversation-escalate', false);
+        $this->assertSame(1, $xpath->query('//*[@id="helpdesk-chat-widget"]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="chat-thread"]//form[@id="chat-composer"]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="chat-thread"]//button[@type="button" and @data-ai="report"]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="chat-thread"]//*[@id="voice-call"]')->length);
+        $this->assertSame(1, $xpath->query('//form[@data-api-endpoint="/api/tickets"]//select[@name="category_id" and @required]')->length);
+        $this->assertSame(0, $xpath->query('//*[@id="helpdesk-chat-widget"]//form[@data-api-endpoint="/api/tickets"]')->length);
+        foreach (['ai-history', 'ai-actions', 'voice-call', 'chat-empty-notice'] as $id) {
+            $this->assertSame(1, $xpath->query('//*[@id="'.$id.'" and @data-auto-dismiss="false"]')->length);
+        }
+        $this->assertDatabaseCount('tickets', 0);
     }
 
     public function test_user_session_list_endpoint_scopes_data_to_current_user_with_pagination(): void

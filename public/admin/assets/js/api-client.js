@@ -5,7 +5,7 @@
   const apiEnabled = config.apiEnabled === true;
   const feedbackTimers = new WeakMap();
   const assignmentSelector = 'form[data-require-complete-assignment]';
-  const assignmentsSaving = new WeakSet();
+  const savingForms = new WeakSet();
 
   const assignmentIsComplete = (form) => ['staff_id', 'scheduled_at', 'note'].every((name) => {
     const field = form.elements.namedItem(name);
@@ -14,7 +14,7 @@
 
   const updateAssignmentButton = (form) => {
     const button = form.querySelector('button[type="submit"]');
-    if (button) button.disabled = assignmentsSaving.has(form) || !assignmentIsComplete(form);
+    if (button) button.disabled = savingForms.has(form) || !assignmentIsComplete(form);
   };
   document.querySelectorAll(assignmentSelector).forEach(updateAssignmentButton);
   ['input', 'change'].forEach((eventName) => document.addEventListener(eventName, (event) => {
@@ -67,9 +67,9 @@
     const form = event.target.closest('form[data-api-endpoint]');
     if (!form) return;
     event.preventDefault();
+    if (savingForms.has(form) || form.dataset.locationLoading === 'true') return;
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
     if (form.matches(assignmentSelector)) {
-      if (assignmentsSaving.has(form)) return;
       if (!assignmentIsComplete(form)) {
         updateAssignmentButton(form);
         showFeedback(form, 'Vui lòng chọn nhân viên, ngày giờ xử lý và nhập ghi chú phân công trước khi lưu.', 'error');
@@ -92,9 +92,9 @@
     }
 
     const button = form.querySelector('button[type="submit"]');
-    const originalLabel = button?.textContent;
+    savingForms.add(form);
+    form.setAttribute('aria-busy', 'true');
     if (button) button.disabled = true;
-    if (form.matches(assignmentSelector)) assignmentsSaving.add(form);
     const feedback = form.querySelector('[data-api-feedback]');
     if (feedback) feedback.hidden = true;
 
@@ -110,7 +110,10 @@
 
       const response = await fetch(endpointUrl(ticketEndpoint(form.dataset.apiEndpoint)), options);
       const isJson = (response.headers.get('content-type') || '').includes('application/json');
-      const payload = isJson ? await response.json() : { message: await response.text() };
+      if (!isJson) throw new Error(response.redirected || response.status === 419
+        ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'
+        : 'Chưa xác nhận được kết quả. Vui lòng kiểm tra trước khi gửi lại.');
+      const payload = await response.json();
       if (!response.ok) throw new Error(messageFrom(payload));
       const isDuplicateReport = method === 'POST'
         && form.dataset.apiEndpoint === '/api/tickets'
@@ -146,12 +149,12 @@
     } catch (error) {
       showFeedback(form, error.message || 'Không thể kết nối máy chủ.', 'error');
     } finally {
+      savingForms.delete(form);
+      form.removeAttribute('aria-busy');
       if (button) {
         if (form.matches(assignmentSelector)) {
-          assignmentsSaving.delete(form);
           updateAssignmentButton(form);
         } else button.disabled = false;
-        if (originalLabel) button.textContent = originalLabel;
       }
     }
   });

@@ -41,9 +41,10 @@
                 <div class="chat-conversation-list" id="chat-conversation-list" aria-live="polite"></div>
             </aside>
             <section class="chat-thread" id="chat-thread">
+                @include('shared.ai-history')
                 <div class="chat-empty" id="chat-empty">
                     <div class="chat-empty-copy"><div class="chat-empty-icon">✦</div><h2>Bạn cần hỗ trợ gì?</h2><p>Bạn có thể nhắn tin hoặc nhấn nút micro để nói chuyện trực tiếp với trợ lý AI.</p><button class="chat-empty-browse" type="button" id="chat-empty-browse">Xem các cuộc trò chuyện</button></div>
-                    <p class="chat-empty-notice" id="chat-empty-notice" role="status" hidden></p>
+                    <p class="chat-empty-notice" id="chat-empty-notice" role="status" data-auto-dismiss="false" hidden></p>
                     <form class="chat-composer chat-empty-composer" id="chat-empty-composer"><textarea id="chat-empty-message-input" rows="1" maxlength="5000" placeholder="Nhập tin nhắn..." aria-label="Tin nhắn cho Trợ lý Helpdesk"></textarea><button type="submit" id="chat-empty-send" aria-label="Gửi tin nhắn"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Gửi</span></button></form>
                 </div>
                 <div class="chat-active" id="chat-active" hidden>
@@ -54,8 +55,10 @@
                         <span id="voice-clock" hidden>00:00</span>
                     </header>
 
+                    <div id="ai-ticket" hidden></div>
                     <div class="chat-messages" id="chat-messages" aria-live="polite"></div>
                     @include('shared.voice')
+                    @include('shared.ai-actions')
                     <form class="chat-composer" id="chat-composer"><div class="chat-image-preview" id="chat-image-preview" hidden><img id="chat-image-preview-thumbnail" alt="Ảnh xem trước"><span class="chat-image-preview-copy"><strong>Ảnh đính kèm</strong><small id="chat-image-preview-name"></small></span><button type="button" class="chat-image-preview-remove" id="chat-image-remove" aria-label="Bỏ ảnh đã chọn">×</button></div><label class="chat-attach-button" title="Đính kèm ảnh">＋<input id="chat-image-input" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><textarea id="chat-message-input" rows="1" maxlength="5000" placeholder="Nhập tin nhắn..." aria-label="Tin nhắn"></textarea><button type="submit" id="chat-send" aria-label="Gửi tin nhắn"><i class="fa-solid fa-paper-plane" aria-hidden="true"></i><span>Gửi</span></button></form>
                 </div>
             </section>
@@ -75,5 +78,5 @@
 <script src="{{ url('/shared/js/validation-vi.js?v=20261127-validation1') }}" defer></script>
 <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
 <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
-<link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=1') }}">
-<script src="{{ url('/shared/js/chat.js?v=20261221-voice') }}" defer></script>
+<link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=20261222-brief') }}">
+<script src="{{ url('/shared/js/chat.js?v=20261222-fix') }}" defer></script>

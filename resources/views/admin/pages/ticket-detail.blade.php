@@ -211,7 +211,7 @@ $stateMessage = $ticket->assignee
         @if($ticket->reportAttachments->isNotEmpty())
         <div class="ticket-attachments evidence-card-attachments">
             @foreach($ticket->reportAttachments as $attachment)
-            <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh sinh viên gửi: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
+            <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh sinh viên gửi: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
             @endforeach
         </div>
         @else
@@ -231,7 +231,7 @@ $stateMessage = $ticket->assignee
         @if($ticket->repairAttachments->isNotEmpty())
         <div class="ticket-attachments evidence-card-attachments repair-evidence-attachments">
             @foreach($ticket->repairAttachments as $attachment)
-            <a class="js-image-preview" href="{{ url('/storage/'.$attachment->path) }}" title="{{ $attachment->original_name }}"><img src="{{ url('/storage/'.$attachment->path) }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
+            <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}"><span><i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i> Xem ảnh</span></a>
             @endforeach
         </div>
         @else
@@ -248,7 +248,7 @@ $stateMessage = $ticket->assignee
         <article class="panel detail-panel">
             <p class="eyebrow">THÔNG TIN SỰ CỐ</p>
             <h2 class="section-heading">Mô tả vấn đề</h2>
-            <p class="detail-description">{{ $ticket->description }}</p>
+            @include('shared.incident-brief')
             <div class="detail-facts ticket-issue-facts">
                 <div><small>Danh mục lỗi</small><strong>{{ $ticket->category?->name ?? $ticket->equipment_label }}</strong></div>
                 <div><small>Địa điểm</small><strong>{{ $ticket->room?->building?->name ?? $ticket->building_label }} · {{ $ticket->room?->name ?? $ticket->room_label }}</strong></div>
@@ -346,7 +346,7 @@ $stateMessage = $ticket->assignee
 
 @section('scripts')
 <script src="{{ url('/admin/assets/js/schedule-availability.js?v=20261211-vn-time') }}"></script>
-<script src="{{ url('/admin/assets/js/api-client.js?v=20261113-required-assignment1') }}"></script>
+<script src="{{ url('/admin/assets/js/api-client.js?v=20261222-forms') }}"></script>
 <script>
     const assignmentForm = document.querySelector('.assignment-form');
     assignmentForm?.addEventListener('submit', (event) => {

@@ -209,6 +209,9 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'Vui lòng xác thực email bằng OTP trước khi đăng nhập.']);
         }
 
+        if ($user->role === 'staff') {
+            $request->session()->put('staff_password_hash', Auth::guard('web')->hashPasswordForCookie($user->getAuthPassword()));
+        }
         $defaultRedirect = match ($user->role) {
             'admin' => url('/admin/index'),
             'staff' => url('/staff/index'),

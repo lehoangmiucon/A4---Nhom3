@@ -3,6 +3,22 @@
 > Tài liệu gồm CURRENT_CODE CR-01–13 và wireframe TARGET được ghi riêng. Portal web UI-01/02/03 và một phần UI-05/08 đã có; Flutter/guide/acknowledgement/progress riêng còn TARGET.
 > Nghiệp vụ: 10/11. Hợp đồng dữ liệu: 03; M1b chỉ dùng bốn API là checkpoint lịch sử, không phải giới hạn portal hiện tại.
 
+### AI-CHAT-02 · Chuyển kênh trong cùng hội thoại
+
+CURRENT_CODE trong workspace ngày 22/12/2026. Widget và trang Chat dùng chung tiêu đề Trợ lý Helpdesk. Dòng phụ hiện trạng thái vị trí khi có. Nếu chỉ có một kết quả thì hiện nút xác nhận kèm nhãn vị trí, nếu trùng mã thì hỏi thêm cơ sở. Tin thoại có nhãn “Thoại”. Lịch sử đánh dấu phiên “Có thoại”.
+
+Trong khi chờ phản hồi hoặc lưu cuộc gọi để nhắn tiếp, vùng thao tác hiển thị trạng thái. Sau 6,5 giây chờ Chat, hiện thông báo phản hồi chậm. Không xóa văn bản người dùng vừa gõ thêm trong khi chờ. Nút mở bản nháp trong bong bóng chỉ hiện ở tin mới nhất đủ điều kiện. Vùng thao tác vẫn cho phép người có quyền mở phiếu nháp khi AI tạm thời không khả dụng. Xác nhận phòng không gửi phiếu.
+
+### AI-VOICE-07 · Trạng thái cuộc gọi trên web
+
+CURRENT_CODE trong workspace ngày 22/12/2026. Trang chat và widget dùng chung trạng thái đang nghe, chờ trả lời, tra cứu phòng, nhận âm thanh, phát lời và kết nối lại. Giữ nhãn đang nói qua khoảng trống ngắn đến 240 ms khi đang nhận tiếp âm thanh. Khi chờ quá 4 giây, hiện lời nhắc phản hồi chậm. Khi đã thu được âm thanh nhưng thiếu tín hiệu nhận dạng, hiển thị “Chưa nghe rõ” để người dùng có thể nhắc lại. Tắt mic và tắt loa độc lập. Không yêu cầu người dùng nói lại khi trợ lý còn phát.
+
+### AI-BRIEF-01 · Thông tin sự cố trên web
+
+CURRENT_CODE trong workspace ngày 22/12/2026. Biểu mẫu hiển thị bản tóm tắt AI khi có, mặc định chọn gửi kèm. Người báo có thể bỏ chọn. Sửa tiêu đề, mô tả, phòng hoặc danh mục khiến bản tóm tắt không còn khớp thì ẩn tóm tắt và loại khỏi dữ liệu gửi. Khi tải bản nháp hoặc danh sách phòng bị gián đoạn, nút “Thử tải lại” chỉ lặp thao tác đọc. Giữ nội dung và ảnh trên biểu mẫu hiện tại. Nếu nhiều phòng khớp mã, người báo chọn vị trí trước khi gửi.
+
+Người báo, quản lý và kỹ thuật viên đọc cùng một khung chi tiết theo quyền xem phiếu hiện có. Tiêu đề đã nằm đầu trang. Khung gồm đoạn tóm tắt, dòng “Dụng cụ gợi ý” khi nhận diện được thiết bị và triệu chứng, nhãn nguồn và nút “Xem báo cáo gốc”. Gợi ý chỉ để tham khảo, không phụ thuộc dụng cụ kỹ thuật viên đang sở hữu. Báo cáo gốc là mô tả đã gửi trên phiếu. Có thể dùng bàn phím để mở và thu gọn. Nếu không có tóm tắt hoặc phát hiện từ khóa cảnh báo an toàn, hiển thị mô tả đầy đủ. Hợp đồng và cấu hình ở tài liệu 03.
+
 ## 1. Danh mục màn hình
 
 | ID | Màn hình/khu vực | Actor | Dữ liệu và trạng thái chính |

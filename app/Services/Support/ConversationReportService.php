@@ -38,7 +38,8 @@ class ConversationReportService
         ActivityLog::create(['user_id' => $actor->id, 'action' => 'ticket.created', 'subject_type' => Ticket::class,
             'subject_id' => $ticket->id, 'description' => 'Report submitted from saved support conversation.',
             'properties' => ['session_id' => $session->id, 'report_id' => $report->id, 'ticket_number' => $ticket->ticket_number]]);
-        Notification::send(User::where('role', 'admin')->where('is_deleted', false)->get(), new TicketActivity([
+        Notification::send(User::managersForCampus($ticket->campus_id)->get(), new TicketActivity([
+            'campus_id' => $ticket->campus_id, 'campus_name' => $ticket->campus?->name,
             'ticket_id' => $ticket->id, 'ticket_number' => $ticket->ticket_number, 'title' => $ticket->title,
             'status' => 'new', 'message' => 'Có báo cáo từ cuộc trò chuyện AI cần tiếp nhận.',
         ]));

@@ -77,7 +77,7 @@ class HelpdeskAiService
 
             try {
                 $upstream = $client->post('https://api.openai.com/v1/responses', [
-                    'model' => config('services.openai.model'),
+                    'model' => config('services.openai.support_model'),
                     'instructions' => $instructions."\n".$context,
                     'input' => $messages,
                     'store' => false,

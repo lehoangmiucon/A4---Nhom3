@@ -407,7 +407,10 @@ class MobileApiTest extends TestCase
         foreach (Route::getRoutes() as $route) {
             if (!str_starts_with($route->uri(), 'api/')
                 || !in_array('auth:sanctum', $route->gatherMiddleware(), true)) continue;
-            $uri = '/'.preg_replace('/\{[^}]+\}/', '1', $route->uri());
+            // A numeric identifier is rejected by whereUuid before auth can run.
+            $uri = '/'.preg_replace('/\{[^}]+\}/', '1', str_replace(
+                ['{session}', '{command}'], '46276068-1d4f-42ff-86f4-4185c86be22b', $route->uri()
+            ));
             foreach (array_diff($route->methods(), ['HEAD', 'OPTIONS']) as $method) {
                 foreach ([null, '999999|invalid-token'] as $bearer) {
                     Auth::forgetGuards();
@@ -759,6 +762,7 @@ class MobileApiTest extends TestCase
     public function test_full_mobile_workflow_upload_assign_acknowledge_resolve_close_and_notifications(): void
     {
         Storage::fake('public');
+        Storage::fake('repair-evidence');
         $teacher = $this->user('teacher');
         $staff = $this->user('staff');
         $admin = $this->user('admin');
@@ -792,7 +796,10 @@ class MobileApiTest extends TestCase
         $this->assertSame(basename($repairImage->path), $repairImage->original_name);
         $this->assertNotSame($reportImage->original_name, $repairImage->original_name);
         Storage::disk('public')->assertExists($reportImage->path);
-        Storage::disk('public')->assertExists($repairImage->path);
+        Storage::disk('public')->assertMissing($repairImage->path);
+        Storage::disk('repair-evidence')->assertExists($repairImage->path);
+        $this->token($staff)->get($repairImage->url)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
+        $this->token($teacher)->get($repairImage->url)->assertForbidden();
         $this->token($admin)->postJson("/api/admin/tickets/{$id}/close")->assertOk()->assertJsonPath('data.status', 'closed');
         $this->token($teacher)->getJson('/api/notifications')->assertOk()
             ->assertJsonStructure(['unread_count', 'data' => [['payload', 'ticket_id']]]);

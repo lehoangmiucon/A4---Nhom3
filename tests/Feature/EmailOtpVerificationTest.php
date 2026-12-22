@@ -100,6 +100,7 @@ class EmailOtpVerificationTest extends TestCase
 
     public function test_successful_resend_resets_limiter_and_invalidates_old_code(): void
     {
+        $this->travel(61)->seconds();
         DB::table('email_otps')->where('id', $this->otpId)->update(['attempts' => 5]);
         RateLimiter::increment($this->key, 600, 5);
         $this->postJson('/email/resend-otp', ['email' => 'OTP@UT.EDU.VN'])->assertOk();
@@ -118,6 +119,7 @@ class EmailOtpVerificationTest extends TestCase
 
     public function test_failed_mail_delivery_preserves_old_code_and_limiter(): void
     {
+        $this->travel(61)->seconds();
         RateLimiter::increment($this->key, 600, 5);
         Mail::shouldReceive('to')->once()->with($this->user->email)->andReturnSelf();
         Mail::shouldReceive('send')->once()->andThrow(new TransportException('Mail unavailable'));
