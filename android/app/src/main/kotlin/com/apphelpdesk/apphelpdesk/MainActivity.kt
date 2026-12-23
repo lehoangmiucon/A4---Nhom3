@@ -2,6 +2,7 @@ package com.apphelpdesk.apphelpdesk
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -14,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var notificationRingtone: Ringtone? = null
+    private var voiceResult: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -42,6 +44,27 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.apphelpdesk/voice")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "open") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val url = call.argument<String>("url")
+                val cookie = call.argument<String>("cookie")
+                if (url == null || cookie.isNullOrBlank() || !VoiceActivity.isSupported(Uri.parse(url))) {
+                    result.error("VOICE_URL", "Không mở được phiên trợ lý AI.", null)
+                    return@setMethodCallHandler
+                }
+                if (voiceResult != null) {
+                    result.error("VOICE_BUSY", "Trợ lý AI đang mở.", null)
+                    return@setMethodCallHandler
+                }
+                voiceResult = result
+                startActivityForResult(Intent(this, VoiceActivity::class.java)
+                    .putExtra(VoiceActivity.URL, url)
+                    .putExtra(VoiceActivity.COOKIE, cookie), VOICE_REQUEST)
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SOUND_CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method != "play") {
@@ -68,7 +91,17 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VOICE_REQUEST) {
+            val result = voiceResult
+            voiceResult = null
+            result?.success(if (resultCode == RESULT_OK) data?.getStringExtra(VoiceActivity.DRAFT) else null)
+        }
+    }
+
     companion object {
+        private const val VOICE_REQUEST = 710
         private const val SOUND_CHANNEL = "com.apphelpdesk/notification_sound"
         private const val NOTIFICATION_CHANNEL_ID = "helpdesk_alerts_v2"
     }

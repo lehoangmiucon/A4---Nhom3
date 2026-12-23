@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -659,6 +660,104 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
+class _VoiceButton extends StatefulWidget {
+  const _VoiceButton({required this.api, this.conversationId});
+
+  final ApiClient api;
+  final String? conversationId;
+
+  @override
+  State<_VoiceButton> createState() => _VoiceButtonState();
+}
+
+class _VoiceButtonState extends State<_VoiceButton> {
+  bool opening = false;
+
+  Future<void> _openVoice() async {
+    setState(() => opening = true);
+    final base = Uri.parse(widget.api.baseUrl);
+    final conversationId = widget.conversationId;
+    final url = base.replace(
+      pathSegments: [
+        ...base.pathSegments.take(base.pathSegments.length - 1),
+        'mobile',
+        'voice',
+      ],
+      queryParameters: {
+        'start_call': '1',
+        'theme': Theme.of(context).brightness.name,
+        if (conversationId != null) 'conversation_id': conversationId,
+      },
+    );
+    try {
+      final cookie = await widget.api.openVoiceSession();
+      if (!mounted) return;
+      final fragment = await const MethodChannel('com.apphelpdesk/voice')
+          .invokeMethod<String>('open', {'url': url.toString(), 'cookie': cookie});
+      if (!mounted || fragment == null) return;
+
+      final params = Uri.splitQueryString(fragment);
+      final sourceKey = params.containsKey('voice_session')
+          ? 'voice_session'
+          : 'ai_conversation_id';
+      final source = params[sourceKey];
+      if (source == null || source.isEmpty) return;
+      final saved = asMap(
+        await widget.api.get('/chat/assistant/draft', query: {sourceKey: source}),
+      );
+      if (!mounted) return;
+
+      final confirmedRoom = saved['voice_room_id']?.toString();
+      final expectedRoom = params['expected_room_id'];
+      final roomChanged =
+          expectedRoom != null && expectedRoom != (confirmedRoom ?? '');
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TicketCreatePage(
+            api: widget.api,
+            draft: {
+              ...saved,
+              sourceKey: source,
+              'title': params['ai_title'] ?? saved['ai_title'],
+              'description': params['ai_description'] ?? saved['ai_description'],
+              'category_id': params['ai_category_id'] ?? saved['ai_category_id'],
+              if (!roomChanged && confirmedRoom != null) 'room_id': confirmedRoom,
+              if (roomChanged) 'room_code': null,
+            },
+          ),
+        ),
+      );
+    } on PlatformException catch (error) {
+      if (mounted) toast(context, error.message ?? 'Không mở được trợ lý AI.');
+    } catch (error) {
+      if (mounted) toast(context, readableError(error));
+    } finally {
+      if (mounted) setState(() => opening = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 4, end: 8),
+      child: FilledButton.icon(
+        onPressed: opening ? null : _openVoice,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(44, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+        ),
+        icon: opening
+            ? const SizedBox.square(
+                dimension: 17,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.mic_rounded, size: 20),
+        label: Text(opening ? 'Đang mở…' : 'Gọi AI'),
+      ),
+    );
+  }
+}
+
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key, this.active = true, this.initialConversationId});
 
@@ -800,15 +899,11 @@ class _ChatPageState extends State<ChatPage> {
     });
   }
 
-  Future<void> startAssistant() async {
-    try {
-      final result = asMap(await api.post('/chat/assistant'));
-      final conversation = asMap(result['data']);
-      if (conversation.isNotEmpty && mounted)
-        await openConversation(conversation);
-    } catch (exception) {
-      if (mounted) toast(context, readableError(exception));
-    }
+  Future<void> openAssistantHistory() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => AssistantHistoryPage(api: api)),
+    );
+    if (mounted) loadConversations();
   }
 
   Future<void> startSupport() async {
@@ -910,6 +1005,7 @@ class _ChatPageState extends State<ChatPage> {
       appBar: AppBar(
         title: const Text('Tin nhắn'),
         actions: [
+          if (Platform.isAndroid) _VoiceButton(api: api),
           IconButton(
             tooltip: 'Tải lại',
             onPressed: loading ? null : loadConversations,
@@ -925,7 +1021,7 @@ class _ChatPageState extends State<ChatPage> {
               children: [
                 InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: startAssistant,
+                  onTap: openAssistantHistory,
                   child: Ink(
                     height: 50,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1264,6 +1360,272 @@ class _ChatPageState extends State<ChatPage> {
   }
 }
 
+class AssistantHistoryPage extends StatefulWidget {
+  const AssistantHistoryPage({super.key, required this.api});
+  final ApiClient api;
+
+  @override
+  State<AssistantHistoryPage> createState() => _AssistantHistoryPageState();
+}
+
+class _AssistantHistoryPageState extends State<AssistantHistoryPage> {
+  final search = TextEditingController();
+  final chats = <Map<String, dynamic>>[];
+  final deleting = <Object>{};
+  Timer? debounce;
+  int version = 0;
+  int page = 0;
+  int? retentionDays;
+  bool loading = true;
+  bool starting = false;
+  bool more = false;
+  String? error;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    debounce?.cancel();
+    search.dispose();
+    super.dispose();
+  }
+
+  Future<void> load({bool next = false}) async {
+    if (next && loading) return;
+    final request = ++version;
+    final nextPage = next ? page + 1 : 1;
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final result = asMap(await widget.api.get('/chat/assistant', query: {
+        'q': search.text.trim(),
+        'page': nextPage,
+      }));
+      if (!mounted || version != request) return;
+      setState(() {
+        if (!next) chats.clear();
+        final ids = chats.map((chat) => chat['id']).toSet();
+        chats.addAll(asRows(result).where((chat) => ids.add(chat['id'])));
+        page = nextPage;
+        more = result['more'] == true;
+        retentionDays = int.tryParse(result['retention_days']?.toString() ?? '');
+      });
+    } catch (failure) {
+      if (mounted && version == request) setState(() => error = readableError(failure));
+    } finally {
+      if (mounted && version == request) setState(() => loading = false);
+    }
+  }
+
+  void searchChanged(String _) {
+    debounce?.cancel();
+    version++;
+    setState(() {
+      chats.clear();
+      page = 0;
+      more = false;
+      loading = true;
+      error = null;
+    });
+    debounce = Timer(const Duration(milliseconds: 280), () => load());
+  }
+
+  Future<void> openChat(Map<String, dynamic> chat) async {
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => ChatConversationPage(conversation: chat),
+    ));
+    if (mounted) await load();
+  }
+
+  Future<void> newChat() async {
+    setState(() => starting = true);
+    try {
+      final result = asMap(await widget.api.post('/chat/assistant'));
+      final chat = asMap(result['data']);
+      if (mounted && chat['id'] != null) await openChat(chat);
+    } catch (failure) {
+      if (mounted) toast(context, readableError(failure));
+    } finally {
+      if (mounted) setState(() => starting = false);
+    }
+  }
+
+  Future<void> removeChat(Object id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Xóa cuộc trò chuyện?'),
+        content: const Text('Lịch sử và ảnh của cuộc trò chuyện sẽ bị xóa. Phiếu đã gửi vẫn được giữ.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Xóa')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => deleting.add(id));
+    try {
+      await widget.api.delete('/chat/conversations/$id');
+      if (mounted) await load();
+    } catch (failure) {
+      if (mounted) toast(context, readableError(failure));
+    } finally {
+      if (mounted) setState(() => deleting.remove(id));
+    }
+  }
+
+  String groupFor(Map<String, dynamic> chat) {
+    final day = _vietnamDateTime(chat['last_activity_at']);
+    if (day == null) return 'Trước đó';
+    final days = DateUtils.dateOnly(_vietnamNow()).difference(DateUtils.dateOnly(day)).inDays;
+    return switch (days) {
+      <= 0 => 'Hôm nay',
+      1 => 'Hôm qua',
+      <= 7 => '7 ngày qua',
+      <= 30 => '30 ngày qua',
+      _ => 'Trước đó',
+    };
+  }
+
+  Widget chatCard(Map<String, dynamic> chat) {
+    final ticket = asMap(chat['ticket']);
+    final id = chat['id'];
+    final voice = chat['channel'] == 'voice';
+    final status = switch (chat['status']) {
+      'ACTIVE' => 'Tiếp tục',
+      'ESCALATED' => 'Đã gửi phiếu',
+      'RESOLVED' => 'Đã giải quyết',
+      'CANCELLED' => 'Đã hủy',
+      'EXPIRED' => 'Hết hạn',
+      _ => 'Xem lại',
+    };
+    final time = displayDateTime(chat['last_activity_at']);
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            leading: CircleAvatar(
+              child: Icon(voice ? Icons.graphic_eq : Icons.chat_bubble_outline),
+            ),
+            title: Text(chat['title']?.toString() ?? 'Trợ lý Helpdesk',
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text([status, voice ? 'Có thoại' : 'Chat', if (time.isNotEmpty) time].join(' · ')),
+            onTap: () => openChat(chat),
+            trailing: IconButton(
+              onPressed: id == null || deleting.contains(id) ? null : () => removeChat(id),
+              tooltip: 'Xóa cuộc trò chuyện',
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ),
+          if (ticket['id'] != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+              child: TextButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => TicketDetailPage(ticket: ticket),
+                )),
+                icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                label: Text('Xem phiếu ' + (ticket['ticket_number']?.toString() ?? '')),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Lịch sử hỗ trợ AI')),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.icon(
+                    onPressed: starting ? null : newChat,
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Cuộc trò chuyện mới'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: search,
+                    onChanged: searchChanged,
+                    maxLength: 120,
+                    decoration: const InputDecoration(
+                      hintText: 'Tìm sự cố hoặc mã phiếu',
+                      prefixIcon: Icon(Icons.search_rounded),
+                      counterText: '',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: load,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [
+                    for (var index = 0; index < chats.length; index++) ...[
+                      if (index == 0 || groupFor(chats[index]) != groupFor(chats[index - 1]))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 8, 2, 6),
+                          child: Text(groupFor(chats[index]), style: theme.textTheme.titleSmall),
+                        ),
+                      chatCard(chats[index]),
+                    ],
+                    if (loading)
+                      const Center(child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator(),
+                      ))
+                    else if (error != null) ...[
+                      Text(error!, textAlign: TextAlign.center),
+                      TextButton(onPressed: () => load(next: chats.isNotEmpty), child: const Text('Thử lại')),
+                    ] else if (chats.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Text(search.text.trim().isEmpty
+                            ? 'Chưa có lịch sử hỗ trợ.'
+                            : 'Không tìm thấy cuộc trò chuyện.',
+                            textAlign: TextAlign.center),
+                      )
+                    else if (more)
+                      TextButton(onPressed: () => load(next: true), child: const Text('Tải thêm')),
+                  ],
+                ),
+              ),
+            ),
+            if (retentionDays != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                child: Text(
+                  'Lịch sử được xóa sau $retentionDays ngày kể từ khi đóng phiên.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class ChatConversationPage extends StatefulWidget {
   const ChatConversationPage({
     super.key,
@@ -1285,6 +1647,12 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   bool loading = true;
   bool sending = false;
   XFile? selectedImage;
+  String? assistantStatus;
+
+  bool get closedAssistant =>
+      widget.conversation['type'] == 'assistant' &&
+      assistantStatus != null &&
+      assistantStatus != 'ACTIVE';
 
   ApiClient get api => AppScope.stateOf(context).api;
   int get lastId => messages.isEmpty
@@ -1301,6 +1669,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   @override
   void initState() {
     super.initState();
+    assistantStatus = widget.conversation['status']?.toString();
     fetchMessages().then((_) {
       if (!mounted || widget.initialMessage == null) return;
       input.text = widget.initialMessage!;
@@ -1328,6 +1697,10 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       );
       final rows = asRows(result);
       if (!mounted) return;
+      final status = asMap(asMap(result)['session'])['status']?.toString();
+      if (status != null && status != assistantStatus) {
+        setState(() => assistantStatus = status);
+      }
       if (rows.isNotEmpty) {
         setState(() => messages.addAll(rows));
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1350,7 +1723,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   Future<void> send() async {
     final body = input.text.trim();
     final image = selectedImage;
-    if ((body.isEmpty && image == null) || sending) return;
+    if ((body.isEmpty && image == null) || sending || closedAssistant) return;
     setState(() => sending = true);
     input.clear();
     try {
@@ -1453,6 +1826,15 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
 
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if (Platform.isAndroid &&
+              widget.conversation['type'] == 'assistant' &&
+              !closedAssistant)
+            _VoiceButton(
+              api: api,
+              conversationId: widget.conversation['id'].toString(),
+            ),
+        ],
         title: Row(
           children: [
             if (widget.conversation['type'] == 'direct') ...[
@@ -1774,6 +2156,15 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                     },
                   ),
           ),
+          if (closedAssistant)
+            const SafeArea(
+              top: false,
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Phiên đã đóng · Chỉ xem lại'),
+              ),
+            )
+          else
           SafeArea(
             top: false,
             child: Padding(
@@ -3554,9 +3945,32 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
   String priority = 'normal';
   bool loading = true;
   bool saving = false;
+  bool includeAiSummary = true;
   int currentStep = 0;
 
   static const unknownFloor = 'unknown';
+
+  String get aiSummary => widget.draft['ai_summary']?.toString().trim() ?? '';
+
+  bool get hasMatchingAiSummary {
+    if (aiSummary.isEmpty || selectedRoom == null) return false;
+    String normalized(Object? value) =>
+        (value?.toString() ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    final draft = widget.draft;
+    final originalRoomId = draft['voice_room_id']?.toString();
+    final originalRoomCode = draft['room_code']?.toString().toUpperCase();
+    final category = draft['ai_category_id']?.toString();
+    final roomCode = selectedRoom?['code']?.toString().toUpperCase();
+    return normalized(title.text) == normalized(draft['ai_title']) &&
+        normalized(description.text) == normalized(draft['ai_description']) &&
+        (category == null || category == categoryId) &&
+        (originalRoomId == null || originalRoomId == roomId) &&
+        (originalRoomCode == null || originalRoomCode == roomCode) &&
+        RegExp(r'\b(?:phòng|room)\s+([a-z]{1,3}\d{2,4}[a-z]?)\b',
+          caseSensitive: false)
+            .allMatches(aiSummary)
+            .every((match) => match[1]?.toUpperCase() == roomCode);
+  }
 
   String campusKey(Map<String, dynamic> building) =>
       building['campus_id']?.toString() ??
@@ -3619,19 +4033,22 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
       )) {
         categoryId = requestedCategory;
       }
-      final requestedRoom = widget.draft['room_code']?.toString();
-      if (requestedRoom != null && requestedRoom.isNotEmpty) {
+      final requestedId = widget.draft['room_id']?.toString();
+      final requestedRoom = widget.draft['room_code']?.toString().toUpperCase();
+      if (requestedId != null || (requestedRoom?.isNotEmpty ?? false)) {
         final matches = [
           for (final building in buildings)
             for (final room in asRows(building['rooms']))
-              if (room['qr_code'] == requestedRoom ||
-                  room['code'] == requestedRoom)
+              if (requestedId != null
+                  ? room['id']?.toString() == requestedId
+                  : room['qr_code']?.toString().toUpperCase() == requestedRoom ||
+                    room['code']?.toString().toUpperCase() == requestedRoom)
                 (building: building, room: room),
         ];
         final match =
-            matches
-                .where((item) => item.room['qr_code'] == requestedRoom)
-                .firstOrNull ??
+            matches.where((item) =>
+              item.room['qr_code']?.toString().toUpperCase() == requestedRoom,
+            ).firstOrNull ??
             (matches.length == 1 ? matches.single : null);
         if (match != null) selectLocation(match.building, match.room);
       }
@@ -3792,6 +4209,12 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
             'description': description.text.trim(),
             'phone': phone.text.trim(),
             'priority': priority,
+            if (widget.draft['voice_session'] case final String voice)
+              'voice_session': voice
+            else if (widget.draft['ai_conversation_id'] case final String chat)
+              'ai_conversation_id': chat,
+            if (includeAiSummary && hasMatchingAiSummary)
+              'incident_summary': aiSummary,
           },
           files: {'attachments[]': photos},
         ),
@@ -4110,6 +4533,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
               TextField(
                 controller: title,
                 maxLength: 180,
+                onChanged: aiSummary.isEmpty ? null : (_) => setState(() {}),
                 decoration: const InputDecoration(labelText: 'Tiêu đề'),
               ),
               const SizedBox(height: 8),
@@ -4118,11 +4542,28 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                 minLines: 4,
                 maxLines: 7,
                 maxLength: 5000,
+                onChanged: aiSummary.isEmpty ? null : (_) => setState(() {}),
                 decoration: const InputDecoration(labelText: 'Mô tả chi tiết'),
               ),
             ],
           ),
         ),
+        if (hasMatchingAiSummary) ...[
+          const SizedBox(height: 10),
+          sectionCard(
+            icon: Icons.auto_awesome_outlined,
+            title: 'Tóm tắt AI',
+            child: CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Gửi kèm cho kỹ thuật viên'),
+              subtitle: Text(aiSummary),
+              value: includeAiSummary,
+              onChanged: (value) =>
+                  setState(() => includeAiSummary = value ?? false),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         sectionCard(
           icon: Icons.tune_rounded,
@@ -4729,6 +5170,57 @@ class _QrScannerOverlayPainter extends CustomPainter {
       oldDelegate.progress != progress || oldDelegate.windowSize != windowSize;
 }
 
+class _IncidentBrief extends StatelessWidget {
+  const _IncidentBrief({required this.ticket});
+  final Map<String, dynamic> ticket;
+
+  @override
+  Widget build(BuildContext context) {
+    final brief = asMap(ticket['incident_brief']);
+    final original = ticket['description']?.toString().trim() ?? '';
+    final summary = brief['summary']?.toString().trim() ?? '';
+    final tools = (brief['tools'] as List?)?.whereType<String>().toList() ?? [];
+    final theme = Theme.of(context);
+    if (original.isEmpty && summary.isEmpty && tools.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (summary.isNotEmpty) ...[
+            Text(brief['ai'] == true ? 'AI tổng hợp' : 'Tóm tắt báo cáo',
+              style: theme.textTheme.labelLarge),
+            const SizedBox(height: 6),
+          ],
+          if (summary.isNotEmpty || original.isNotEmpty)
+            Text(summary.isNotEmpty ? summary : original,
+              style: theme.textTheme.bodyLarge),
+          if (tools.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text('Dụng cụ gợi ý', style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [for (final item in tools) Chip(label: Text(item))],
+            ),
+          ],
+          if (summary.isNotEmpty && original.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              expandedAlignment: Alignment.centerLeft,
+              title: const Text('Xem báo cáo gốc'),
+              children: [Text(original, style: theme.textTheme.bodyMedium)],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class TicketDetailPage extends StatefulWidget {
   const TicketDetailPage({super.key, required this.ticket});
   final Map<String, dynamic> ticket;
@@ -5302,16 +5794,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                             _StatusChip(status: status),
                           ],
                         ),
-                        if ((ticket['description']?.toString() ?? '')
-                            .trim()
-                            .isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          Text(
-                            ticket['description'].toString(),
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(color: colors.onSurfaceVariant),
-                          ),
-                        ],
+                        _IncidentBrief(ticket: ticket),
                         const Divider(height: 24),
                         _detailRow(
                           'Phòng',

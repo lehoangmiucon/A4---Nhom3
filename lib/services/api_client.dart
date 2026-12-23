@@ -25,6 +25,8 @@ class ApiClient {
   static const _tokenKey = 'access_token';
   static const _appearanceKey = 'appearance_mode';
   static const _campusKey = 'selected_campus_id';
+  static const _buildTimeBaseUrl =
+      String.fromEnvironment('HELPDESK_API_BASE_URL');
   static const defaultBaseUrl = 'https://helpdesk.io.vn/api';
 
   String _baseUrl = defaultBaseUrl;
@@ -38,15 +40,20 @@ class ApiClient {
 
   Future<void> initialize() async {
     final savedBaseUrl = await _storage.read(key: _baseKey);
-    final configuredBaseUrl = _normalize(savedBaseUrl ?? defaultBaseUrl);
-    final configuredHost = Uri.tryParse(configuredBaseUrl)?.host.toLowerCase();
-    if (configuredHost == 'localhost' ||
-        configuredHost == '127.0.0.1' ||
-        configuredHost == '10.0.2.2') {
-      _baseUrl = defaultBaseUrl;
-      await _storage.write(key: _baseKey, value: defaultBaseUrl);
+    final buildTimeBaseUrl = _buildTimeBaseUrl.trim();
+    if (buildTimeBaseUrl.isNotEmpty) {
+      _baseUrl = _normalize(buildTimeBaseUrl);
     } else {
-      _baseUrl = configuredBaseUrl;
+      final configuredBaseUrl = _normalize(savedBaseUrl ?? defaultBaseUrl);
+      final configuredHost = Uri.tryParse(configuredBaseUrl)?.host.toLowerCase();
+      if (configuredHost == 'localhost' ||
+          configuredHost == '127.0.0.1' ||
+          configuredHost == '10.0.2.2') {
+        _baseUrl = defaultBaseUrl;
+        await _storage.write(key: _baseKey, value: defaultBaseUrl);
+      } else {
+        _baseUrl = configuredBaseUrl;
+      }
     }
     _token = await _storage.read(key: _tokenKey);
     _campusId = await _storage.read(key: _campusKey);
@@ -162,6 +169,35 @@ class ApiClient {
     if (json) 'Content-Type': 'application/json',
     if (_token != null && _token!.isNotEmpty) 'Authorization': 'Bearer $_token',
   };
+
+  Future<String> openVoiceSession() async {
+    final endpoint = Uri.parse(resolveServerUrl('/mobile/voice-session'));
+    final local = const {'localhost', '127.0.0.1'}.contains(endpoint.host);
+    if (endpoint.scheme != 'https' && !(local && endpoint.scheme == 'http')) {
+      throw ApiException('Dùng HTTPS hoặc localhost để gọi trợ lý AI.');
+    }
+
+    final client = http.Client();
+    try {
+      final request = http.Request('POST', endpoint)
+        ..followRedirects = false
+        ..headers.addAll(_headers());
+      final response = await http.Response.fromStream(
+        await client.send(request),
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 204) {
+        _decode(response);
+        throw ApiException('Máy chủ chưa hỗ trợ mở phiên trợ lý AI.');
+      }
+      final cookie = response.headers['set-cookie'];
+      if (cookie == null || cookie.isEmpty) {
+        throw ApiException('Máy chủ chưa cấp phiên trợ lý AI.');
+      }
+      return cookie;
+    } finally {
+      client.close();
+    }
+  }
 
   Future<dynamic> get(String path, {Map<String, dynamic>? query}) =>
       _send('GET', path, query: query);
