@@ -1,0 +1,12 @@
+.kb-solution-dialog {
+  border:0; border-radius:16px; padding:24px; width:min(440px,90vw); max-height:85vh;
+  margin:auto; font:14px/1.55 'Be Vietnam Pro',sans-serif; color:#123459; background:white;
+}
+.kb-solution-dialog::backdrop { background:#10243d80 }
+.kb-solution-dialog form { display:grid; gap:12px }
+.kb-solution-dialog strong { font-size:18px }
+.kb-solution-dialog p { color:#516c8b; margin:0 }
+.kb-solution-dialog label { display:flex; gap:10px; align-items:flex-start; padding:6px 0; overflow-wrap:anywhere }
+.kb-solution-dialog input { flex:none; width:18px; height:18px }
+.kb-solution-dialog :is(select,button) { border:1px solid #cfdeef; background:#f4f8fe; border-radius:9px; padding:10px; cursor:pointer; font:inherit; color:inherit; min-width:0 }
+.kb-solution-dialog button[value="ok"] { background:#1164c7; color:white }

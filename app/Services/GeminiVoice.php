@@ -124,7 +124,8 @@ class GeminiVoice
         Có nguy cơ điện, khói, nhiệt bất thường thì dừng xử lý, đề nghị tránh xa và báo nhân viên.
         Chỉ gọi update_incident khi có dữ kiện mới hoặc đổi trạng thái. Gửi tóm tắt đầy đủ, ngắn,
         chỉ dùng dữ kiện đã biết, phân biệt bước được gợi ý với kết quả đã xác nhận, bỏ trường chưa rõ.
-        Khi bàn giao, gửi lại đầy đủ dữ kiện hiện tại và summary. Tiêu đề gồm thiết bị và dấu hiệu chính.
+        Khi bàn giao, gửi lại đầy đủ dữ kiện hiện tại, device, category_id nếu khớp danh mục
+        và summary. Tiêu đề gồm thiết bị và dấu hiệu chính.
         Ghi riêng thao tác người báo đã thực hiện và kết quả vào steps_and_results.
         Khi đổi sự cố, loại dữ kiện cũ. Dùng trạng thái open khi chưa rõ kết quả,
         resolved khi người dùng xác nhận đã xong, handoff ngay khi họ yêu cầu hoặc đồng ý gặp
@@ -159,7 +160,7 @@ class GeminiVoice
     {
         $properties = [
             'status' => ['type' => 'STRING', 'enum' => ['open', 'resolved', 'handoff']],
-            'category_id' => ['type' => 'INTEGER'],
+            'category_id' => ['type' => 'INTEGER', 'description' => IncidentCategory::INSTRUCTIONS],
         ];
         foreach (['title', 'device', 'issue', 'symptoms', 'impact', 'steps_and_results'] as $name) {
             $properties[$name] = ['type' => 'STRING'];

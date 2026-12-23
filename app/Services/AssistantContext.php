@@ -18,13 +18,23 @@ final class AssistantContext
         .'Sau tối đa ba bước thất bại, hoặc khi người dùng cần người xử lý, đề nghị bàn giao. '
         .'Không nói đã tạo phiếu, phân công hay xác nhận thay người dùng. ';
 
+    public static function replacement(string $line): ?string
+    {
+        // A correction can be explicit without the words "đính chính".
+        if (preg_match('/\bkhông phải [^.!?]{1,100}?\bmà là ([^?]+)$/iu', $line, $match)) {
+            return trim($match[1]);
+        }
+
+        return null;
+    }
+
     // Only mark turns for retrieval. Never infer an outcome from a keyword.
     public static function annotate(Conversation $chat, string $text, array $metadata): array
     {
         $line = Str::squish($text);
         $restart = preg_match('/^(?:(?:mình|tôi|em) (?:muốn |cần )?(?:báo |hỏi |gặp )?)?(?:chuyển (?:sang|qua) |bắt đầu (?:báo )?|báo )?(?:một )?(?:sự cố|vấn đề|lỗi) (?:khác|mới)(?:$|[.,:!]| là | ở | về )/iu', $line);
         $correction = preg_match('/\b(?:đính chính|nói nhầm|ghi nhầm|nhầm phòng|sai phòng|không phải (?:là )?phòng|sửa lại thành)\b/iu', $line);
-        if ($restart || $correction) {
+        if ($restart || $correction || self::replacement($line) !== null) {
             $metadata['context_event'] = $restart ? 'restart' : 'correction';
             $metadata['reset_brief'] = true;
         } elseif (preg_match('/\b(?:đã|thử rồi|thử lại|vẫn|chưa được|không được|không thể|xong rồi|còn bị|hết rồi|không hết|chưa thử|như cũ|cũng vậy|không ăn thua|báo lỗi|khói|khét|tia lửa)\b/iu', $line)) {

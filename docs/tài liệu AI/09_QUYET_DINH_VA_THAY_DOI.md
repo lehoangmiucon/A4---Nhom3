@@ -74,3 +74,11 @@ BASE-001 đã khắc phục sau M1a; bằng chứng review M1b và CR-01 ở tas
 AI-SDLC-1.1 chỉ bổ sung tài liệu và quy tắc làm việc; thiết kế TARGET chưa được triển khai. Không migrate DB hoặc gọi API AI trả phí trong lần chuẩn bị tài liệu này.
 
 Lần biên soạn AI-SDLC-1.0 chỉ thay tài liệu/quy tắc làm việc, không triển khai thêm chức năng ứng dụng, không migrate DB và không gọi API trả phí.
+
+## KB-01 · 23/12/2026
+
+Yêu cầu mới từ người dùng mở luồng tích lũy cách khắc phục theo phòng và thiết bị cho web. Dùng bảng equipment hiện có và bản ghi hướng dẫn theo phiên bản. Không suy ra máy từ tên danh mục hoặc lịch sử phòng. Giới hạn phạm vi tương thích trong cơ sở, yêu cầu duyệt thủ công. Truy xuất theo điều kiện và từ khóa, mô hình chọn trong danh sách được phép. Dùng provider hiện có theo yêu cầu người dùng, không huấn luyện lại. Xem phần KB-01 trong tài liệu 03, 04, 12, 13.
+
+## KB-03 · 23/12/2026
+
+Theo yêu cầu của người dùng, KTV mô tả cách khắc phục ngay khi gửi hoàn thành. Thay đổi hợp đồng của KB-02 trên web, API và Flutter. Duy trì cách xử lý phiếu cũ và kiểm duyệt độc lập. Ứng dụng KTV cũ chỉ gửi ghi chú và ảnh cần được cập nhật cùng máy chủ.

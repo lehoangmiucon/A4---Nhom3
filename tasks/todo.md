@@ -1,5 +1,10 @@
 # Công việc AI Agent
 
+- [x] AI-BRIEF-02 (23/12/2026) — AI-FR-008/014, AI-NFR-005, UC-04, TC-012/021. Đã sửa gợi ý cho máy in mất kết nối Wi-Fi hoặc máy tính. Xác minh phiếu H302 ở chế độ chỉ đọc và kiểm thử trang quản trị trước phân công, trang nhân viên và API. [Bằng chứng](<../docs/tài liệu AI/06_KIEM_THU_VA_TRUY_VET.md>). Chưa RELEASED.
+
+- [x] AI-CHAT-04 (23/12/2026) — AI-FR-008, AI-NFR-005, UC-04, BR-44/45, TC-012/021. Đã điền danh mục khi chuyển từ Chat hoặc Voice sang biểu mẫu, kể cả khi thiếu ID và có đủ dữ kiện. Tái hiện ca máy in H301, bảo toàn chỉnh sửa và chỉ tạo phiếu khi người báo xác nhận gửi.
+  - CURRENT_CODE. [Hợp đồng](<../docs/tài liệu AI/03_DU_LIEU_VA_API.md>), [biểu mẫu](<../docs/tài liệu AI/13_THIET_KE_GIAO_DIEN.md>) và [bằng chứng](<../docs/tài liệu AI/06_KIEM_THU_VA_TRUY_VET.md>). PHPUnit đạt 359 ca, Node đạt 82 ca, Chrome đạt 6 tình huống biểu mẫu cùng kiểm tra widget và Voice mobile. Migration Máy in đã chạy trên local, batch 42. Chưa thử nhà cung cấp, mic hoặc phân công thật. Chưa RELEASED.
+
 - [x] AI-CHAT-03 (22/12/2026) — Đã chạy kiểm thử tự động và sửa lỗi phát hiện trong workspace. [Hợp đồng API](<../docs/tài liệu AI/03_DU_LIEU_VA_API.md>) và [bằng chứng](<../docs/tài liệu AI/06_KIEM_THU_VA_TRUY_VET.md>). AI-FR-002/003/004/006/008/014, AI-NFR-005, TC-003/005/012/021.
   - Ban đầu PHP có 172 ca thất bại, 4 lỗi thực thi và 1 ca rủi ro trên 322 ca. JavaScript có 12/70 ca thất bại. Sau khi sửa, PHPUnit với GD đạt 347 ca và 4.207 assertions cả thứ tự mặc định và ngẫu nhiên với seed 20261222. Node đạt 82/82. Chrome headless chạy widget với fetch mô phỏng ở 390 và 1.440 px đều đạt.
   - Đã khôi phục hợp đồng support có sẵn trong lịch sử Git, giữ duy nhất widget Chat và Voice trên portal. Đã đối chiếu phân quyền cơ sở, tài khoản và ảnh minh chứng với kiểm thử hồi quy. Hướng dẫn chuyển ảnh cũ trong [API mobile](../docs/mobile-api.md).
@@ -237,3 +242,27 @@ Baseline tài liệu 1.1: đọc [use case](<../docs/tài liệu AI/10_USE_CASE_
 - Giao diện Android riêng cho cuộc gọi, nút Gọi AI có nhãn ở danh sách và chi tiết. Kiểm thử trình duyệt bằng mic giả lập xác nhận tự gọi một lần, nút điều khiển vừa khung và chuyển Nhắn tin cùng phiên. APK đã build và cài lên emulator, chưa kiểm tra cuộc gọi Gemini Live.
 - Sửa Android RECORD_AUDIO/MODIFY_AUDIO_SETTINGS theo log WebView trên máy thật. Màn gọi dùng quả cầu, phụ đề và điều khiển chung của web; màu Sáng/Tối lấy từ thiết lập Flutter. Kiểm thử kích thước quả cầu, vùng phụ đề, đổi chế độ và chuyển tin nhắn bằng mic giả lập.
 - Android: chuyển phiếu nháp sang form Flutter, xem tóm tắt/dụng cụ qua API dùng chung với web và lịch sử AI có tìm kiếm. Kiểm thử API, luồng trình duyệt và 6 kiểm thử Flutter đạt; build ARM64 đã xác nhận trên điện thoại.
+
+### KB-01 — Kho tri thức sự cố theo phòng và thiết bị
+
+- [x] KB-01a · Dữ liệu và vòng đời nguồn KTV, AI. Chỉ thu nhận ca có bằng chứng, chống trùng, thu hồi theo nguồn.
+- [x] KB-01b · Phân quyền duyệt, biên tập có AI hỗ trợ, quản lý thiết bị và truy xuất theo phạm vi.
+- [x] KB-01c · Web User, Staff, Admin, trợ lý và chuyển bước đã thử sang phiếu. Kiểm thử SQLite, HTTP giả và trình duyệt.
+- [ ] KB-01d · Kiểm chứng với thiết bị thực tế, hướng dẫn được duyệt, provider thật theo ngân sách, tải đồng thời MySQL và UAT trước phát hành.
+- DONE_CODE cho KB-01a–c trên web. Xem [bằng chứng KB-01](verification-kb01.md).
+- Liên quan M3-01/02, M4-01, M5-04, UC-03/10, BR-37–39, FR-005/013, NFR-002, TC-008/009/023. Không tự đánh dấu hoàn tất các mốc M3–M7.
+
+### KB-02 · Khôi phục và theo dõi kết quả đã đóng
+
+- [x] KB-02a · Tái hiện H302, giữ ca thiếu thiết bị hoặc thiếu bước ở trạng thái cần bổ sung và đồng bộ phiếu cũ có bằng chứng xác nhận, không tạo trùng.
+- [x] KB-02b · Thể hiện trạng thái với chủ phiếu, KTV và quản trị. Bổ sung dữ liệu sau khi đóng, duyệt, tìm kiếm và kiểm tra thu hồi.
+- [x] KB-02c · Kiểm tra hồi quy quyền, AI giả lập, giao diện, MySQL local và dữ liệu cũ. Theo FR-005/013, NFR-002, UC-03/10, BR-37–39, TC-008/009/023.
+- DONE_CODE trên web. [Kết quả kiểm tra KB-02](verification-kb02.md). Ca H302 cần xác nhận thiết bị, thao tác thực tế và cách kiểm tra trước khi được duyệt. KB-01d vẫn mở.
+
+### KB-03 · Ghi cách khắc phục khi KTV hoàn thành công việc
+- [x] Kiểm thử hồi quy trước khi sửa cho hai đường gửi kết quả, quyền, phiếu cũ và phòng chưa đăng ký máy.
+- [x] Thu thao tác, kết quả kiểm tra và ảnh trong cùng lần gửi trên web và Flutter. Giữ lưu tiến độ riêng.
+- [x] Kiểm tra luồng chờ xác nhận, duyệt, tài liệu API và hồi quy theo FR-005/013, NFR-002, UC-03/10, BR-37–39, TC-008/009/023.
+- DONE_CODE trên web, API và Flutter. [Kết quả KB-03](verification-kb03.md). Cần cập nhật ứng dụng KTV cùng máy chủ và kiểm tra trên điện thoại thật trước phát hành. KB-01d vẫn mở.
+- [x] Kiểm thử lại từ lúc gửi kết quả tới truy xuất bài đã duyệt, xử lý phòng có nhiều loại thiết bị trong chat, kiểm tra thu hồi sau mở lại.
+- [x] Kiểm thử lại từ lúc gửi kết quả tới truy xuất bài đã duyệt, xử lý phòng có nhiều loại thiết bị trong chat, kiểm tra thu hồi sau mở lại.

@@ -35,6 +35,7 @@
     let conversations = [];
     let current = null;
     let lastId = 0;
+    let knowledgeAnswer = null;
     let lastMessageDay = null;
     let lastMessageAt = null;
     let pollTimer = null;
@@ -387,6 +388,20 @@
         }
         if (current.type === 'assistant') {
             // Only the newest message can offer the current draft.
+            const kb = metadata.knowledge;
+            knowledgeAnswer = kb?.lines?.length && message.sender_type === 'assistant' ? message : null;
+            if (kb?.room_id && current.status === 'ACTIVE' && currentUserRole !== 'admin') {
+                const source = document.createElement('a');
+                const context = new URLSearchParams({room_id: kb.room_id});
+                if (kb.guide_id && kb.equipment_id) {
+                    context.set('equipment_id', kb.equipment_id);
+                    context.set('guide', kb.guide_id);
+                }
+                source.className = 'chat-ticket-link';
+                source.href = appRoot + (currentUserRole === 'staff' ? '/staff' : '/customer') + '/knowledge?' + context;
+                source.textContent = kb.guide_id ? 'Mở hướng dẫn đã duyệt #' + kb.guide_id : 'Xem kho tri thức tại phòng';
+                item.append(source);
+            }
             messages.querySelector('.chat-ticket-draft-link')?.remove();
             if ((metadata.ticket_draft || metadata.offer_draft || metadata.unavailable) && canReport && current.status === 'ACTIVE') {
                 const link = document.createElement('button');
@@ -693,11 +708,78 @@
             const payload = await request('/assistant', { method: 'POST' });
             await openConversation(payload.data);
             if (focusComposer) input.focus();
+            return payload.data.id;
         } catch (error) {
             if (!document.getElementById('ai-history').hidden) document.getElementById('ai-hint').textContent = error.message;
             else showNotice(error.message);
         } finally { startingAssistantConversation = false; }
     }
+    document.querySelector('[data-kb-chat]')?.addEventListener('click', async event => {
+        const text = event.currentTarget.dataset.kbChat;
+        await openWidget();
+        const id = await newChat();
+        if (!id || current?.id !== id) return;
+        input.value = text ? text + '. Nhờ trợ lý hướng dẫn bước tiếp theo.' : '';
+        input.dispatchEvent(new Event('input', {bubbles:true}));
+        input.focus();
+    });
+
+    // Only the user can identify which part of the most recent answer actually worked.
+    function confirmSolution(message) {
+        const kb = message.metadata.knowledge;
+        const lines = message.body.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+        const dialog = document.createElement('dialog');
+        dialog.className = 'kb-solution-dialog';
+        const form = document.createElement('form');
+        form.method = 'dialog';
+        const heading = document.createElement('strong');
+        heading.textContent = 'Bước nào đã giúp bạn khắc phục?';
+        const hint = document.createElement('p');
+        hint.textContent = 'Chỉ bước đã chọn và thiết bị sẽ được chuyển cho người kiểm duyệt. Nếu chưa rõ, bạn có thể chỉ đóng phiên.';
+        const device = document.createElement('select');
+        device.setAttribute('data-native-select', '');
+        device.setAttribute('aria-label', 'Thiết bị đã khắc phục');
+        device.required = true;
+        const categoryOnly = !kb.devices.length && kb.categories?.length;
+        device.add(new Option(categoryOnly ? 'Chọn loại thiết bị' : 'Chọn thiết bị', ''));
+        if (categoryOnly) {
+            hint.textContent = 'Phòng chưa có danh mục thiết bị. Chọn loại thiết bị và bước đã giúp bạn để lưu cho người kiểm duyệt. Bạn có thể chỉ đóng phiên.';
+            device.setAttribute('aria-label', 'Loại thiết bị');
+            kb.categories.forEach(c => device.add(new Option(c.name, c.id)));
+        } else {
+            kb.devices.forEach(d => device.add(new Option(d.name + ' · #' + d.id, d.id)));
+        }
+        form.append(heading, hint, device);
+        kb.lines.forEach(i => {
+            const label = document.createElement('label');
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.name = 'step';
+            radio.value = i;
+            radio.required = true;
+            label.append(radio, document.createTextNode(lines[i]));
+            form.append(label);
+        });
+        for (const [value, label] of [['ok','Xác nhận bước đã giúp tôi'], ['skip','Chỉ đóng phiên'], ['cancel','Quay lại']]) {
+            const button = document.createElement('button');
+            button.value = value;
+            button.formNoValidate = value !== 'ok';
+            button.textContent = label;
+            form.append(button);
+        }
+        dialog.append(form);
+        document.body.append(dialog);
+        return new Promise(resolve => {
+            dialog.addEventListener('close', () => {
+                const value = dialog.returnValue;
+                dialog.remove();
+                resolve(value === 'ok' ? {knowledge_message:message.id, [categoryOnly ? 'knowledge_category' : 'knowledge_device']:device.value,
+                    knowledge_line:form.elements.step.value} : value === 'skip' ? {} : null);
+            }, {once:true});
+            dialog.showModal();
+        });
+    }
+
     async function sessionAction(action) {
         if (sendingMessage || startingAssistantConversation) return showNotice('Hãy chờ gửi xong tin nhắn.');
         if (action === 'new') return newChat();
@@ -725,8 +807,11 @@
                 }
                 return;
             }
+            const extra = action === 'RESOLVED' && knowledgeAnswer && Number(knowledgeAnswer.id) === lastId
+                ? await confirmSolution(knowledgeAnswer) : {};
+            if (!extra || chat.id !== current?.id) return;
             await request('/conversations/' + chat.id + '/close', {
-                method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:action}),
+                method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:action, ...extra}),
             });
             if (chat.id === current?.id) await showHistory();
         } catch (error) {
@@ -764,7 +849,7 @@
     });
     document.querySelector('[data-close-chat-widget]')?.addEventListener('click', closeWidget);
     document.addEventListener('keydown', (event) => {
-        if (document.querySelector('.chat-image-viewer[open], .chat-remove-dialog[open]')) return;
+        if (document.querySelector('.chat-image-viewer[open], .chat-remove-dialog[open], .kb-solution-dialog[open]')) return;
         if (event.key === 'Escape' && widget && !widget.hidden) closeWidget();
     });
 

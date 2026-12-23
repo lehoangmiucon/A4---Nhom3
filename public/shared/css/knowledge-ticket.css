@@ -1,0 +1,32 @@
+.kb-ticket {
+    scroll-margin-top:140px;
+    padding:20px;
+    margin:16px 0;
+    font-size:14px;
+    color:#14375e;
+    line-height:1.6;
+}
+.kb-ticket .kb-badge {
+    display:inline-block;
+    padding:3px 10px;
+    margin-left:6px;
+    color:#79500a;
+    border-radius:8px;
+    font-size:12px;
+    background:#fff3d6;
+}
+.kb-ticket p { margin:10px 0; color:#496786 }
+.kb-ticket a { display:inline-block; color:#0d5fc4; font-weight:600; margin-top:6px }
+.kb-ticket h3 { margin:14px 0 6px; font-size:16px }
+.kb-ticket [role=alert] { color:#a42520 }
+.kb-repair { display:grid; gap:9px; margin:12px 0; grid-template-columns:minmax(0,1fr) }
+.kb-repair label { font-size:13px; font-weight:600 }
+.kb-repair label span { color:#b62c25 }
+.staff-progress-only { margin-top:18px; padding-top:14px; border-top:1px solid #dce7f4 }
+.staff-progress-only summary { color:#125cb3; font-weight:600; font-size:14px; cursor:pointer }
+.staff-progress-only[open] summary { margin-bottom:14px }
+.staff-repair-result { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px; border-radius:8px; background:#f1f7ff }
+.kb-repair :is(input,select,textarea) {
+    width:100%; min-width:0; font:inherit; line-height:1.5; padding:10px 12px;
+    border:1px solid #c9daec; border-radius:9px; resize:vertical; background:white; color:#123459;
+}

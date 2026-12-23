@@ -48,6 +48,16 @@ class HelpdeskChatTest extends TestCase
         $this->assertDatabaseCount('tickets', 0);
     }
 
+    public function test_portal_draft_recovers_a_missing_category_id_from_the_reported_device(): void
+    {
+        config(['services.openai.key' => 'test-key']);
+        $projector = Category::create(['name' => 'Máy chiếu']);
+        $this->fakeReply([]);
+        $this->actingAs($this->user('student'))->postJson(self::ENDPOINT, $this->message())
+            ->assertOk()->assertJsonPath('draft.category_id', $projector->id);
+        $this->assertDatabaseCount('tickets', 0);
+    }
+
     public function test_draft_ignores_ambiguous_rooms_and_categories_that_do_not_exist(): void
     {
         config(['services.openai.key' => 'test-key']);

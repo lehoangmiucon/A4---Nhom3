@@ -70,3 +70,23 @@ Nếu hệ thống chưa có capability store, triển khai policy hẹp theo c�
 TC-023 phải chạy cho session, message, attempt, command, attachment, report và guide API liên quan. Tối thiểu: đổi path ID, thay parent ID, ID hợp lệ của actor khác, role sai, tài khoản khóa, đổi KTV, đổi tài khoản trên cùng thiết bị và push deep link.
 
 CURRENT_CODE đã kiểm chứng session/messages, conversation/command parent-scoped và xóa phiên (SupportSessionTest, SupportConversationTest, SupportSessionDeletionTest); KTV chỉ thấy brief trong ticket được giao (SupportHandoffBriefTest). Attempt/guide/report progress/support attachment/outbox và quyền context riêng còn TARGET; không suy quyền từ bảng thiết kế.
+
+## KB-01 · Quyền kho tri thức trên web
+
+| Hành động | Điều kiện bắt buộc |
+| --- | --- |
+| Tra cứu và thử | Đăng nhập, tài khoản hoạt động, cơ sở đang hoạt động. Áp dụng phạm vi cơ sở hiện có của nhân viên và quản trị. |
+| Xem bản nháp báo lỗi | Chủ lần thử. Hệ thống kiểm tra lại phòng và thiết bị. |
+| Ghi cách xử lý | KTV phụ trách qua API trạng thái phiếu có quyền cập nhật, lịch xác nhận và ảnh minh chứng. |
+| Duyệt, thu hồi, thay phiên bản | Admin có knowledge.review theo cơ sở. Người tạo nguồn không được tự duyệt. |
+| Thêm, ngừng dùng thiết bị | Admin có location.edit tại cơ sở. Thao tác từ chi tiết phòng hoặc màn kiểm duyệt nếu có cả hai quyền. |
+
+Quản trị hệ thống nhận quyền theo cơ chế có sẵn. Quản trị được ủy quyền phải được cấp quyền thông qua vai trò. Không tự cấp quyền cho tất cả quản lý.
+
+## KB-02 · Trạng thái ca cá nhân và bổ sung sau khi đóng
+
+Chủ phiếu xem tiêu đề, mã phiếu và trạng thái lưu của mình. KTV có work.ticket.view xem phiếu được giao trong kho, work.ticket.update mới được bổ sung bước và kết quả. Người kiểm duyệt có knowledge.review xác nhận thiết bị trong phạm vi quản lý. Đăng ký thiết bị mới cần location.edit. Chưa có máy thì lưu nguồn thiếu dữ liệu. Không cấp quyền đọc phiếu gốc qua tra cứu công khai. Quản trị viên xem phiếu gốc qua quyền ticket.view.
+
+## KB-03 · Quyền ghi kết quả khi hoàn tất
+
+KTV được giao và có work.ticket.update mô tả cách khắc phục ngay khi gửi hoàn thành. Nếu chỉ còn thiếu thiết bị, người kiểm duyệt có knowledge.review xác nhận máy. KTV chỉ bổ sung nội dung sau đóng đối với ca cũ thiếu bước hoặc kết quả. Người báo xem trạng thái. API chi tiết và nhật ký chỉ trả ghi chú hoàn thành cho người phụ trách có work.ticket.view hoặc quản trị có ticket.view trong phạm vi.

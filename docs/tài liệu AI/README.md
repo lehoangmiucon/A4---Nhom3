@@ -80,3 +80,11 @@ CURRENT_CODE nghĩa có mã/bằng chứng trong workspace; không đồng nghĩ
 Yêu cầu có mã → thiết kế/hợp đồng → task có phạm vi → test thất bại phù hợp → triển khai tối thiểu → test đạt → review → cập nhật bằng chứng → staging → nghiệm thu → phát hành.
 
 Hoàn thành code không đồng nghĩa đã gọi API thật, đã có app hay đã phát hành. CR-01 đã có API gửi tin và tạo phiếu trong chat, migration local và smoke UI; cấu hình provider, UAT đăng nhập trên staging, MySQL concurrency và các phần TARGET còn theo tasks/todo.md.
+
+## Cập nhật KB-01 · 23/12/2026
+
+Kho tri thức sự cố có mã Laravel và giao diện web cho người dùng, KTV và quản trị. Xem [nghiệp vụ](01_YEU_CAU.md), [hợp đồng KB-01](03_DU_LIEU_VA_API.md), [giới hạn AI](04_AN_TOAN_VA_AI.md), [quyền](12_MA_TRAN_PHAN_QUYEN.md) và [kết quả kiểm thử](../../tasks/verification-kb01.md). Module này dùng phòng, thiết bị, Chat và phiếu hiện có. Các mốc TARGET cho toàn bộ support-sessions, ứng dụng di động và vận hành giữ trạng thái riêng.
+
+KB-02 cập nhật KB-01 cho ca thiếu thiết bị hoặc bước sửa. Xem [cách đồng bộ phiếu đã đóng](07_VAN_HANH.md), [hợp đồng](03_DU_LIEU_VA_API.md) và [kiểm chứng](../../tasks/verification-kb02.md).
+
+KB-03 yêu cầu KTV ghi cách khắc phục, kiểm tra và ảnh khi hoàn thành. Xem [API](03_DU_LIEU_VA_API.md), [luồng trên web và Flutter](13_THIET_KE_GIAO_DIEN.md) và [kiểm chứng](../../tasks/verification-kb03.md).

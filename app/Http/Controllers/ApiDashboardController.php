@@ -117,6 +117,8 @@ class ApiDashboardController extends Controller
     public function customer(Request $request): JsonResponse
     {
         [$query, $period] = $this->tickets($request, 'customer');
-        return response()->json(['data' => $this->summary($request, $query, $period, true)]);
+        $data = $this->summary($request, $query, $period, true);
+        $data['recent_tickets']->makeHidden('resolution_note');
+        return response()->json(['data' => $data]);
     }
 }

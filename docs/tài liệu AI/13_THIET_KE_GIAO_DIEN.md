@@ -3,6 +3,12 @@
 > Tài liệu gồm CURRENT_CODE CR-01–13 và wireframe TARGET được ghi riêng. Portal web UI-01/02/03 và một phần UI-05/08 đã có; Flutter/guide/acknowledgement/progress riêng còn TARGET.
 > Nghiệp vụ: 10/11. Hợp đồng dữ liệu: 03; M1b chỉ dùng bốn API là checkpoint lịch sử, không phải giới hạn portal hiện tại.
 
+### AI-CHAT-04 · Kiểm tra và gửi bản nháp
+
+CURRENT_CODE ngày 23/12/2026. Khi tải thành công bản nháp từ Chat hoặc Voice, biểu mẫu hiển thị vị trí đã xác định, danh mục, tiêu đề, mô tả và tóm tắt nếu có. Với máy in không kết nối máy tính ở H301, danh mục là Máy in dù các bước kiểm tra có nhắc Wi-Fi. Nếu chưa xác định được danh mục, hiện hướng dẫn ngay dưới ô chọn. Giữ lựa chọn người báo đã sửa trong lúc tải. Khi cuộc gọi chưa lưu xong, tránh lấy danh mục hoặc tóm tắt của nội dung cũ.
+
+Người báo kiểm tra và bấm “Xác nhận và gửi báo cáo” một lần khi đã đủ thông tin. Không tự gửi khi mở trang hay xác nhận vị trí. Luồng điền thủ công vẫn có ô xác nhận riêng. Thay đổi danh mục bằng trình đơn tùy chỉnh cũng làm ẩn tóm tắt không còn khớp.
+
 ### AI-CHAT-02 · Chuyển kênh trong cùng hội thoại
 
 CURRENT_CODE trong workspace ngày 22/12/2026. Widget và trang Chat dùng chung tiêu đề Trợ lý Helpdesk. Dòng phụ hiện trạng thái vị trí khi có. Nếu chỉ có một kết quả thì hiện nút xác nhận kèm nhãn vị trí, nếu trùng mã thì hỏi thêm cơ sở. Tin thoại có nhãn “Thoại”. Lịch sử đánh dấu phiên “Có thoại”.
@@ -12,6 +18,10 @@ Trong khi chờ phản hồi hoặc lưu cuộc gọi để nhắn tiếp, vùng
 ### AI-VOICE-07 · Trạng thái cuộc gọi trên web
 
 CURRENT_CODE trong workspace ngày 22/12/2026. Trang chat và widget dùng chung trạng thái đang nghe, chờ trả lời, tra cứu phòng, nhận âm thanh, phát lời và kết nối lại. Giữ nhãn đang nói qua khoảng trống ngắn đến 240 ms khi đang nhận tiếp âm thanh. Khi chờ quá 4 giây, hiện lời nhắc phản hồi chậm. Khi đã thu được âm thanh nhưng thiếu tín hiệu nhận dạng, hiển thị “Chưa nghe rõ” để người dùng có thể nhắc lại. Tắt mic và tắt loa độc lập. Không yêu cầu người dùng nói lại khi trợ lý còn phát.
+
+### AI-BRIEF-02 · Gợi ý cho máy in mất kết nối
+
+Quản trị viên xem “Dụng cụ gợi ý” ngay dưới phần mô tả trên phiếu chờ tiếp nhận khi có đủ dấu hiệu. Kỹ thuật viên được phân công xem cùng gợi ý trong “Thông tin sự cố”. Với lỗi máy in mất Wi-Fi, chỉ nhắc mang cáp USB khi thiết bị hỗ trợ. Không yêu cầu người báo gửi lại phiếu cũ.
 
 ### AI-BRIEF-01 · Thông tin sự cố trên web
 
@@ -135,3 +145,32 @@ KTV chỉ xem công việc được giao, các bước giảng viên đã thử,
 ## 8. Nghiệm thu UI
 
 TC-004/018/019/020/025 cần bằng chứng trình duyệt/thiết bị thật. Chụp cả empty/loading/error, mất mạng, pending và trạng thái sau chuyển cấp; không chỉ screenshot màn chat thành công. UI của API chưa triển khai không được đánh dấu hoàn thành.
+
+## KB-01 · Kho tri thức sự cố
+
+- User vào Kho tri thức từ thanh điều hướng hoặc từ trang báo sự cố đã nhận mã phòng qua QR. Chọn cơ sở và phòng, chọn thiết bị nếu cần, tra triệu chứng, kiểm tra điều kiện và thử từng bước. Hỏi trợ lý mở tin nhắn nháp. Báo sự cố mở phiếu nháp. Người dùng kiểm tra nội dung trước khi gửi.
+- KTV có lối tra cứu từ chi tiết phiếu được giao. Ghi bước thực tế và kết quả kiểm tra trong cùng biểu mẫu hoàn tất có ảnh minh chứng. Thiếu thiết bị vẫn hoàn tất phiếu theo cách cũ.
+- Quản trị quản lý thiết bị tại chi tiết phòng. Màn kiểm duyệt có danh sách theo trạng thái, đối chiếu nguồn với bản dành cho người dùng, viết lại bằng AI theo yêu cầu, trả về nháp, duyệt, tạo phiên bản mới và thu hồi. Không hiện bản chưa duyệt cho người tra cứu.
+
+## KB-02 · Khi số hướng dẫn bằng 0
+
+Trạng thái ca của chủ phiếu và KTV được hiển thị trước danh sách hướng dẫn. Bấm Xem phiếu hoặc Bổ sung cách sửa sẽ mở đúng phiếu đã đóng. Phòng chưa có thiết bị vẫn có biểu mẫu lưu thao tác và kết quả. Quản trị vào Cần bổ sung, xem trường thiếu, đăng ký thiết bị nếu có quyền và xác nhận đúng máy. Sau đó kiểm tra Chờ duyệt. Số hướng dẫn chỉ tính nội dung đủ điều kiện sử dụng.
+
+## KB-03 · KTV gửi kết quả ngay khi sửa xong
+
+Web hiển thị Cách khắc phục, Kết quả kiểm tra sau khi sửa và Ảnh minh chứng trong một biểu mẫu. Dùng mục “Chưa sửa xong? Ghi tiến độ” để lưu ghi chú riêng. Khi lưu tiến độ thành công, nội dung đang soạn trong biểu mẫu hoàn thành được giữ tại trang hiện tại. Sau khi gửi, KTV có thể đọc lại kết quả ngay trên phiếu. Flutter mở hộp thoại cuộn được, giữ nội dung và ảnh đã chọn nếu máy chủ từ chối.
+
+```mermaid
+flowchart TD
+    A[Xác nhận lịch] --> B[Bắt đầu xử lý]
+    B --> C[Đang xử lý]
+    C -->|Lưu tiến độ| C
+    C -->|Cách khắc phục, kết quả kiểm tra và ảnh| D[Chờ quản lý xác nhận]
+    D -->|Xác nhận hoàn thành| E{Đã xác định máy?}
+    E -->|Chưa| F[Quản trị xác nhận thiết bị]
+    F --> G[Chờ duyệt hướng dẫn]
+    E -->|Rồi| G
+    G -->|Được duyệt| H[Tra cứu và trợ lý AI]
+```
+
+Sơ đồ áp dụng cho phiếu có đủ cơ sở, phòng và danh mục.

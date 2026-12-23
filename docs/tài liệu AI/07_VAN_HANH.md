@@ -129,3 +129,7 @@ Checklist release:
 - [ ] Không dùng tài liệu này thay bằng chứng triển khai thực.
 
 Migration ví dụ của M1a chỉ được áp dụng theo môi trường/backup đã kiểm tra. Không chạy migrate:fresh hoặc xóa dữ liệu để giải quyết một lỗi tích hợp.
+
+## KB-02 · Đồng bộ phiếu cũ
+
+Sau migration 2026_12_23_180000, chạy `php artisan knowledge:sync-closed --dry-run` để đếm. Có thể giới hạn bằng `--ticket=MÃ_PHIẾU`. Bỏ --dry-run để ghi nguồn. Chỉ xét phiếu closed có cơ sở, phòng, danh mục còn khớp, dấu thời gian hoàn tất và đóng, lịch sử resolved trước chuyển resolved sang closed, ảnh sửa chữa và chưa có phiên bản nào trong kho. Không nhập phiếu đóng quá hạn, phiếu đã có nguồn hoặc tự xuất bản. Kiểm tra Cần bổ sung sau khi chạy. Khi còn bản ghi chưa có thiết bị, migration từ chối khôi phục ràng buộc bắt buộc thiết bị để tránh mất dữ liệu.

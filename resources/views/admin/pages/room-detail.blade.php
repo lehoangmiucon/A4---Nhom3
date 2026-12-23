@@ -23,6 +23,17 @@ $reportUrl = url('/r/'.urlencode($room->qr_code ?: $room->code));
     </div>
 </section>
 
+@if($currentUser->canAccessPermission('location.edit'))
+    @push('styles')
+        <link rel="stylesheet" href="{{ url('/shared/css/knowledge.css') }}">
+    @endpush
+    <div class="kb kb-review" style="margin-bottom:18px">
+        @if(session('notice'))<p role="status">{{ session('notice') }}</p>@endif
+        @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+        @include('knowledge.inventory')
+    </div>
+    <script src="{{ url('/shared/js/knowledge.js') }}" defer></script>
+@endif
 <section class="room-detail-grid">
     <article class="panel room-detail-info">
         <p class="eyebrow">THÔNG TIN PHÒNG</p>

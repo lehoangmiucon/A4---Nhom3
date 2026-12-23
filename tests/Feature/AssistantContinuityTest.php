@@ -252,6 +252,129 @@ class AssistantContinuityTest extends TestCase
         $this->assertDatabaseCount('chat_messages', 1);
     }
 
+    public function test_printer_handoff_uses_the_device_not_the_computer_or_network_checked_by_the_reporter(): void
+    {
+        Category::create(['name' => 'Máy tính']);
+        Category::create(['name' => 'Mạng / Wi-Fi']);
+        $this->send('Máy in phòng H301 không kết nối với máy tính văn phòng.');
+        $this->responses[] = [
+            'reply' => 'Bạn kiểm tra bản nháp nhé.', 'needs_ticket' => true,
+            'ticket_draft' => [
+                'title' => 'Lỗi máy in không kết nối máy tính văn phòng - H301',
+                'description' => "Thiết bị: Máy in\nSự cố: Không kết nối với máy tính văn phòng\nĐã thử và kết quả: Kiểm tra cáp mạng/Wi-Fi nhưng vẫn không in được.",
+                'summary' => 'Máy in tại H301 vẫn không kết nối với máy tính sau khi kiểm tra cáp mạng.',
+                'room_code' => 'H301', 'category_id' => null,
+            ],
+        ];
+        $this->send('Đã kiểm tra cáp mạng/Wi-Fi nhưng vẫn không in được, nhờ kỹ thuật viên xử lý.');
+        $form = $this->draft();
+        $this->assertNotNull($form['ai_category_id']);
+        $this->assertSame('Máy in', Category::findOrFail($form['ai_category_id'])->name);
+        $this->assertSame('H301', $form['room_code']);
+        $this->assertNotNull($form['ai_summary']);
+        $this->assertDatabaseCount('tickets', 0);
+        $this->postJson('/api/tickets', [
+            'ai_conversation_id' => $this->id, 'room_code' => $form['room_code'],
+            'category_id' => $form['ai_category_id'], 'title' => $form['ai_title'],
+            'description' => $form['ai_description'], 'incident_summary' => $form['ai_summary'],
+        ])->assertCreated();
+        $ticket = Ticket::sole();
+        $this->assertSame('Máy in', $ticket->equipment_label);
+        $this->assertSame($form['ai_summary'], $ticket->incident_summary);
+        $this->assertSame($this->room->id, $ticket->room_id);
+    }
+
+    public function test_voice_draft_rechecks_category_against_the_current_catalog_and_respects_manual_edits(): void
+    {
+        $printer = Category::firstOrCreate(['name' => 'Máy in']);
+        $computer = Category::create(['name' => 'Máy tính']);
+        $session = $this->postJson($this->path.'/voice')->assertOk()->json('session');
+        $brief = [
+            'title' => 'Máy in không kết nối máy tính',
+            'description' => "Thiết bị: Máy in\nSự cố: Không kết nối với máy tính",
+            'summary' => 'Máy in chưa thể kết nối với máy tính.',
+            'category_id' => $computer->id,
+        ];
+        $this->postJson($this->path.'/voice/'.$session.'/turns', [
+            'turn' => 1, 'input' => 'Máy in không kết nối với máy tính', 'brief' => $brief,
+        ])->assertOk();
+        $form = $this->getJson('/api/chat/assistant/draft?voice_session='.$session)->assertOk()->json();
+        $this->assertSame($printer->id, $form['ai_category_id']);
+        $this->assertSame($form, $this->draft());
+        $this->assertNotNull($form['ai_summary']);
+        $this->postJson('/api/tickets', [
+            'voice_session' => $session, 'room_code' => 'H301', 'category_id' => $computer->id,
+            'title' => $form['ai_title'], 'description' => $form['ai_description'],
+            'incident_summary' => $form['ai_summary'],
+        ])->assertCreated();
+        $this->assertSame($computer->id, Ticket::sole()->category_id);
+        $this->assertNull(Ticket::sole()->incident_summary);
+    }
+
+    public function test_voice_draft_does_not_return_a_deleted_category_or_reuse_it_for_an_unknown_device(): void
+    {
+        $old = Category::create(['name' => 'Máy tính']);
+        $session = $this->postJson($this->path.'/voice')->assertOk()->json('session');
+        $this->postJson($this->path.'/voice/'.$session.'/turns', [
+            'turn' => 1, 'input' => 'Máy quét không hoạt động',
+            'brief' => ['title' => 'Lỗi máy quét', 'description' => 'Thiết bị: Máy quét', 'category_id' => $old->id],
+        ])->assertOk();
+        $old->delete();
+        $this->assertNull($this->draft()['ai_category_id']);
+        $new = Category::create(['name' => 'Máy quét']);
+        $this->assertSame($new->id, $this->draft()['ai_category_id']);
+    }
+
+    public function test_without_model_notes_only_an_unambiguous_current_issue_prefills_the_category(): void
+    {
+        $projector = Category::create(['name' => 'Máy chiếu']);
+        $network = Category::create(['name' => 'Mạng / Wi-Fi']);
+        $this->send('May chieu phong H301 khong len hinh');
+        $this->assertSame($projector->id, $this->draft()['ai_category_id']);
+        $this->send('Sự cố mới. Wifi cả phòng không truy cập được.');
+        $this->assertSame($network->id, $this->draft()['ai_category_id']);
+        $this->send('Sự cố mới. Máy chiếu và máy in đều không hoạt động.');
+        $this->assertNull($this->draft()['ai_category_id']);
+        $this->send('Sự cố mới. Chưa rõ thiết bị nào bị lỗi.');
+        $this->assertNull($this->draft()['ai_category_id']);
+        $this->assertDatabaseCount('tickets', 0);
+    }
+
+    public function test_an_unsolved_connection_problem_prefills_the_subject_even_without_a_model_draft(): void
+    {
+        Category::create(['name' => 'Máy tính']);
+        Category::create(['name' => 'Mạng / Wi-Fi']);
+        $this->send('Máy in phòng H301 không kết nối được với máy tính văn phòng.');
+        $this->send('Đã kiểm tra Wi-Fi mà vẫn không in được.');
+        $this->assertSame(Category::where('name', 'Máy in')->sole()->id, $this->draft()['ai_category_id']);
+        $this->assertDatabaseCount('tickets', 0);
+    }
+
+    public function test_a_device_correction_takes_precedence_over_the_first_report(): void
+    {
+        $computer = Category::create(['name' => 'Máy tính']);
+        $this->send('Máy in ở H301 không lên nguồn.');
+        $this->send('Đính chính, không phải máy in mà là máy tính không lên nguồn.');
+        $form = $this->draft();
+        $this->assertSame($computer->id, $form['ai_category_id']);
+        $this->assertStringContainsString('máy tính', $form['ai_title']);
+        $this->assertStringNotContainsString('máy in', mb_strtolower($form['ai_title']));
+        $this->assertNull($form['ai_summary']);
+    }
+
+    public function test_a_correction_after_a_saved_draft_does_not_keep_the_first_category(): void
+    {
+        $computer = Category::create(['name' => 'Máy tính']);
+        $this->responses[] = [
+            'reply' => 'Mời bạn kiểm tra.', 'needs_ticket' => true,
+            'ticket_draft' => ['title' => 'Máy in hỏng', 'description' => 'Thiết bị: Máy in'],
+        ];
+        $this->send('Máy in không lên nguồn. Nhờ IT xử lý.');
+        $this->assertSame(Category::where('name', 'Máy in')->sole()->id, $this->draft()['ai_category_id']);
+        $this->send('Không phải máy in mà là máy tính bị mất nguồn.');
+        $this->assertSame($computer->id, $this->draft()['ai_category_id']);
+    }
+
     private function networkReport(): array
     {
         $category = Category::create(['name' => 'Máy tính', 'color' => '#008689']);

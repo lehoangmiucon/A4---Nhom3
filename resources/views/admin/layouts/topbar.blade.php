@@ -1,6 +1,6 @@
 <header class="topbar">
     <label class="mobile-menu" for="nav-toggle" aria-label="Mở menu"><span></span><span></span><span></span></label>
-    <div class="breadcrumb"><strong>Tổng quan</strong></div>
+    <div class="breadcrumb"><strong>{{ ($pagePath ?? '') === 'pages/knowledge' ? 'Kho tri thức' : 'Tổng quan' }}</strong></div>
     <div class="top-actions">
         <span class="today-label"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ \App\Support\VietnamTime::now()->format('d/m/Y') }}</span>
         <div class="notification-menu" data-notification-menu>

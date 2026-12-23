@@ -161,27 +161,64 @@
         roomInstruction.hidden = true;
     };
 
+    const normalizeText = text => (text || "").trim().replace(/\s+/gu, " ");
+    const draftCategory = (select) => {
+        const local = params.get("ai_category_id");
+        if (!aiDraft) return local;
+        // An interrupted call can carry a newer brief in the fragment. Never
+        // mix that report with the saved category of a different issue.
+        const saved = ["ai_title", "ai_description"].every(field =>
+            normalizeText(params.get(field)) === normalizeText(savedDraft[field]));
+        if (saved) return String(savedDraft.ai_category_id ?? "");
+        const device = params.get("ai_description")?.match(/^Thiết bị:[ \t]*(.+)$/imu)?.[1];
+        if (device) {
+            const label = normalizeText(device).toLocaleLowerCase("vi");
+            const matches = [...select.options].filter(option => option.value &&
+                normalizeText(option.textContent).toLocaleLowerCase("vi") === label);
+            if (matches.length === 1) return matches[0].value;
+        }
+        return local;
+    };
+
     const applyAiDraft = () => {
         if (aiDraft) {
             const session = document.createElement("input");
             session.type = "hidden";
             session.name = params.has("voice_session") ? "voice_session" : "ai_conversation_id";
             session.value = params.get(session.name);
-            const form = locationCard.closest("form");
-            form.append(session);
-            form.dataset.successRedirect = "/customer/tickets?open_chat=history";
+            reportForm.append(session);
+            reportForm.dataset.successRedirect = "/customer/tickets?open_chat=history";
+            document.querySelector(".report-card-heading p").textContent =
+                "Kiểm tra vị trí và nội dung trợ lý đã điền. Bạn có thể chỉnh sửa trước khi gửi.";
+            // The explicit submit button is the reporter's confirmation. Never
+            // check a consent box or submit a draft on the reporter's behalf.
+            reportForm.querySelector(".report-consent").remove();
+            submit.querySelector("span").textContent = "Xác nhận và gửi báo cáo";
             window.history.replaceState(null, "", window.location.pathname + window.location.search);
         }
-        const title = params.get("ai_title");
         const description = params.get("ai_description");
-        const category = params.get("ai_category_id");
+        let title = params.get("ai_title");
+        if (!title && description && params.has("voice_session")) {
+            // A local-only voice brief may have no title. Use its own first
+            // facts rather than pulling in the title from an older server turn.
+            const device = description.match(/^Thiết bị:[ \t]*(.+)$/imu)?.[1];
+            const issue = description.match(/^Sự cố:[ \t]*(.+)$/imu)?.[1];
+            title = [device, issue].filter(Boolean).join(" — ") || description.split("\n")[0];
+        }
         const titleInput = document.querySelector("#title");
         const descriptionInput = document.querySelector("#description");
         const categorySelect = document.querySelector("#category_id");
+        const category = draftCategory(categorySelect);
         if (title && titleInput && !titleInput.value) titleInput.value = title.slice(0, 180);
         if (description && descriptionInput && !descriptionInput.value) descriptionInput.value = description.slice(0, 5000);
         if (category && categorySelect && !categorySelect.value && [...categorySelect.options].some((option) => option.value === category)) {
             categorySelect.value = category;
+            categorySelect.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        if (aiDraft && !categorySelect.value) {
+            const hint = document.getElementById("category-hint");
+            hint.hidden = false;
+            categorySelect.addEventListener("change", () => { hint.hidden = !!categorySelect.value; });
         }
     };
 
@@ -243,7 +280,8 @@
                 if (!expected || String(voiceRoomId) !== expected) voiceRoomId = null;
             }
             for (const [field, value] of Object.entries(draft)) {
-                if (value && !params.has(field)) params.set(field, value);
+                if (field === "ai_category_id") continue;
+                if (value && (!params.has("voice_session") || !params.has(field))) params.set(field, value);
             }
         } catch {
             showRoomMessage("Không tải được phiên hỗ trợ. Hãy kiểm tra kết nối và mở lại bản nháp từ phiên đang hoạt động.", true);
@@ -257,11 +295,10 @@
         const title = reportForm.elements.namedItem("title");
         const description = reportForm.elements.namedItem("description");
         const category = reportForm.elements.namedItem("category_id");
-        const normalize = text => (text || "").trim().replace(/\s+/gu, " ");
         const mentionedRooms = [...savedDraft.ai_summary.matchAll(/\b(?:phòng|room)\s+([a-z]{1,3}\d{2,4}[a-z]?)\b/giu)];
         refreshPreview = (room) => {
-            const matches = normalize(title.value) === normalize(savedDraft.ai_title)
-                && normalize(description.value) === normalize(savedDraft.ai_description)
+            const matches = normalizeText(title.value) === normalizeText(savedDraft.ai_title)
+                && normalizeText(description.value) === normalizeText(savedDraft.ai_description)
                 && (!savedDraft.ai_category_id || category.value === String(savedDraft.ai_category_id))
                 && (savedDraft.voice_room_id === undefined || (savedDraft.voice_room_id != null
                     && String(savedDraft.voice_room_id) === String(room?.id)))
@@ -274,6 +311,7 @@
         preview.querySelector(".incident-text").textContent = savedDraft.ai_summary;
         const update = () => refreshPreview(rooms.find(room => String(room.id) === roomId.value));
         for (const field of [title, description, category]) field.addEventListener("input", update);
+        category.addEventListener("change", update);
         refreshPreview();
     }
     readJson(appUrl + "/api/rooms", "danh sách phòng")
@@ -299,8 +337,15 @@
                 showRoomMessage("Chưa có phòng để chọn. Vui lòng liên hệ bộ phận hỗ trợ.", true);
                 return;
             }
-            const requestedId = params.get("room_id");
-            const requestedCode = params.get("room_code") || params.get("room");
+            const knowledgeDevice = reportForm.elements?.namedItem("equipment_id");
+            if (knowledgeDevice) {
+                const category = reportForm.elements.namedItem("category_id");
+                category.addEventListener("change", () => {
+                    knowledgeDevice.disabled = category.value !== knowledgeDevice.dataset.knowledgeCategory;
+                });
+            }
+            const requestedId = knowledgeDevice?.dataset.knowledgeRoom || params.get("room_id");
+            const requestedCode = knowledgeDevice ? null : (params.get("room_code") || params.get("room"));
             if (aiDraft) {
                 if (voiceRoomId !== undefined) {
                     const room = rooms.find(item => String(item.id) === String(voiceRoomId) && item.code === draftRoomCode);

@@ -11,6 +11,7 @@
         @endif
         <a class="{{ ($pagePath ?? '') === 'index' ? 'current' : '' }}" href="{{ url('/customer/index') }}">Tổng quan</a>
         <a class="{{ in_array($pagePath ?? '', ['tickets', 'ticket-detail'], true) ? 'current' : '' }}" href="{{ url('/customer/tickets') }}">Phiếu của tôi</a>
+        <a class="{{ ($pagePath ?? '') === 'knowledge' ? 'current' : '' }}" href="{{ url('/customer/knowledge').(request()->integer('room_id') ? '?room_id='.request()->integer('room_id') : '') }}">Kho tri thức</a>
         <a class="{{ request()->is('messages') ? 'current' : '' }}" href="#chat-widget-window" data-open-chat-widget aria-controls="chat-widget-window">Tin nhắn<span class="chat-nav-unread" data-chat-unread hidden></span></a>
         <a class="{{ ($pagePath ?? '') === 'notifications' ? 'current' : '' }}" href="{{ url('/customer/notifications') }}">Thông báo
             @if(($unreadNotificationCount ?? 0) > 0)

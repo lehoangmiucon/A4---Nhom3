@@ -64,8 +64,47 @@ class HelpdeskAiService
             $context .= "\nuser_reports: ".json_encode($reports, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         }
 
+        $output = $this->generate($provider, $key, $instructions."\n".$context, $messages, $format);
+        if (! isset($output['text'])) {
+            return $output;
+        }
+        $result = json_decode($output['text'], true);
+        if (! is_array($result) || ! is_string($result['reply'] ?? null) || trim($result['reply']) === '') {
+            return $this->unavailable();
+        }
+
+        $reply = trim($result['reply']);
+        if ($prepareHandoff && preg_match('/\bU[1-9][0-9]*\b|\b(?:user_reports|handoff_brief|diagnostic_context)\b|^Reported\s*:/iu', $reply)) {
+            $reply = 'Mình đã ghi nhận thông tin bạn vừa cung cấp. Bạn có thể mô tả thêm dấu hiệu lỗi hoặc yêu cầu gửi báo cáo ngay trong chat. Nếu có khói, cháy hoặc nguy cơ điện giật, hãy tránh xa thiết bị và báo nhân viên nhà trường ngay.';
+        }
+
+        return [
+            'reply' => mb_substr($reply, 0, 1000),
+            'draft' => $this->draft($result['draft'] ?? null, $categories, $messages),
+            'handoff_brief' => app(ConversationBrief::class)->validate($result['handoff_brief'] ?? null, $messages),
+        ];
+    }
+
+    public function knowledge(string $instructions, array $input, array $properties): ?array
+    {
+        $provider = config('services.helpdesk_ai.provider', 'openai');
+        $key = config('services.openai.key');
+        if (! in_array($provider, ['openai', 'ollama'], true) || ($provider === 'openai' && blank($key))) {
+            return null;
+        }
+        $schema = ['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties), 'additionalProperties' => false];
+        $messages = [['role' => 'user', 'content' => json_encode($input, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]];
+        $format = ['name' => 'knowledge', 'type' => 'json_schema', 'strict' => true, 'schema' => $schema];
+        $output = $this->generate($provider, $key, $instructions, $messages, $format);
+        $result = json_decode($output['text'] ?? '', true);
+
+        return is_array($result) ? $result : null;
+    }
+
+    private function generate(string $provider, ?string $key, string $instructions, array $messages, array $format): array
+    {
         if ($provider === 'ollama') {
-            $text = $this->localReply($instructions."\n".$context, $messages, $format['schema']);
+            $text = $this->localReply($instructions, $messages, $format['schema']);
             if ($text === null) {
                 return $this->unavailable();
             }
@@ -78,7 +117,7 @@ class HelpdeskAiService
             try {
                 $upstream = $client->post('https://api.openai.com/v1/responses', [
                     'model' => config('services.openai.support_model'),
-                    'instructions' => $instructions."\n".$context,
+                    'instructions' => $instructions,
                     'input' => $messages,
                     'store' => false,
                     'max_output_tokens' => 1000,
@@ -99,21 +138,7 @@ class HelpdeskAiService
             $text = collect($upstream->json('output', []))->where('type', 'message')
                 ->flatMap(fn (array $message) => $message['content'] ?? [])->where('type', 'output_text')->pluck('text')->implode('');
         }
-        $result = json_decode($text, true);
-        if (! is_array($result) || ! is_string($result['reply'] ?? null) || trim($result['reply']) === '') {
-            return $this->unavailable();
-        }
-
-        $reply = trim($result['reply']);
-        if ($prepareHandoff && preg_match('/\bU[1-9][0-9]*\b|\b(?:user_reports|handoff_brief|diagnostic_context)\b|^Reported\s*:/iu', $reply)) {
-            $reply = 'Mình đã ghi nhận thông tin bạn vừa cung cấp. Bạn có thể mô tả thêm dấu hiệu lỗi hoặc yêu cầu gửi báo cáo ngay trong chat. Nếu có khói, cháy hoặc nguy cơ điện giật, hãy tránh xa thiết bị và báo nhân viên nhà trường ngay.';
-        }
-
-        return [
-            'reply' => mb_substr($reply, 0, 1000),
-            'draft' => $this->draft($result['draft'] ?? null, $categories, $messages),
-            'handoff_brief' => app(ConversationBrief::class)->validate($result['handoff_brief'] ?? null, $messages),
-        ];
+        return ['text' => $text];
     }
 
     private function localReply(string $instructions, array $messages, array $schema): ?string
@@ -166,12 +191,10 @@ class HelpdeskAiService
             $room = $rooms->count() === 1 ? $rooms->first() : null;
         }
 
-        $categoryId = $draft['category_id'] ?? null;
-
         return [
             'title' => $draft['title'],
             'description' => $draft['description'],
-            'category_id' => isset($categories[$categoryId]) ? (int) $categoryId : null,
+            'category_id' => IncidentCategory::resolve($draft, $categories),
             'room' => $room?->building ? ['id' => $room->id, 'building_code' => $room->building->code] : null,
         ];
     }

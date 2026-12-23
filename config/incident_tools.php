@@ -7,6 +7,17 @@ $projectorPower = 'khong (?:len|vao|co|bat duoc) nguon|mat nguon';
 $videoSignal = 'no signal|khong nhan hdmi|(?:mat|khong (?:nhan|co)(?: duoc)?) tin hieu(?! (?:(?:tu|cua) )?(?:den|led|mang|lan|ethernet|wi ?fi)\b)';
 
 return [
+    'printer' => [
+        'device' => '/\b(may in|printer)\b/',
+        'issue_only' => true,
+        'rules' => [
+            [
+                'symptom' => '/\b(?:(?:mat|loi|khong(?: the)?) ket noi(?: duoc)?(?: voi| toi)? (?:mang )?(?:wi ?fi|khong day|may (?:vi )?tinh|laptop|pc)|khong (?:nhan|tim thay|bat duoc) (?:mang )?wi ?fi)\b/',
+                'exclude' => '/\b(?:da ket noi lai|da ket noi duoc|da in duoc|may in van (?:hoat dong binh thuong|in duoc))\b/',
+                'items' => ['Laptop có Wi-Fi', 'cáp USB tương thích nếu máy in hỗ trợ'],
+            ],
+        ],
+    ],
     'projector' => [
         'device' => '/\b(may chieu|projector)\b/',
         'rules' => [

@@ -2,6 +2,29 @@
 
 ## 1. Trạng thái bằng chứng
 
+### AI-BRIEF-02 · Máy in mất kết nối trên trang quản trị ngày 23/12/2026
+
+Baseline 114c005 cùng các thay đổi AI-CHAT-04 local. Đối chiếu AI-FR-008/014, AI-NFR-005, UC-04, TC-012/021. Đọc MySQL local trong giao dịch chỉ đọc và render `shared.incident-brief` qua CLI. Trước sửa, phiếu 29 có trạng thái new, danh mục Máy in và tóm tắt AI, nhưng tools rỗng nên Blade không tạo dòng gợi ý. Sau sửa, cùng phiếu H302 trả hai gợi ý và HTML có `incident-kit`. Không sửa phiếu hay gửi thông báo.
+
+- `php -d extension=gd vendor/bin/phpunit --colors=never --no-progress tests/Feature/PrinterIncidentToolsTest.php` ban đầu thất bại ở trang quản trị và phiếu thủ công. Phát hiện thêm trường hợp phần kiểm tra nhiều dòng làm nhận nhầm thiết bị. Đã sửa và kiểm tra cả lúc đổi vai trò. Dùng quyền thực từ migration cho nhân viên được phân công, kiểm tra nhân viên khác nhận 403.
+- `php -d extension=gd vendor/bin/phpunit --colors=never --no-progress tests/Feature/PrinterIncidentToolsTest.php tests/Feature/AssistantContinuityTest.php` đạt 32 ca và 354 assertions, gồm hiển thị trước phân công, API, trang nhân viên, kết quả đã in được, dấu hiệu nguy hiểm và cập nhật sau các bước kiểm tra.
+- `php -d extension=gd vendor/bin/phpunit --colors=never --no-progress` đạt 362 ca và 4.328 assertions trên SQLite trong bộ nhớ. `node --test --test-reporter=spec "tests/JavaScript/*.test.cjs" "tests/js/*.test.mjs"` đạt 82/82 ca. Chưa xác minh giao diện trong trình duyệt đang đăng nhập hoặc kết nối máy in thật.
+
+### AI-CHAT-04 · Điền danh mục và kiểm tra trước khi gửi ngày 23/12/2026
+
+Đối chiếu AI-FR-008, AI-NFR-005, UC-04, BR-44/45 và TC-012/021. Baseline 114c005. Trước sửa, bốn ca mới trong AssistantContinuityTest trả danh mục trống, sai hoặc đã xóa. Chrome tái hiện chọn đúng ID nhưng nhãn trên màn hình vẫn là lời nhắc chọn danh mục. Các ca bổ sung phát hiện lỗi nhận diện thiết bị kết nối, đính chính sau bản nháp, tiêu đề khi mất đồng bộ và luồng cũ /customer/portal/chat.
+
+| Lệnh đã chạy | Kết quả |
+| --- | --- |
+| `php -d extension=gd vendor/bin/phpunit --colors=never --no-progress tests/Feature/AssistantContinuityTest.php tests/Feature/HelpdeskChatTest.php` | 36 ca, 365 assertions. Phiếu H301 giữ đúng danh mục và tóm tắt khi gửi. Sửa danh mục loại tóm tắt cũ. |
+| `php -d extension=gd vendor/bin/phpunit --colors=never --no-progress` | 359 ca, 4.306 assertions, SQLite trong bộ nhớ. |
+| `node --test --test-reporter=spec "tests/JavaScript/*.test.cjs" "tests/js/*.test.mjs"` | 82/82 ca. |
+| `node tests/browser/assistant-report-smoke.mjs` | Chrome đạt 6 tình huống gồm Chat, Voice trên màn hình 390 px, ghi chú chưa đồng bộ, danh mục chưa xác định, sửa khi tải và form thủ công. Dùng Blade với trình đơn thật, chặn gửi và kiểm tra FormData. |
+| `node tests/browser/assistant-widget-smoke.mjs` và `node tests/browser/mobile-voice-smoke.mjs` | Đạt kiểm tra liên kết bản nháp, thử lại và chuyển Voice sang Chat trong môi trường mô phỏng. |
+| `php artisan migrate --path=database/migrations/2026_12_23_120000_add_printer_issue_category.php --no-interaction` | Chỉ chạy migration này trên MySQL local. migrate:status chuyển từ Pending sang Ran, batch 42. Danh mục tăng từ 6 lên 7, có Máy in. Không gán quyền nhân viên. |
+
+Không gọi API nhà cung cấp thật, không gửi phiếu hoặc thông báo thật. Chưa kiểm chứng mô hình, mic, thiết bị di động thật hay phân công tại cơ sở. Local chưa có nhân viên hoạt động ở thời điểm kiểm tra. Cần thử lại bằng tài khoản có quyền, mở bản nháp từ cuộc trao đổi về máy in H301, kiểm tra thông tin trước khi gửi và thử đổi danh mục.
+
 ### AI-CHAT-03 · Kiểm thử tự động ngày 22/12/2026
 
 CURRENT_CODE trong workspace. Chưa kiểm chứng trên hệ thống triển khai.
@@ -179,3 +202,17 @@ UiPerformanceTest::test_incident_summary_does_not_repeat_the_pending_count_query
 | UC-13/14 | BR-01/02/29/42 | TC-019/020/023/027–032 | UAT-11; diễn tập vận hành riêng |
 
 Các UAT cụ thể, vai trò và kỳ vọng nằm ở [15](15_TINH_HUONG_VA_UAT.md); ma trận trên là coverage theo nhóm, không thay các bước của từng ca. [Risk register](16_RUI_RO_VA_NGHIEM_THU.md) nối rủi ro tới TC. Lưu kết quả bằng [mẫu UAT](templates/UAT.md), không đánh dấu đã chạy từ việc hoàn thành tài liệu.
+
+## KB-01 · Bổ sung cho TC-008/009/023/024
+
+KnowledgeTest kiểm tra quyền và cơ sở, nguồn KTV/Chat, thu hồi theo phiếu, duyệt độc lập, gộp bài, phiên bản thay thế, thiết bị ngừng sử dụng, tiến độ cá nhân, trạng thái cũ, tra cứu giới hạn truy vấn, lọc ID do model đề xuất, lỗi provider và bàn giao. knowledge-smoke.mjs kiểm tra Blade tại hai kích thước với dữ liệu giả. Xem [verification-kb01.md](../../tasks/verification-kb01.md). Phạm vi chỉ bao gồm module Kho tri thức và tích hợp Chat, chưa nghiệm thu mọi tình huống của M3/M4.
+
+## KB-02 · Hồi quy khi thiếu thiết bị
+
+Bổ sung các ca lưu nguồn từ phiếu, bổ sung sau khi đóng, hiển thị riêng theo quyền, đồng bộ phiếu cũ, mở lại, loại đóng quá hạn và Chat không có thiết bị. Xem [kết quả KB-02](../../tasks/verification-kb02.md).
+
+## KB-03 · Bổ sung cho TC-008/009/023
+
+Kiểm tra ghi tiến độ không ảnh, hoàn thành có ảnh qua cả hai giá trị trạng thái, chặn nội dung trống và một số ghi chú chung chung, bảo toàn phiếu khi lỗi 422, chờ thiết bị, quyền xem kết quả, phiếu cũ, kiểm duyệt và mở lại. Kiểm tra giữ nội dung ở web và Flutter. Xem [kết quả KB-03](../../tasks/verification-kb03.md).
+
+Bổ sung ca liên tục từ một phiếu máy in, bấm gửi hai lần, quản lý đóng, xác nhận thiết bị, duyệt, tra cứu đúng phòng, thực hiện từng bước, truy xuất qua chat và mở lại phiếu. Kiểm tra phòng có máy chiếu và máy in, hai máy chiếu trùng loại, tên chung, số máy có tiền tố giống nhau và câu hỏi không dấu.

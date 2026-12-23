@@ -92,3 +92,15 @@ Mỗi AC dùng làm oracle cho test; không thay bằng nhận xét “trông c�
 Đo thời gian tiếp nhận, hỏi lại, tỷ lệ tự giải quyết có xác nhận, chất lượng bàn giao, độ trễ, lỗi và chi phí/ca. Không cam kết first-time-fix 85% hoặc MTTR dưới 5 phút khi chưa có baseline. Một bộ test đạt không chứng minh không còn rủi ro ngoài thực tế.
 
 Truy vết yêu cầu đến test nằm tại [06](06_KIEM_THU_VA_TRUY_VET.md).
+
+## KB-01 · Kho tri thức sự cố
+
+Người dùng chọn cơ sở, phòng, thiết bị đang dùng và tìm triệu chứng. Phân biệt ca tại đúng thiết bị với tham khảo cùng loại có xác nhận tương thích. Cả tra cứu và trợ lý chỉ sử dụng nội dung đã qua duyệt. Ghi nhận các bước đã thử, chỉ tính thành công khi người dùng xác nhận. Nếu chưa được, cho phép mở phiếu điền trước và kiểm tra trước khi gửi. KTV ghi thao tác trong quy trình xử lý phiếu. Ca AI có bước xác định được và ca KTV đã xác nhận là hai nguồn để rà soát. Không mở chức năng tự đăng bài.
+
+## KB-02 · Lưu ca khi chưa có thiết bị
+
+Giữ lại kết quả đã được xác nhận kể cả khi phòng chưa có danh mục thiết bị hoặc phiếu cũ chỉ có ghi chú. Chủ phiếu và KTV được biết ca đang ở giai đoạn nào. Chỉ được hướng dẫn người khác khi có đúng thiết bị, thao tác thực tế, kết quả kiểm tra và phê duyệt độc lập. Đóng phiếu quá hạn không đủ làm bằng chứng thành công.
+
+## KB-03 · Ghi cách khắc phục ngay khi hoàn thành
+
+KTV xác nhận lịch, bắt đầu xử lý và có thể ghi tiến độ nhiều lần. Khi sửa xong, KTV nhập cách khắc phục, kết quả kiểm tra và ảnh trong một lần gửi. Hệ thống lưu kết quả vào phiếu và tạo nguồn chờ xác nhận nếu có đủ thông tin vị trí và danh mục. Khi còn thiếu thiết bị, quản trị viên xác nhận đúng máy trước khi kiểm duyệt. Chỉ phiếu cũ thiếu nội dung mới cần KTV bổ sung sau khi đóng.

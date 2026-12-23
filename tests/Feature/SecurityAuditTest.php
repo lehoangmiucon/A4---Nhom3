@@ -79,6 +79,8 @@ class SecurityAuditTest extends TestCase
         $this->actingAs($staff, 'sanctum')->postJson("/api/staff/tickets/{$ticket->id}/status", [
             'status' => 'resolved',
             'note' => 'Đã sửa xong chân bàn',
+            'knowledge_steps' => 'Siết lại vít chân bàn',
+            'knowledge_check' => 'Bàn đã đứng vững',
             'attachments' => [$repairPhoto],
         ])->assertOk();
         $attachment = $ticket->attachments()->sole();

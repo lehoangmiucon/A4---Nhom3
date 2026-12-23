@@ -789,6 +789,7 @@ class MobileApiTest extends TestCase
         $this->postJson("/api/staff/schedules/{$scheduleId}/acknowledge")->assertOk();
         $this->postJson("/api/staff/tickets/{$id}/status", [
             'status' => 'resolved', 'note' => 'Repaired and verified',
+            'knowledge_steps' => 'Chọn lại nguồn phát HDMI', 'knowledge_check' => 'Hình ảnh hiển thị ổn định',
             'attachments' => [UploadedFile::fake()->createWithContent('after.png', $png)],
         ])->assertOk()->assertJsonPath('data.status', 'resolved');
         $repairImage = $ticket->repairAttachments()->sole();

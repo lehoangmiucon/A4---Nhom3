@@ -79,4 +79,5 @@
 <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
 <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
 <link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=20261222-brief') }}">
-<script src="{{ url('/shared/js/chat.js?v=20261222-fix') }}" defer></script>
+<link rel="stylesheet" href="{{ url('/shared/css/knowledge-dialog.css') }}">
+<script src="{{ url('/shared/js/chat.js?v=20261223-kb02') }}" defer></script>

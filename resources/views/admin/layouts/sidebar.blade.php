@@ -62,6 +62,11 @@
             <i class="fa-solid fa-screwdriver-wrench nav-icon-fa" aria-hidden="true"></i><span>Bảo trì phòng</span>
         </a>
         @endif
+        @if(auth()->user()?->canAccessPermission('knowledge.review'))
+        <a class="nav-link {{ $isCurrent(['pages/knowledge']) ? 'active' : '' }}" href="{{ url('/admin/pages/knowledge') }}">
+            <i class="fa-solid fa-book-open icon-fa" aria-hidden="true"></i> Kho tri thức
+        </a>
+        @endif
         @if(auth()->user()?->canAccessPermission('location.view'))
         <a class="nav-link {{ $isCurrent(['pages/locations', 'pages/building-detail', 'pages/room-detail']) ? 'active' : '' }}" href="{{ url('/admin/pages/locations') }}">
             <i class="fa-solid fa-building nav-icon-fa" aria-hidden="true"></i><span>Địa điểm &amp; thiết bị</span>

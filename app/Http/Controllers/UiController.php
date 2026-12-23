@@ -61,6 +61,7 @@ class UiController extends Controller
 
         $pagePermissions = [
             'admin' => [
+                'pages/knowledge' => 'knowledge.review',
                 'index' => 'dashboard.view', 'pages/incidents' => 'ticket.view',
                 'pages/ticket-detail' => 'ticket.view', 'pages/ticket-review' => 'ticket.view',
                 'pages/schedule' => 'schedule.view', 'pages/maintenance' => 'maintenance.view', 'pages/maintenance-detail' => 'maintenance.view', 'pages/locations' => 'location.view',
@@ -108,6 +109,9 @@ class UiController extends Controller
             ],
         ];
         $canViewSchedules = $request->user()->canAccessPermission('schedule.view');
+        if (in_array($section.'/'.$path, ['admin/pages/knowledge', 'customer/knowledge', 'staff/knowledge'], true)) {
+            $data += app(\App\Services\Knowledge\KnowledgeCatalog::class)->page($request, $section);
+        }
         $canViewMaintenance = $request->user()->canAccessPermission('maintenance.view');
         $data['scheduleDelayAlerts'] = $section === 'admin' && ($canViewSchedules || $canViewMaintenance)
             ? ScheduleDelayAlerts::forManager($request->user(), $selectedCampusId, $canViewMaintenance) : collect();
@@ -204,6 +208,9 @@ class UiController extends Controller
             $data['averageResolutionHours'] = number_format(($averageMinutes ?? 0) / 60, 1, ',', '');
         }
         $this->addPageData($request, $section, $path, $data);
+        if (isset($data['ticket']) && $data['ticket']->status === 'closed' && in_array($path, ['ticket-detail', 'pages/ticket-detail'], true)) {
+            $data['knowledgeSource'] = $data['ticket']->knowledgeSources()->latest('version')->first();
+        }
 
         return response()->view($view, $data);
     }
@@ -322,6 +329,10 @@ class UiController extends Controller
         }
         if ($section === 'admin' && $path === 'pages/room-detail') {
             $data['room'] = Room::with(['building.campus', 'equipment', 'tickets'])->findOrFail($request->integer('room'));
+            if ($request->user()->canAccessPermission('location.edit')) {
+                $data['devices'] = $data['room']->equipment->where('status', 'active');
+                $data['categories'] = Category::orderBy('name')->get();
+            }
         }
         if ($section === 'admin' && in_array($path, ['pages/ticket-detail', 'pages/ticket-review'], true)) {
             $data['ticket'] = Ticket::with(['room.building', 'room.equipment', 'category', 'reporter', 'assignee', 'reportAttachments', 'repairAttachments', 'logs.user', 'schedules'])

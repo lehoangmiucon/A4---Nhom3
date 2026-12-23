@@ -4,6 +4,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>window.HELPDESK_CONFIG={apiEnabled:true,appUrl:@json(url('/') ),apiBase:"/api"};</script>
     <meta charset="utf-8">
+    <link rel="stylesheet" href="{{ url('/shared/css/knowledge-ticket.css') }}">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Chi tiết phiếu {{ $ticket->ticket_number }} · Helpdesk</title>
     @include('shared.favicon')
@@ -68,6 +69,7 @@
             @endif
         </section>
 
+        @include('knowledge.ticket-status', ['sectionRole' => 'customer'])
         <div class="ticket-detail-layout">
             <div class="ticket-detail-main-column">
                 <section class="role-card ticket-information-card">

@@ -120,3 +120,13 @@ Dùng fake provider cho test tự động; đợt đánh giá API thật riêng 
 ## 9. Thiết kế chi tiết liên quan
 
 Đối chiếu [bảng quyết định nghiệp vụ](11_QUY_TAC_NGHIEP_VU.md), [quyền duyệt và context](12_MA_TRAN_PHAN_QUYEN.md), [nguồn dữ liệu](14_TU_DIEN_DU_LIEU.md) và [tình huống/eval](15_TINH_HUONG_VA_UAT.md). Các tình huống SC còn DRAFT không phải cẩm nang được phép phát cho người dùng.
+
+## KB-01 · Truy xuất hướng dẫn
+
+Kiểm tra lại KB-03 trong phòng có nhiều thiết bị. Chat ưu tiên tên máy cụ thể, đối chiếu cả ranh giới mã máy và hỗ trợ tiếng Việt không dấu. Nếu chưa có tên máy, chỉ liên kết hướng dẫn khi triệu chứng nêu một danh mục xác định và phòng có đúng một máy đang hoạt động thuộc danh mục đó. Tên trùng với tên danh mục chưa đủ để phân biệt hai máy. Số lượng bài đã duyệt không quyết định việc chọn máy. Không thay đổi thiết bị đã gắn trên phiếu.
+
+Tra cứu chuẩn hóa tiếng Việt, so khớp từ trong tiêu đề và điều kiện sau khi lọc phạm vi. Bằng chứng thành công tại đúng thiết bị và phòng được ưu tiên. Chỉ dùng bài cùng danh mục và cơ sở cho thiết bị tương tự khi quản trị đã duyệt khả năng áp dụng chung.
+
+Khi người dùng chọn Tìm bằng AI, máy chủ gửi triệu chứng đã lọc và tối đa 20 ứng viên có tiêu đề, điều kiện, mã và số lần thành công tại thiết bị. Bỏ qua cách đã thất bại hoặc không làm được trong hai giờ gần đây. Provider chỉ chọn ID trong tập này hoặc 0. Máy chủ kiểm tra lại trước khi hiển thị, bắt đầu và ghi kết quả. Không phát bước mới từ văn bản mô hình. Khi phòng đã được xác nhận và xác định được thiết bị, chat có thể dùng tiêu đề, điều kiện và phạm vi để dẫn đến bài đã duyệt. Nội dung bước trong Kho lấy nguyên văn từ phiên bản được duyệt.
+
+Khi biên tập, quản trị chủ động yêu cầu AI viết lại các bước, không tự gọi khi đóng phiếu. Provider OpenAI hoặc Ollama theo cấu hình Helpdesk. Không ghi đè các bước nếu phản hồi lỗi hoặc khác số lượng bước. Bộ lọc mẫu chỉ hỗ trợ phát hiện một số thông tin cá nhân và rủi ro. Cần kiểm tra thủ công trước khi gửi cho provider và trước khi xuất bản. Chưa đánh giá an toàn với model thật.

@@ -50,7 +50,8 @@ class TicketProgressNoteViewTest extends TestCase
         $result = "Đã thay dây <HDMI>.\nKiểm tra hình ảnh ổn định.";
         Sanctum::actingAs($staff);
         $this->postJson($update, [
-            'status' => 'in_progress', 'note' => $result,
+            'status' => 'in_progress', 'knowledge_steps' => 'Đã thay dây <HDMI>.',
+            'knowledge_check' => 'Kiểm tra hình ảnh ổn định.',
             'attachments' => [UploadedFile::fake()->image('repair.png')],
         ])->assertOk()->assertJsonPath('data.status', 'resolved')->assertJsonPath('data.resolution_note', $result);
 

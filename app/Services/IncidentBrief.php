@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
 use App\Models\Room;
@@ -26,16 +27,13 @@ final class IncidentBrief
             || blank($draft['title']) || blank($draft['description'])) {
             return null;
         }
-        $category = $draft['category_id'] ?? null;
-        $categoryId = is_int($category) || (is_string($category) && ctype_digit($category))
-            ? (int) $category : null;
         $code = is_string($draft['room_code'] ?? null) ? trim($draft['room_code']) : '';
         $clean = [
             'title' => mb_substr(trim($draft['title']), 0, 180),
             'description' => mb_substr(trim($draft['description']), 0, 5000),
-            'category_id' => in_array($categoryId, array_column($categories, 'id'), true) ? $categoryId : null,
             'room_code' => $code !== '' && mb_strlen($code) <= 80 ? $code : null,
         ];
+        $clean['category_id'] = IncidentCategory::resolve($clean + $draft, array_column($categories, 'name', 'id'));
         $summary = self::summary($clean + ['summary' => $draft['summary'] ?? null]);
         if ($summary !== null) {
             $clean['summary'] = $summary;
@@ -105,6 +103,7 @@ final class IncidentBrief
             $rows->push((clone $scope)->oldest('id')->first(['id', 'body', 'metadata']));
         }
         $notes = [];
+        $correction = null;
         foreach ($rows->sortBy('id') as $row) {
             $line = AssistantLocation::reportLine((string) $row->body);
             if ($line === '' || preg_match('/^(?:xác nhận|đúng) phòng\b|mật khẩu|password|\botp\b|mã xác (?:thực|minh)|@|(?:\d[ .-]?){9,}/iu', $line)
@@ -122,6 +121,9 @@ final class IncidentBrief
             }
             if ($line !== '' && ! str_contains($draft['description'] ?? '', $line)) {
                 $notes[$line] = $line;
+                if (! $draft) {
+                    $correction = AssistantContext::replacement($line) ?? $correction;
+                }
             }
         }
         if ($notes) {
@@ -135,7 +137,16 @@ final class IncidentBrief
                 unset($draft['summary']);
             } else {
                 $draft['description'] = mb_substr($supplement, 0, 5000);
+                if ($correction !== null) {
+                    $draft['title'] = mb_substr($correction, 0, 180);
+                }
             }
+        }
+
+        if ($draft) {
+            // Voice, historical drafts and model-free reports all pass this point.
+            // Repeat at approval so deleted categories cannot keep a stale summary.
+            $draft['category_id'] = IncidentCategory::resolve($draft, Category::pluck('name', 'id')->all());
         }
 
         return $draft;
@@ -299,16 +310,19 @@ final class IncidentBrief
             return [];
         }
 
-        // A computer can have a LAN fault. Resolve ambiguity only after matching
-        // both the device context and the reported symptom.
-        $context = self::normalize((string) $ticket->equipment_label).' '.$source;
+        // Checks may span several lines and mention a different device.
+        // Keep later updates and use the full text for exclusions and LAN checks.
+        $issue = preg_replace('/^\h*Đã thử và kết quả\h*:.*?(?=^Cập nhật của người báo\b|\z)/imsu', '', $report);
+        $problem = $issue === $report ? $source : self::normalize($ticket->title."\n".$issue);
+        $equipment = self::normalize((string) $ticket->equipment_label);
         $kit = null;
         foreach (config('incident_tools', []) as $family) {
-            if (! isset($family['device']) || ! preg_match($family['device'], $context)) {
+            $evidence = ($family['issue_only'] ?? false) ? $problem : $source;
+            if (! isset($family['device']) || ! preg_match($family['device'], $equipment.' '.$evidence)) {
                 continue;
             }
             foreach ($family['rules'] as $rule) {
-                if (! preg_match($rule['symptom'], $source)
+                if (! preg_match($rule['symptom'], $evidence)
                     || (isset($rule['exclude']) && preg_match($rule['exclude'], $source))) {
                     continue;
                 }

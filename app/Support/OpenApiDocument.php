@@ -232,7 +232,7 @@ class OpenApiDocument
             'TicketController@store' => 'Giáo viên được ưu tiên high. Nếu phòng/danh mục đã có phiếu đang xử lý, trả 200 và ticket_number thay vì tạo trùng.',
             'TicketController@updateReport' => 'Chỉ người báo staff/student/teacher và chỉ khi trạng thái new. Dùng POST multipart khi gửi ảnh.',
             'TicketController@assign' => 'Bắt buộc chọn nhân viên, ngày giờ xử lý và nhập ghi chú phân công. Nhân viên phải có chuyên môn phù hợp. scheduled_at phải ở tương lai; gửi schedule_id khi sửa lịch. Lịch ngày đã qua chỉ được xem.',
-            'TicketController@staffUpdate' => 'Cần xác nhận lịch trước. Trạng thái resolved cần ảnh minh chứng; dùng POST multipart để gửi ảnh.',
+            'TicketController@staffUpdate' => 'Xác nhận lịch trước khi cập nhật. Bắt đầu hoặc lưu tiến độ cần note. Khi đang xử lý, dùng POST multipart để gửi cách sửa, kết quả kiểm tra và ảnh. Có ảnh thì áp dụng điều kiện hoàn thành kể cả khi gửi in_progress.',
             'TicketController@close' => 'Chỉ duyệt phiếu resolved có ảnh sửa chữa và lịch đã được nhân viên xác nhận.',
             'TicketController@reject' => 'Từ chối phiếu spam/không hợp lệ chưa bắt đầu xử lý; bắt buộc có reason và note.',
             'TicketController@reopen' => 'Chỉ phiếu resolved/closed. Bắt buộc ghi lý do; ảnh sửa chữa cũ sẽ được xóa để gửi kết quả mới.',
@@ -338,7 +338,7 @@ class OpenApiDocument
             'TicketController@assign' => [['staff_id' => $this->id(), 'scheduled_at' => ['type' => 'string', 'format' => 'date-time'], 'schedule_id' => $this->id(), 'note' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 2000]], ['staff_id', 'scheduled_at', 'note']],
             'TicketController@cancelSchedule', 'TicketController@close' => [['note' => ['type' => 'string']], []],
             'TicketController@reopen' => [['note' => $this->string('Vui lòng kiểm tra lại kết quả sửa chữa.')], ['note']],
-            'TicketController@staffUpdate' => [['status' => $this->enum(['in_progress', 'resolved']), 'note' => $this->string('Đã kiểm tra và cập nhật tiến độ.')], ['status', 'note']],
+            'TicketController@staffUpdate' => [['status' => $this->enum(['in_progress']), 'note' => $this->string('Đang kiểm tra thiết bị.') + ['maxLength' => 3000]], ['status', 'note']],
             'UserController@createStaff' => [$staff, ['name', 'email', 'password', 'category_ids']],
             'UserController@createTeamAccount' => [$staff + ['role' => $this->enum(['admin', 'staff'])], ['name', 'email', 'password', 'role']],
             'UserController@updateStaff' => [array_diff_key($staff, ['email' => true]), ['name', 'category_ids']],
@@ -363,7 +363,20 @@ class OpenApiDocument
                     'description' => '0: giữ ảnh nếu không chọn ảnh mới; 1: xóa toàn bộ ảnh báo cáo. Chọn ảnh mới sẽ thay bộ ảnh cũ.',
                 ];
             }
-            $content = ['multipart/form-data' => ['schema' => $this->object($formProperties, $required)]] + $content;
+            $formSchema = $this->object($formProperties, $required);
+            if ($action === 'TicketController@staffUpdate') {
+                $formProperties['status'] = $this->enum(['in_progress', 'resolved']);
+                $formProperties['equipment_id'] = $this->id() + ['description' => 'Chọn nếu đã xác định đúng thiết bị.'];
+                $formProperties['knowledge_steps'] = $this->string('Chọn lại Wi-Fi cho máy in.') + ['minLength' => 6, 'maxLength' => 2000];
+                $formProperties['knowledge_check'] = $this->string('In được trang thử.') + ['minLength' => 5, 'maxLength' => 240];
+                $formProperties['attachments[]']['minItems'] = 1;
+                $formSchema = $this->object($formProperties, ['status']);
+                $formSchema['oneOf'] = [
+                    ['properties' => ['status' => $this->enum(['in_progress'])], 'required' => ['note'], 'not' => ['required' => ['attachments[]']]],
+                    ['required' => ['knowledge_steps', 'knowledge_check', 'attachments[]']],
+                ];
+            }
+            $content = ['multipart/form-data' => ['schema' => $formSchema]] + $content;
         }
         return ['required' => (bool) $required, 'content' => $content];
     }

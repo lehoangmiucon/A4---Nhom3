@@ -66,7 +66,11 @@ class SwaggerDocumentationTest extends TestCase
         $paths = $this->get('/api')->assertOk()->viewData('spec')['paths'];
         $upload = $paths['/staff/tickets/{ticket}/status']['post']['requestBody']['content']['multipart/form-data']['schema'];
         $this->assertSame('binary', $upload['properties']['attachments[]']['items']['format']);
-        $this->assertContains('note', $upload['required']);
+        $this->assertSame(['status'], $upload['required']);
+        $this->assertContains('note', $upload['oneOf'][0]['required']);
+        $this->assertSame(['knowledge_steps', 'knowledge_check', 'attachments[]'], $upload['oneOf'][1]['required']);
+        $this->assertSame(2000, $upload['properties']['knowledge_steps']['maxLength']);
+        $this->assertSame(240, $upload['properties']['knowledge_check']['maxLength']);
         $this->assertArrayNotHasKey('multipart/form-data', $paths['/staff/tickets/{ticket}/status']['patch']['requestBody']['content']);
         $this->assertSame('binary', $paths['/account/profile']['post']['requestBody']['content']['multipart/form-data']['schema']['properties']['avatar']['format']);
         $this->assertContains('password_confirmation', $paths['/auth/register']['post']['requestBody']['content']['application/json']['schema']['required']);

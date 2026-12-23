@@ -68,6 +68,9 @@ $assignmentScheduledAt = $overdueInProgress
         <p><a class="ticket-code" href="incidents">{{ $ticket->ticket_number }}</a> <span class="status-badge ticket-status ticket-status-{{ str_replace('_', '-', $ticket->status) }}">{{ $statusLabels[$ticket->status] ?? $ticket->status }}</span></p>
     </div>
     <div class="title-actions">
+        @if(isset($knowledgeSource) && $currentUser->canAccessPermission('knowledge.review'))
+            <a class="button button-secondary" href="{{ url('/admin/pages/knowledge').'?review='.$knowledgeSource->id }}">Kho tri thức · {{ $knowledgeSource->statusLabel() }} →</a>
+        @endif
         <a class="button button-secondary" href="incidents"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Danh sách phiếu</a>
         @if(in_array($ticket->status, ['new', 'reopened', 'assigned'], true))
         <a class="button button-danger" href="#reject-ticket-panel"><i class="fa-solid fa-ban" aria-hidden="true"></i> Từ chối phiếu</a>

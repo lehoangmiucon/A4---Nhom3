@@ -4,6 +4,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <script>window.HELPDESK_CONFIG={apiEnabled:true,appUrl:@json(url('/')),apiBase:"/api"};</script>
     <meta charset="utf-8">
+    <link rel="stylesheet" href="{{ url('/shared/css/knowledge-ticket.css?v=kb03') }}">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Chi tiết phiếu {{ $ticket->ticket_number }} · Helpdesk</title>
     @include('shared.favicon')
@@ -36,6 +37,9 @@
                 <a class="staff-ticket-back" href="index">← Danh sách công việc</a>
                 <span class="role-kicker">CHI TIẾT PHIẾU · {{ $ticket->ticket_number }}</span>
                 <h1>{{ $ticket->title }}</h1>
+                @if($ticket->room && $currentUser->role === 'staff')
+                    <a class="staff-ticket-back" href="{{ url('/staff/knowledge').'?ticket='.$ticket->id }}">Tra cứu cách khắc phục tại {{ $ticket->room->code }} →</a>
+                @endif
                 <p>{{ $ticket->room?->building?->name ?? $ticket->building_label ?? 'Chưa có khu nhà' }} · {{ $ticket->room?->name ?? $ticket->room_label ?? 'Chưa có phòng' }} · Người báo: {{ $ticket->reporter?->name ?? $ticket->reporter_name }} · {{ $ticket->created_at->setTimezone(\App\Support\VietnamTime::ZONE)->format('d/m/Y H:i') }}</p>
             </div>
         </section>
@@ -109,29 +113,50 @@
                         <div class="staff-ticket-section-heading">
                             <div><span class="role-kicker">CẬP NHẬT CÔNG VIỆC</span><h2>{{ $ticket->status === 'in_progress' ? 'Ghi nhận kết quả xử lý' : 'Bắt đầu xử lý sự cố' }}</h2></div>
                         </div>
-                        @if($ticket->status !== 'in_progress')
-                            <p class="staff-ticket-next-step"><span aria-hidden="true">i</span><span>Phiếu đang được tiếp nhận. Hãy bắt đầu xử lý trước; sau khi chuyển sang “Đang xử lý”, bạn mới có thể gửi kết quả và ảnh minh chứng.</span></p>
+                        @if($ticket->status === 'in_progress')
+                            <p class="staff-ticket-next-step"><span aria-hidden="true">i</span><span>Ghi cách sửa và kết quả kiểm tra để quản lý xác nhận hoàn thành. @if($ticket->campus_id && $ticket->room_id && $ticket->category_id)Hướng dẫn chỉ hiện trong Kho tri thức sau khi được duyệt.@endif</span></p>
+                            <form class="role-form" action="#" method="post" enctype="multipart/form-data" data-api-endpoint="/api/staff/tickets/{id}/status" data-custom-validation="staff-complete" data-auto-dismiss="false">
+                                <input type="hidden" name="status" value="resolved">
+                                @include('knowledge.repair-fields', ['forCompletion' => true])
+                                <div class="role-field staff-repair-upload">
+                                    <label for="evidence">Ảnh minh chứng sau sửa chữa <span aria-hidden="true">*</span></label>
+                                    <input id="evidence" name="attachments[]" required multiple type="file" accept="image/*" aria-describedby="repair-upload-help">
+                                    <small class="staff-ticket-help" id="repair-upload-help">Chọn từ 1 đến 5 ảnh, mỗi ảnh tối đa 5 MB.</small>
+                                    <div class="repair-image-preview" id="repair-image-preview" aria-live="polite" hidden></div>
+                                </div>
+                                <button class="role-button" type="submit">Gửi kết quả hoàn thành</button>
+                                <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
+                            </form>
+                            <details class="staff-progress-only">
+                                <summary>Chưa sửa xong? Ghi tiến độ</summary>
                         @else
-                            <p class="staff-ticket-next-step"><span aria-hidden="true">i</span><span>Thêm ảnh minh chứng sau sửa chữa rồi bấm “Lưu tiến độ” để gửi quản lý xác nhận hoàn thành.</span></p>
+                            <p class="staff-ticket-next-step"><span aria-hidden="true">i</span><span>Ghi tình trạng ban đầu. Bạn sẽ gửi cách khắc phục và ảnh khi sửa xong.</span></p>
                         @endif
-                        <form class="role-form" action="#" method="post" enctype="multipart/form-data" data-api-endpoint="/api/staff/tickets/{id}/status" data-custom-validation="staff-progress" data-success-message="Đã gửi cập nhật xử lý.">
-                            <div class="role-field"><label for="progress">Ghi chú tiến độ <span aria-hidden="true">*</span></label><textarea id="progress" name="note" maxlength="3000" aria-describedby="progress-error" placeholder="Mô tả các bước đã thực hiện..."></textarea><p class="staff-inline-validation" id="progress-error" data-note-error role="alert" hidden></p></div>
-                            <div class="role-field staff-repair-upload">
-                                <label for="evidence"><i class="fa-regular fa-images" aria-hidden="true"></i> Ảnh minh chứng sau sửa chữa</label>
-                                <input id="evidence" name="attachments[]" multiple type="file" accept="image/*" aria-describedby="repair-upload-help">
-                                <small class="staff-ticket-help" id="repair-upload-help">Chọn tối đa 5 ảnh, mỗi ảnh không quá 5 MB. Bấm vào ảnh thu nhỏ để xem rõ.</small>
-                                <div class="repair-image-preview" id="repair-image-preview" aria-live="polite" hidden></div>
+                        <form class="role-form" action="#" method="post" data-api-endpoint="/api/staff/tickets/{id}/status" data-custom-validation="staff-progress" data-auto-dismiss="false" data-success-message="Đã gửi cập nhật xử lý.">
+                            <input type="hidden" name="status" value="in_progress">
+                            <div class="role-field">
+                                <label for="progress">Ghi chú tiến độ <span aria-hidden="true">*</span></label>
+                                <textarea id="progress" name="note" required maxlength="3000" aria-describedby="progress-error" placeholder="Bạn đang kiểm tra hoặc xử lý việc gì?"></textarea>
+                                <p class="staff-inline-validation" id="progress-error" data-note-error role="alert" hidden></p>
                             </div>
-                            <input id="status" type="hidden" name="status" value="in_progress">
-                            <button class="role-button" type="submit" data-submit-progress>{{ $ticket->status === 'in_progress' ? 'Lưu tiến độ' : 'Bắt đầu xử lý' }}</button>
+                            <button class="role-button" type="submit">{{ $ticket->status === 'in_progress' ? 'Lưu tiến độ' : 'Bắt đầu xử lý' }}</button>
                             <p class="api-feedback" data-api-feedback role="status" aria-live="polite" hidden></p>
-                            <span class="role-form-note">Cập nhật sẽ được lưu vào lịch sử phiếu.</span>
                         </form>
+                        @if($ticket->status === 'in_progress')
+                            </details>
+                        @endif
                     </section>
-                @elseif($ticket->status === 'resolved')
-                    <section class="role-card staff-ticket-card staff-ticket-readonly-note"><strong>Đã gửi kết quả xử lý</strong><p>Phiếu đang chờ quản lý kiểm tra và xác nhận.</p></section>
-                @elseif($ticket->status === 'closed')
-                    <section class="role-card staff-ticket-card staff-ticket-readonly-note"><strong>Phiếu đã đóng</strong><p>Quản lý đã xác nhận hoàn thành phiếu này.</p></section>
+                @elseif(in_array($ticket->status, ['resolved', 'closed'], true))
+                    <section class="role-card staff-ticket-card staff-ticket-readonly-note">
+                        <strong>{{ $ticket->status === 'resolved' ? 'Đã gửi kết quả xử lý' : 'Phiếu đã đóng' }}</strong>
+                        <p>{{ $ticket->status === 'resolved' ? 'Phiếu đang chờ quản lý kiểm tra và xác nhận.' : 'Quản lý đã xác nhận hoàn thành phiếu này.' }}</p>
+                        @if($ticket->assigned_to_id == $currentUser->id && filled($ticket->resolution_note))
+                            <p class="staff-repair-result">{{ $ticket->resolution_note }}</p>
+                        @endif
+                    </section>
+                    @if($ticket->status === 'closed')
+                        @include('knowledge.ticket-status', ['sectionRole' => 'staff'])
+                    @endif
                 @endif
             </div>
 
@@ -155,7 +180,7 @@
         <footer class="role-footer">Helpdesk trường học <span>·</span> Chi tiết công việc kỹ thuật</footer>
     </main>
 </div>
-<script src="assets/js/staff.js?v=20261106-cleanup1"></script>
+<script src="assets/js/staff.js?v=20261223-kb03"></script>
 <script src="assets/js/repair-attachments.js?v=20261104-preview2"></script>
 <script src="../admin/assets/js/image-lightbox.js?v=20261104-lightbox1"></script>
 </body>

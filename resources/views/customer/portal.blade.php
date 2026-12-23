@@ -93,23 +93,28 @@
                 </section>
 
                 <div class="form-section-title report-section-spaced"><span>2</span><div><strong>Nội dung sự cố</strong><small>Chọn đúng danh mục và mô tả rõ dấu hiệu gặp phải.</small></div></div>
+                @if(!empty($knowledgeDraft))
+                    <input type="hidden" name="equipment_id" value="{{ $knowledgeDraft['device']->id }}" data-knowledge-room="{{ $knowledgeDraft['device']->room_id }}" data-knowledge-category="{{ $knowledgeDraft['device']->category_id }}">
+                    <p>Thông tin từ Kho tri thức · {{ $knowledgeDraft['device']->name }}. Hãy kiểm tra nội dung trước khi gửi.</p>
+                @endif
                 <div class="report-fields report-issue-fields">
                     <div class="report-field report-field-wide">
                         <label for="category_id">Danh mục sự cố <b>*</b></label>
-                        <select id="category_id" name="category_id" required>
+                        <select id="category_id" name="category_id" required aria-describedby="category-hint">
                             <option value="">Chọn danh mục lỗi</option>
                             @foreach($categories as $category)
-                                <option value="{{ $category->id }}">{{ $category->name }}</option>
+                                <option value="{{ $category->id }}" @selected(($knowledgeDraft['device']->category_id ?? null) == $category->id)>{{ $category->name }}</option>
                             @endforeach
                         </select>
+                        <small id="category-hint" class="field-hint" role="status" hidden>Trợ lý chưa xác định được danh mục. Bạn chọn mục phù hợp trước khi gửi nhé.</small>
                     </div>
                     <div class="report-field report-field-wide">
                         <label for="title">Tiêu đề sự cố <b>*</b></label>
-                        <input id="title" name="title" maxlength="180" placeholder="Ví dụ: Máy chiếu không lên hình" required>
+                        <input id="title" name="title" maxlength="180" placeholder="Ví dụ: Máy chiếu không lên hình" value="{{ $knowledgeDraft['title'] ?? '' }}" required>
                     </div>
                     <div class="report-field report-field-wide">
                         <label for="description">Mô tả chi tiết <b>*</b></label>
-                        <textarea id="description" name="description" maxlength="5000" placeholder="Mô tả dấu hiệu lỗi, thời điểm phát sinh và thông tin giúp nhân viên kỹ thuật kiểm tra…" required></textarea>
+                        <textarea id="description" name="description" maxlength="5000" placeholder="Mô tả dấu hiệu lỗi, thời điểm phát sinh và thông tin giúp nhân viên kỹ thuật kiểm tra…" required>{{ $knowledgeDraft['description'] ?? '' }}</textarea>
                         <small class="field-hint">Không nhập mật khẩu hoặc thông tin cá nhân nhạy cảm.</small>
                     </div>
                     <div class="incident-brief incident-preview" id="incident-preview" hidden>
@@ -147,7 +152,7 @@
 
         <footer class="report-footer">Helpdesk trường học <span>·</span> Hỗ trợ thiết bị và cơ sở vật chất</footer>
     </main>
-    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261222-fix') }}"></script>
+    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261223-kb') }}"></script>
     <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261104-preview1') }}"></script>
     <script src="{{ url('/admin/assets/js/api-client.js?v=20261222-forms') }}"></script>
 </body>

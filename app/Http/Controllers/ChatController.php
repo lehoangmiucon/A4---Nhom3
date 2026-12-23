@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Knowledge\KnowledgeChat;
+
 use App\Services\AiChatSessions;
 use App\Contracts\ChatAssistant;
 use App\Models\ChatMessage;
@@ -225,9 +227,19 @@ class ChatController extends Controller
 
     public function close(Request $request, Conversation $conversation): JsonResponse
     {
-        $status = $request->validate(['status' => ['required', 'in:RESOLVED,CANCELLED']])['status'];
-        DB::transaction(function () use ($request, $conversation, $status) {
+        $data = $request->validate([
+            'status' => ['required', 'in:RESOLVED,CANCELLED'],
+            'knowledge_message' => 'sometimes|integer|min:1|exclude_unless:status,RESOLVED',
+            'knowledge_device' => 'sometimes|integer|min:1|prohibits:knowledge_category',
+            'knowledge_category' => 'sometimes|integer|min:1',
+            'knowledge_line' => 'required_with:knowledge_message|integer|min:0',
+        ]);
+        $status = $data['status'];
+        DB::transaction(function () use ($request, $conversation, $status, $data) {
             $chat = AiChatSessions::lockActive($conversation->id, $request->user()->id);
+            if ($status === 'RESOLVED' && isset($data['knowledge_message'])) {
+                app(KnowledgeChat::class)->resolved($chat, $data);
+            }
             AiChatSessions::close($chat, $status);
         });
         return response()->json(['status' => $status]);
@@ -389,10 +401,14 @@ class ChatController extends Controller
         if ($context !== null) {
             $result += AssistantLocation::locationDisplay($context);
             $context['lookup'] = AssistantLocation::inquiry($body);
+            $knowledge = app(KnowledgeChat::class)->context($context, $body);
+            if (isset($knowledge['reference'])) {
+                $context['knowledge'] = $knowledge['reference'];
+            }
             $aiResult = $assistant->reply($request->user(), $conversation, $body, $context, $image);
             $reply = trim((string) ($aiResult['body'] ?? ''));
             if ($reply !== '') {
-                $assistantMessage = DB::transaction(function () use ($conversation, $reply, $aiResult, $request, $message) {
+                $assistantMessage = DB::transaction(function () use ($conversation, $reply, $aiResult, $request, $message, $knowledge) {
                     $chat = AiChatSessions::lockActive($conversation->id, $request->user()->id);
                     // A more recent Chat or Voice turn owns the next response.
                     if ($chat->messages()->where('id', '>', $message->id)->exists()) {
@@ -401,7 +417,8 @@ class ChatController extends Controller
                     $answer = $chat->messages()->create([
                         'sender_type' => 'assistant',
                         'body' => $reply,
-                        'metadata' => ['reply_to' => $message->id, ...($aiResult['metadata'] ?? [])],
+                        'metadata' => ['reply_to' => $message->id, ...($aiResult['metadata'] ?? []),
+                            ...(!empty($aiResult['metadata']['unavailable']) ? [] : app(KnowledgeChat::class)->metadata($knowledge, $reply))],
                     ]);
                     AiChatSessions::record($chat, '');
                     return $answer;

@@ -7,6 +7,7 @@
         @if($currentUser->canAccessPermission('work.dashboard.view'))<a class="{{ in_array($pagePath ?? '', ['index', 'ticket-detail'], true) ? 'current' : '' }}" href="index">Công việc</a>@endif
         @if($currentUser->canAccessPermission('work.schedule.view'))<a class="{{ ($pagePath ?? '') === 'schedule' ? 'current' : '' }}" href="schedule">Lịch của tôi</a>@endif
         <a href="{{ url('/customer/tickets') }}">Phiếu đã gửi</a>
+        <a class="{{ ($pagePath ?? '') === 'knowledge' ? 'current' : '' }}" href="{{ url('/staff/knowledge') }}">Kho tri thức</a>
         <a class="{{ request()->is('messages') ? 'current' : '' }}" href="#chat-widget-window" data-open-chat-widget aria-controls="chat-widget-window">Tin nhắn<span class="chat-nav-unread" data-chat-unread hidden></span></a>
         <a href="{{ url('/customer/portal') }}">Gửi sự cố</a>
         <a class="{{ ($pagePath ?? '') === 'notifications' ? 'current' : '' }}" href="notifications">Thông báo

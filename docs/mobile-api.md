@@ -97,14 +97,16 @@ Các alias /admin/tickets và /staff/tickets dùng chung bộ lọc này.
 | POST | /admin/tickets/{id}/assign | Bắt buộc staff_id, scheduled_at, note; gửi thêm schedule_id khi sửa lịch |
 | POST | /admin/schedules/{id}/cancel | Hủy lịch theo điều kiện nghiệp vụ hiện có |
 | POST | /staff/schedules/{id}/acknowledge | Xác nhận bằng id trong danh sách lịch |
-| PATCH / POST | /staff/tickets/{id}/status | note, status, attachments[] |
+| PATCH / POST | /staff/tickets/{id}/status | Bắt đầu hoặc ghi tiến độ với status=in_progress và note. Gửi kết quả bằng POST multipart với status=resolved, knowledge_steps, knowledge_check và attachments[]. |
 | POST | /admin/tickets/{id}/close | Duyệt hoàn thành, tùy chọn note |
 | POST | /admin/tickets/{id}/reopen | Bắt buộc note yêu cầu sửa lại |
 
 Lịch hỗ trợ from, to, staff_id (chỉ admin lọc người khác), category_id, ticket_status,
 status=scheduled|acknowledged|cancelled, include_cancelled=1, page, per_page.
 Mặc định ẩn lịch hủy; không còn giới hạn cứng 30 ngày trước.
-Nhân viên phải có chuyên môn phù hợp; xác nhận lịch rồi gửi ghi chú/ảnh sửa chữa; quản lý mới được đóng phiếu.
+Nhân viên phải có chuyên môn phù hợp và xác nhận lịch trước khi bắt đầu. Khi phiếu đang xử lý, nhập cách khắc phục ngay lúc hoàn thành. Gửi `knowledge_steps` từ 6 đến 2000 ký tự, mỗi bước một dòng, `knowledge_check` từ 5 đến 240 ký tự và 1–5 ảnh, tối đa 5 MB mỗi ảnh. Không cần lặp lại trong `note`. Có thể gửi `equipment_id` nếu xác định được đúng thiết bị còn hoạt động trong phòng và cùng danh mục. Ứng dụng Flutter giữ thiết bị đã gắn trên phiếu.
+
+Với phiếu đang xử lý, nếu ứng dụng cũ gửi `in_progress` cùng ảnh, máy chủ áp dụng cùng điều kiện hoàn thành. Thiếu dữ liệu trả 422, giữ nguyên trạng thái. Khi nâng cấp máy chủ cần cập nhật ứng dụng KTV. Chỉ người phụ trách và quản lý có quyền xem nội dung kết quả sửa chữa. Các danh sách phiếu của người báo, tổng quan cá nhân và lịch sử dành cho người báo không cung cấp thao tác nội bộ của lần hoàn thành.
 Ứng dụng dùng cùng quy tắc nghiệp vụ và quyền với website.
 
 ## Quản lý người dùng, đội ngũ, địa điểm

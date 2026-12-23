@@ -84,13 +84,8 @@
             const note = form.querySelector('[name="note"]');
             const error = form.querySelector("[data-note-error]");
             if (!note?.value.trim()) {
-                const selectedImages =
-                    form.querySelector('[name="attachments[]"]')?.files
-                        ?.length || 0;
                 if (error) {
-                    error.textContent = selectedImages
-                        ? `Bạn đã chọn ${selectedImages} ảnh minh chứng. Vui lòng nhập ghi chú tiến độ trước khi lưu.`
-                        : "Vui lòng nhập ghi chú tiến độ trước khi lưu.";
+                    error.textContent = "Vui lòng nhập ghi chú tiến độ trước khi lưu.";
                     error.hidden = false;
                 }
                 note?.setAttribute("aria-invalid", "true");
@@ -187,6 +182,11 @@
                     "Đã lưu thành công.",
             );
             if (form.dataset.resetOnSuccess === "true") form.reset();
+            // A progress note must not reload the separate, unfinished repair form.
+            if (form.closest(".staff-progress-only") && payload?.data?.status === "in_progress") {
+                form.reset();
+                return;
+            }
             if (
                 form.dataset.apiEndpoint.includes("/staff/tickets/") &&
                 payload?.data?.status === "resolved"
@@ -223,13 +223,6 @@
     });
 
     document.addEventListener("click", async (event) => {
-        const progressButton = event.target.closest("[data-submit-progress]");
-        if (progressButton) {
-            const form = progressButton.closest("form");
-            const status = form?.querySelector('[name="status"]');
-            if (status) status.value = "in_progress";
-        }
-
         const acknowledgeButton = event.target.closest(
             "[data-acknowledge-schedule]",
         );

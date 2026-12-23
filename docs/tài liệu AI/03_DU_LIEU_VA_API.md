@@ -245,6 +245,20 @@ Từ điển field/constraint: [14](14_TU_DIEN_DU_LIEU.md). Quy tắc xử lý v
 
 Hợp đồng mục này là baseline schema, Swagger mô tả phần đã triển khai. Trước mỗi endpoint mới: khóa field/enum/status/error, thêm contract test, triển khai rồi cập nhật trạng thái CURRENT_CODE. Không thêm trường response bằng cách trả toàn bộ model. Thay đổi breaking cần CR và phương án tương thích client; thêm field cũng phải kiểm tra consumer.
 
+## AI-CHAT-04 · Danh mục trên phiếu nháp (23/12/2026)
+
+CURRENT_CODE. Khi người báo cần kỹ thuật viên hoặc các bước xử lý chưa hiệu quả, Chat và Voice chuẩn bị nội dung để người báo kiểm tra. AI chọn ID theo thiết bị hoặc dịch vụ chính từ danh mục hiện hành. Không gọi thêm nhà cung cấp khi mở phiếu nháp.
+
+- GET `/api/chat/assistant/draft` vẫn trả ai_category_id dạng số nguyên hoặc null. Máy chủ đối chiếu lại danh mục khi đọc và khi duyệt tóm tắt, kể cả bản nháp cũ, ghi chú Voice và lời báo khi AI không có bản nháp. Ưu tiên trường Thiết bị, sau đó xét tiêu đề và vấn đề nếu thiếu trường này. Không chọn mục theo thứ tự danh sách. ID đã xóa bị loại. Nếu không thể phân biệt các mục và không có gợi ý thích hợp, trả null để người báo chọn. POST /customer/portal/chat dùng cùng quy tắc cho draft.category_id.
+- Người báo có thể thay lựa chọn. POST /api/tickets kiểm tra ID hiện hành, quyền, phòng và phiếu trùng như trước. Tóm tắt gắn với danh mục được gợi ý sẽ bị loại khi đổi sang mục khác. Mở bản nháp không tạo phiếu.
+- Migration 2026_12_23_120000_add_printer_issue_category thêm Máy in nếu chưa có Máy in hoặc Printer. Không sửa phiếu, không tự cấp chuyên môn. Rollback giữ danh mục vì có thể đã được sử dụng. Quản trị viên gán danh mục và cơ sở cho nhân viên có trách nhiệm xử lý. Không cần cấu hình ID trong môi trường.
+
+## AI-BRIEF-02 · Dụng cụ khi máy in mất kết nối (23/12/2026)
+
+CURRENT_CODE. Khi mở chi tiết phiếu, trang web và GET `/api/tickets/{id}` cùng tính danh sách `incident_brief.tools` theo dữ kiện đã lưu. Áp dụng cả phiếu cũ, phiếu thủ công và trạng thái chờ tiếp nhận. Quyền xem phiếu giữ nguyên.
+
+Máy in mất kết nối Wi-Fi hoặc không kết nối được với máy tính có thể nhận gợi ý laptop có Wi-Fi và cáp USB tương thích nếu máy in hỗ trợ. Cấu hình `issue_only` loại phần “Đã thử và kết quả” khi nhận diện thiết bị và triệu chứng của nhóm này. Vẫn xét cập nhật của người báo. Điều kiện loại trừ xét toàn bộ báo cáo, gồm cả kết quả đã in được và cảnh báo nguy hiểm. Các quy tắc LAN vẫn có thể dùng thông tin người báo đã kiểm tra dây. Không gọi thêm AI, không khẳng định máy in có cổng USB, không cần migration.
+
 ## AI-BRIEF-01 · Thông tin sự cố khi bàn giao (22/12/2026)
 
 CURRENT_CODE đã xác minh cột tickets.incident_summary trên MySQL local. Chưa xác minh gửi phiếu trên trình duyệt hay provider. Tóm tắt có cụm “khuyến nghị” hoặc “nguy cơ về điện” bị loại, giữ mô tả gốc. Liên quan AI-FR-008, AI-FR-014, AI-NFR-005, TC-012 và TC-021.
@@ -325,3 +339,34 @@ CURRENT_CODE trong workspace, chưa xác minh MySQL, giao diện và provider. P
 - POST /conversations/{id}/close nhận status RESOLVED hoặc CANCELLED. GET /assistant/draft nhận ai_conversation_id hoặc voice_session. Biểu mẫu chỉnh sửa gửi cùng định danh qua POST /api/tickets. Chỉ giao dịch tạo phiếu mới thành công mới gắn ticket_id và chuyển ESCALATED. Trùng phòng và danh mục trả thông báo trùng, phiên vẫn ACTIVE.
 - DELETE /conversations/{id} xóa vĩnh viễn phiên AI của chủ tài khoản. Với chat nhân viên vẫn chỉ ẩn. Scheduler kiểm tra mỗi 5 phút, chuyển ACTIVE quá AI_CHAT_SESSION_TIMEOUT_MINUTES (30) sang EXPIRED trừ khi còn cuộc gọi hợp lệ. Lúc 00:00 Asia/Ho_Chi_Minh, xóa phiên đóng đủ AI_CHAT_RETENTION_DAYS (30) tính từ closed_at, thư mục local chat/{id} và bản ghi con. Phiếu và ảnh chứng minh nằm ngoài phạm vi này.
 - Migration bổ sung title, status, channel, last_activity_at, closed_at và hai chỉ mục. Dùng lại ticket_id và suy ra hạn từ cấu hình. Hội thoại cũ giữ nguyên ID và tin nhắn, lấy thời điểm cập nhật làm mốc hoạt động. Không suy đoán ranh giới sự cố hoặc gán phiếu từ các cuộc gọi cũ có thể thuộc nhiều sự cố.
+
+## KB-01 · Hợp đồng web
+
+GET /customer/knowledge và /staff/knowledge lọc theo campus_id, room_id, equipment_id, q. GET /admin/pages/knowledge dành cho người duyệt. Các POST /knowledge/* sử dụng session, CSRF, account.active và kiểm tra quyền theo hành động. Phiếu nhận equipment_id tùy chọn, bước ghi nhận kết quả nhận thêm thông tin xác minh của KTV. Hướng dẫn là bản ghi bất biến sau duyệt. Mỗi lần thử thuộc một người và một thiết bị, giữ phiên bản đã phát. Thu hồi ngăn phát bước hoặc ghi thành công mới. Không dùng nội dung hội thoại hoặc phiếu làm chỉ mục công khai.
+
+### KB-01 · Dữ liệu và thao tác CURRENT_CODE
+
+- `knowledge_guides` lưu nguồn ticket hoặc chat, mã nguồn, phiên bản, cơ sở, phòng, thiết bị và danh mục tại thời điểm ghi nhận. Bản nháp có nội dung gốc đã lọc, tiêu đề, điều kiện, mảng bước, kết quả kiểm tra, phạm vi tương thích. Khi duyệt lưu người duyệt, thời điểm và dấu vân tay của cách xử lý. Ràng buộc duy nhất theo nguồn và phiên bản. Bản gộp lưu merged_into. Người dùng không được đọc bản gốc.
+- `knowledge_attempts` lưu người dùng, thiết bị, phòng, hướng dẫn và bản chụp nội dung. tried chỉ tăng khi người dùng xác nhận đã làm. Kết quả ongoing, success, failed hoặc skip. Không ghi thành công khi thoát. Người dùng chỉ xem và gửi kết quả của lần thử của mình.
+- POST `/api/staff/tickets/{id}/status` nhận kết quả của KTV theo KB-03 bên dưới. Đóng quá hạn không tạo nguồn. Mở lại phiếu sẽ thu hồi các phiên bản gắn với phiếu.
+- POST `/api/chat/conversations/{id}/close` với RESOLVED có thể nhận knowledge_message, knowledge_line (vị trí dòng tính từ 0, bỏ dòng trống), knowledge_device. Cả ba phải khớp câu trả lời cuối và phòng đã xác nhận của chủ phiên. Nếu không chọn thì chỉ đóng phiên. Phản hồi chat có thể có metadata.knowledge chứa room_id, devices, lines và cặp equipment_id, guide_id nếu có kết quả phù hợp.
+- POST `/knowledge/devices` nhận room_id, category_id, name. POST `/knowledge/devices/{id}/retire` ngừng dùng thiết bị, thu hồi hướng dẫn gắn với thiết bị. Đăng ký máy thay thế bằng ID mới.
+- POST `/knowledge/guides/{id}` nhận action. Các thao tác submit và publish nhận title, conditions, steps, verification, compatible. Publish cần safe và người khác người tạo nguồn. Return về draft và withdraw cần reason. Revise tạo bản nháp thay thế. Rewrite gọi provider hiện có, chỉ cập nhật bước của bản chưa duyệt sau khi kiểm tra dữ liệu. Bản thay thế chỉ có hiệu lực khi được duyệt.
+- POST `/knowledge/assist` nhận equipment_id, q. POST `/knowledge/attempts` nhận equipment_id, guide_id, confirmed. POST `/knowledge/attempts/{id}` nhận step tính từ 1, result là success, next, failed hoặc skip. Các form web trả redirect và thông báo. Sai quyền trả 403, nguồn ngoài phạm vi trả 404, bước hoặc trạng thái cũ trả 409, validation JSON trả 422.
+- GET `/customer/portal?knowledge_attempt={id}` tạo biểu mẫu xem trước từ các bước đã thử. POST `/api/tickets` nhận thêm equipment_id hợp lệ với phòng và loại đã chọn. Giữ quy tắc kiểm tra phiếu trùng hiện có.
+
+### KB-02 · Lưu kết quả thiếu dữ liệu, cập nhật KB-01
+
+- `knowledge_guides.equipment_id` cho phép null khi chưa xác định được thiết bị. Không suy ra thiết bị từ phòng hoặc tên danh mục. Hướng dẫn đã xuất bản luôn cần thiết bị còn hoạt động.
+- Với phiếu cũ đã gửi kết quả trước KB-03, quản lý xác nhận từ resolved sang closed vẫn giữ nguồn kể cả khi chỉ có ghi chú. Đủ dữ liệu thì sang in_review, còn thiếu sang needs_details. Đóng quá hạn không tạo nguồn thành công. Phiếu mở lại thu hồi các nguồn liên quan.
+- POST `/knowledge/guides/{id}/details` chỉ nhận ca needs_details. KTV phụ trách có thể thêm knowledge_steps, knowledge_check, equipment_id. Quản trị có knowledge.review chỉ xác nhận thiết bị có thực cùng cơ sở, phòng và danh mục. Mỗi lần lưu cần ít nhất một thay đổi. Máy chủ khóa phiếu và nguồn khi cập nhật. Kết quả ghi ở kho, không viết lại ghi chú hay trạng thái phiếu. Quyền sai trả 403, ngoài phạm vi 404, trạng thái đã đổi 409, validation 422 cho JSON.
+- Chat ở phòng đã xác nhận nhưng chưa có thiết bị có thể trả metadata.knowledge.categories. Khi đóng RESOLVED, gửi knowledge_category thay cho knowledge_device cùng knowledge_message và knowledge_line. Chỉ lưu đúng dòng mà chủ phiên xác nhận và danh mục máy chủ đã đề xuất. Liên kết thiết bị xong mới chuyển kiểm duyệt để bổ sung triệu chứng, điều kiện và cách kiểm tra. Đóng phiên không chọn bước không tạo nguồn.
+- Màn quản trị thêm state=needs_details. Màn tra cứu hiển thị riêng trạng thái ca đang chờ thuộc chính người báo hoặc KTV phụ trách, tách khỏi số hướng dẫn công khai. Không đưa needs_details vào tìm kiếm hướng dẫn hoặc RAG.
+
+### KB-03 · Hợp đồng gửi kết quả từ web và Flutter
+
+- Bắt đầu hoặc ghi tiến độ bằng `status=in_progress` và `note` từ 1 đến 3000 ký tự, không kèm ảnh. Cần lịch đã xác nhận. Chưa phát sinh bản ghi kho.
+- KTV phụ trách gửi POST multipart `/api/staff/tickets/{id}/status` khi phiếu đang ở `in_progress`. Chọn `status=resolved`, bắt buộc `knowledge_steps` 6–2000 ký tự, mỗi bước một dòng, `knowledge_check` 5–240 ký tự và 1–5 ảnh `attachments[]` tối đa 5 MB mỗi ảnh. Phiếu đang xử lý nhận ảnh kèm `in_progress` cũng áp dụng điều kiện hoàn thành. Thiếu dữ liệu, chỉ ghi trạng thái chung như “đã xong”, hoặc thiết bị sai phòng, sai loại, ngừng hoạt động sẽ trả 422. Kiểm tra cú pháp chỉ lọc được một số câu chung chung. Người duyệt chịu trách nhiệm đối chiếu nội dung.
+- Máy chủ ghép các bước và kết quả vào `resolution_note` và lịch sử. Không cần nhập lại `note`. Nếu gửi ghi chú riêng thì đính kèm vào cuối. Có đủ cơ sở, phòng và danh mục thì tạo nguồn `pending_ticket` cùng giao dịch. Phiếu cũ thiếu một trong ba trường vẫn giữ nội dung trong phiếu. Bỏ qua `equipment_id` để giữ thiết bị hợp lệ đã gắn, gửi rỗng khi chưa xác định. Không suy đoán máy.
+- Quản lý đóng phiếu có đủ thông tin thì nguồn chuyển sang `in_review`. Nếu chỉ thiếu máy, trạng thái dữ liệu `needs_details` hiển thị “Chờ xác nhận thiết bị”. Chỉ quản trị có `knowledge.review` xác nhận máy qua `/knowledge/guides/{id}/details`. KTV không sửa lại các bước đã đủ qua đường bổ sung này. Cách bổ sung của KB-02 vẫn dùng cho phiếu cũ thiếu thao tác hoặc kết quả kiểm tra.
+- Các API danh sách, chi tiết, lịch sử và tổng quan của người báo không trả nội dung kết quả kỹ thuật chưa biên tập. Xem thêm [hợp đồng di động](../mobile-api.md).

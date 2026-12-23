@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Knowledge\GuideSource;
+
 use App\Services\AiChatSessions;
 use App\Support\VietnamTime;
 use App\Models\Building;
@@ -56,6 +58,7 @@ class TicketController extends Controller
             'phone' => ['nullable', 'string', 'max:40'],
             'room_code' => ['required', 'string', 'max:80'],
             'ai_conversation_id' => ['nullable', 'integer', 'min:1', 'prohibits:voice_session'],
+            'equipment_id' => ['nullable', 'integer', 'min:1'],
             'incident_summary' => ['nullable', 'string', 'max:360'],
             'voice_session' => ['nullable', 'uuid'],
             'room_id' => ['nullable', 'integer', Rule::exists('rooms', 'id')],
@@ -106,6 +109,10 @@ class TicketController extends Controller
                 }
             }
             Room::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
+            if (isset($data['equipment_id']) && ! $room->equipment()->where('status', 'active')
+                ->where('category_id', $category->id)->whereKey($data['equipment_id'])->lockForUpdate()->first()) {
+                throw ValidationException::withMessages(['equipment_id' => 'Thiết bị không khớp phòng hoặc danh mục.']);
+            }
             $existingTicket = ($chat || in_array($request->user()->role, ['student', 'teacher'], true)) ? Ticket::query()
                 ->where('room_id', $room->id)
                 ->where('category_id', $category->id)
@@ -129,6 +136,7 @@ class TicketController extends Controller
                 'building_label' => $room->building?->name,
                 'category_id' => $category->id,
                 'equipment_label' => $category->name,
+                'equipment_id' => $data['equipment_id'] ?? null,
                 'title' => $data['title'],
                 'description' => $data['description'],
                 'incident_summary' => $chat && filled($data['incident_summary'] ?? null)
@@ -188,7 +196,11 @@ class TicketController extends Controller
             ->latest('updated_at')->orderByDesc('id');
         $this->scopeTickets($query, $request->user());
         $this->filteredTickets($request, $query);
-        return response()->json($query->paginate($request->integer('per_page', 15))->withQueryString());
+        $page = $query->paginate($request->integer('per_page', 15))->withQueryString();
+        if (! in_array($request->user()->role, ['admin', 'staff'], true)) {
+            $page->getCollection()->makeHidden('resolution_note');
+        }
+        return response()->json($page);
     }
 
     /** Return tickets reported by the signed-in user, including staff reports. */
@@ -226,7 +238,9 @@ class TicketController extends Controller
             })
             ->latest('updated_at')->orderByDesc('id');
 
-        return response()->json($query->paginate($filters['per_page'] ?? 15)->withQueryString());
+        $page = $query->paginate($filters['per_page'] ?? 15)->withQueryString();
+        $page->getCollection()->makeHidden('resolution_note');
+        return response()->json($page);
     }
 
     public function filterIncidents(Request $request): JsonResponse
@@ -441,11 +455,16 @@ class TicketController extends Controller
     {
         abort_unless($this->canView($request->user(), $ticket), 403, 'Bạn không có quyền xem phiếu này.');
         $relations = ['room.building:id,code,name', 'assignee:id,name', 'reporter:id,name,email,role,avatar_path', 'category:id,name,color', 'reportAttachments', 'logs.user:id,name'];
-        if (! in_array($request->user()->role, ['student', 'teacher'], true)) $relations[] = 'repairAttachments';
+        $canReview = $this->canViewRepair($request->user(), $ticket);
+        if ($canReview) $relations[] = 'repairAttachments';
         $ticket->load($relations);
+        if (! $canReview) {
+            $ticket->makeHidden('resolution_note');
+            $ticket->logs->where('to_status', 'resolved')->makeHidden('note');
+        }
         $data = $ticket->toArray();
         $data['incident_brief'] = IncidentBrief::forTicket($ticket);
-        $data['attachments'] = in_array($request->user()->role, ['student', 'teacher'], true)
+        $data['attachments'] = ! $canReview
             ? $ticket->reportAttachments->values()->toArray()
             : $ticket->reportAttachments->concat($ticket->repairAttachments)->values()->toArray();
         $data['assigned_staff'] = $ticket->assignee;
@@ -491,10 +510,11 @@ class TicketController extends Controller
     public function logs(Request $request, Ticket $ticket): JsonResponse
     {
         abort_unless($this->canView($request->user(), $ticket), 403, 'Bạn không có quyền xem lịch sử phiếu này.');
+        $canReview = $this->canViewRepair($request->user(), $ticket);
         $logs = $ticket->logs()->with('user:id,name')->get()->map(fn($log) => [
             'actor' => $log->user,
             'created_at' => $log->created_at,
-            'note' => $log->note,
+            'note' => ! $canReview && $log->to_status === 'resolved' ? null : $log->note,
         ]);
         return response()->json(['data' => $logs]);
     }
@@ -747,7 +767,10 @@ class TicketController extends Controller
         abort_unless($request->user()->canAccessPermission($request->user()->role === 'admin' ? 'ticket.assign' : 'work.ticket.update'), 403);
         $data = $request->validate([
             'status' => ['required', Rule::in(['in_progress', 'resolved'])],
-            'note' => ['required', 'string', 'max:3000'],
+            'equipment_id' => ['nullable', 'integer', 'min:1'],
+            'knowledge_steps' => ['nullable', 'string', 'max:2000'],
+            'knowledge_check' => ['nullable', 'string', 'max:240'],
+            'note' => ['nullable', 'string', 'max:3000'],
             'attachments' => ['nullable', 'array', 'max:5'],
             'attachments.*' => ['image', 'max:5120'],
         ]);
@@ -775,14 +798,40 @@ class TicketController extends Controller
             if (!$activeAcknowledgedSchedule) {
                 abort(422, 'Chưa thể cập nhật tiến độ: cần xác nhận lịch xử lý trước.');
             }
-            if ($targetStatus === 'resolved' && !$request->hasFile('attachments')) {
-                throw ValidationException::withMessages(['attachments' => 'Vui lòng tải ảnh minh chứng sau sửa chữa trước khi gửi quản lý xác nhận.']);
+            $note = $data['note'] ?? '';
+            if ($targetStatus === 'resolved') {
+                // Apply the same requirements to explicit completion and older clients sending evidence with progress.
+                $request->validate([
+                    'knowledge_steps' => ['required', 'min:6'],
+                    'knowledge_check' => ['required', 'min:5'],
+                    'attachments' => ['required', 'array', 'min:1'],
+                ], [
+                    'knowledge_steps.required' => 'Hãy mô tả cách bạn đã khắc phục sự cố.',
+                    'knowledge_steps.min' => 'Mô tả cách khắc phục bằng ít nhất 6 ký tự.',
+                    'knowledge_check.required' => 'Hãy ghi kết quả kiểm tra sau khi sửa.',
+                    'knowledge_check.min' => 'Ghi kết quả kiểm tra bằng ít nhất 5 ký tự.',
+                    'attachments.required' => 'Vui lòng tải ảnh minh chứng sau sửa chữa trước khi gửi quản lý xác nhận.',
+                ]);
+                GuideSource::validateRepair($data['knowledge_steps'], $data['knowledge_check']);
+                $repair = $data['knowledge_steps']."\n".$data['knowledge_check'];
+                if ($note === $repair) {
+                    unset($data['note']);
+                }
+                $note = trim($repair."\n".($data['note'] ?? ''));
+                // Older uncategorized tickets still retain the complete repair record in the ticket log.
+                if ($ticket->campus_id && $ticket->room_id && $ticket->category_id) {
+                    GuideSource::capture($ticket, $data, $request->user()->id);
+                }
+            } elseif (filled($data['knowledge_steps'] ?? null) || filled($data['knowledge_check'] ?? null)) {
+                throw ValidationException::withMessages(['attachments' => 'Thêm ảnh minh chứng để lưu các bước cùng kết quả hoàn thành.']);
+            } elseif (blank($note)) {
+                throw ValidationException::withMessages(['note' => 'Vui lòng nhập ghi chú tiến độ trước khi lưu.']);
             }
 
             $previous = $ticket->status;
             $ticket->update([
                 'status' => $targetStatus,
-                'resolution_note' => $targetStatus === 'resolved' ? $data['note'] : $ticket->resolution_note,
+                'resolution_note' => $targetStatus === 'resolved' ? $note : $ticket->resolution_note,
                 'resolved_at' => $targetStatus === 'resolved' ? now() : null,
             ]);
             TicketLog::create([
@@ -790,7 +839,7 @@ class TicketController extends Controller
                 'user_id' => $request->user()->id,
                 'from_status' => $previous,
                 'to_status' => $targetStatus,
-                'note' => $data['note'],
+                'note' => $note,
             ]);
             foreach ($request->file('attachments', []) as $file) {
                 $path = ImageStorage::attachment($file, $ticket, 'repair');
@@ -807,7 +856,7 @@ class TicketController extends Controller
 
         $message = $targetStatus === 'resolved'
             ? 'Nhân viên đã gửi kết quả xử lý, đang chờ quản lý xác nhận.'
-            : 'Nhân viên đã bắt đầu xử lý phiếu.';
+            : 'Nhân viên đã cập nhật tiến độ xử lý phiếu.';
         $payload = [
             'ticket_id' => $ticket->id,
             'ticket_number' => $ticket->ticket_number,
@@ -849,6 +898,9 @@ class TicketController extends Controller
             $data = $request->validate(['note' => [$closingOverdueWork ? 'required' : 'nullable', 'string', 'max:2000']]);
             $closeNote = $data['note'] ?? 'Quản lý đã xác nhận kết quả.';
             $this->transition($request, $ticket, 'closed', $closeNote);
+            if (! $closingOverdueWork) {
+                GuideSource::ticketChanged($ticket, false);
+            }
             return [$ticket, $closingOverdueWork, $closeNote];
         });
         $message = $closingOverdueWork
@@ -944,6 +996,7 @@ class TicketController extends Controller
                 'rejection_note' => null,
             ] : []);
             $lockedTicket->repairAttachments()->delete();
+            GuideSource::ticketChanged($lockedTicket, true);
         });
         if ($oldRepairPaths !== []) {
             Storage::disk('repair-evidence')->delete($oldRepairPaths);
@@ -996,11 +1049,15 @@ class TicketController extends Controller
         else $query->where('reporter_id', $user?->id ?? 0);
     }
 
+    private function canViewRepair(User $user, Ticket $ticket): bool
+    {
+        return ($user->role === 'admin' && $user->canAccessPermission('ticket.view'))
+            || ($user->role === 'staff' && $user->canAccessPermission('work.ticket.view') && $ticket->assigned_to_id === $user->id);
+    }
+
     private function canView(?User $user, Ticket $ticket): bool
     {
-        return $user && (($user->role === 'admin' && $user->canAccessPermission('ticket.view'))
-            || ($user->role === 'staff' && $user->canAccessPermission('work.ticket.view') && $ticket->assigned_to_id === $user->id)
-            || $ticket->reporter_id === $user->id);
+        return $user && ($ticket->reporter_id === $user->id || $this->canViewRepair($user, $ticket));
     }
 
     private function priority(string $label): string

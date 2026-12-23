@@ -83,6 +83,11 @@ class Ticket extends Model
         return $this->belongsTo(Category::class);
     }
 
+    public function knowledgeSources(): HasMany
+    {
+        return $this->hasMany(KnowledgeGuide::class, 'source_id')->where('source', 'ticket');
+    }
+
     public function logs(): HasMany
     {
         return $this->hasMany(TicketLog::class)->latest();

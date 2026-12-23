@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\UiController;
+use App\Http\Controllers\KnowledgeController;
 use App\Models\Room;
 use App\Models\Category;
 use App\Models\Campus;
@@ -36,6 +37,15 @@ Route::post('/mobile/voice-session', [\App\Http\Controllers\MobileVoiceSessionCo
     ->name('mobile.voice-session');
 
 Route::middleware(['auth', 'account.active'])->group(function () {
+    Route::prefix('knowledge')->middleware('role:admin,staff,teacher,student')->group(function () {
+        Route::post('devices', [KnowledgeController::class, 'register']);
+        Route::post('devices/{id}/retire', [KnowledgeController::class, 'retire'])->whereNumber('id');
+        Route::post('guides/{id}', [KnowledgeController::class, 'review'])->whereNumber('id')->middleware('throttle:20,1,kb-review');
+        Route::post('guides/{id}/details', [KnowledgeController::class, 'details'])->whereNumber('id');
+        Route::post('attempts', [KnowledgeController::class, 'start'])->middleware('throttle:30,1,kb-start');
+        Route::post('attempts/{id}', [KnowledgeController::class, 'result'])->whereNumber('id');
+        Route::post('assist', [KnowledgeController::class, 'assist'])->middleware('throttle:8,1,kb-assist');
+    });
     Route::get('/mobile/voice', [\App\Http\Controllers\MobileVoiceSessionController::class, 'show'])
         ->name('mobile.voice');
     Route::get('/messages', function (Request $request) {
@@ -215,6 +225,7 @@ Route::get('/customer/{path?}', function (Request $request, ?string $path = null
             return redirect(url($request->user()->role === 'staff' ? '/staff/index' : '/admin/index'));
         }
         return response()->view('customer.portal', [
+            'knowledgeDraft' => app(\App\Services\Knowledge\KnowledgeCatalog::class)->draft($request),
             'categories' => Category::orderBy('name')->get(),
             'currentUser' => $request->user(),
             'pagePath' => 'portal',
