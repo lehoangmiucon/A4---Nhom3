@@ -17,7 +17,7 @@ export function makeBrief(args) {
     };
 }
 
-export function openDraft(root, call) {
+export function openDraft(root, call, navigate = url => window.open(url, '_blank', 'noopener')) {
     const params = new URLSearchParams({ voice_session: call.session });
     // Never substitute a previous room if the final update did not sync.
     params.set('expected_room_id', call.roomId ?? '');
@@ -30,5 +30,5 @@ export function openDraft(root, call) {
         params.set('ai_description', description.slice(0, 5000));
         params.set('ai_category_id', brief.category_id || '');
     }
-    window.open(root + '/customer/portal#' + params, '_blank', 'noopener');
+    navigate(root + '/customer/portal#' + params);
 }

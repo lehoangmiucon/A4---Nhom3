@@ -59,7 +59,7 @@
     let sendingMessage = false;
     let startingAssistantConversation = false;
     let voice, retryMessage;
-    const voiceModule = new URL('./voice/index.js?v=20261222-fix', document.currentScript?.src || location.href);
+    const voiceModule = new URL('./voice/index.js?v=20261223-native-report', document.currentScript?.src || location.href);
 
     const clearImagePreview = () => {
         if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -656,6 +656,10 @@
     });
 
     const canReport = ['student', 'teacher', 'staff'].includes(currentUserRole);
+    const openReport = url => {
+        if (config.mobileVoice) window.location.assign(url);
+        else window.open(url, '_blank', 'noopener');
+    };
     const ticketUrl = id => appRoot + ({
         admin: '/admin/pages/ticket-detail', staff: '/staff/ticket-detail',
     }[currentUserRole] || '/customer/ticket-detail') + '?ticket=' + encodeURIComponent(id);
@@ -680,7 +684,7 @@
         if (!afterVoiceSync) await voice?.pending();
         if (!current && frame.classList.contains('thread-open')) aiHistory.show();
     }
-    async function newChat() {
+    async function newChat(focusComposer = true) {
         if (startingAssistantConversation) return;
         startingAssistantConversation = true;
         voice?.leave();
@@ -688,7 +692,7 @@
             await voice?.pending();
             const payload = await request('/assistant', { method: 'POST' });
             await openConversation(payload.data);
-            input.focus();
+            if (focusComposer) input.focus();
         } catch (error) {
             if (!document.getElementById('ai-history').hidden) document.getElementById('ai-hint').textContent = error.message;
             else showNotice(error.message);
@@ -704,7 +708,7 @@
         if (action === 'report') {
             if (!lastId) return showNotice('Hãy mô tả sự cố trước khi tạo phiếu.');
             const params = new URLSearchParams({ ai_conversation_id: chat.id });
-            window.open(appRoot + '/customer/portal#' + params, '_blank', 'noopener');
+            openReport(appRoot + '/customer/portal#' + params);
             return;
         }
         const followup = action === 'continue' || action === 'confirm-room';
@@ -746,7 +750,7 @@
         } catch (error) { showNotice(error.message); }
     });
     document.getElementById('chat-refresh').addEventListener('click', () => refreshConversations().catch((error) => showNotice(error.message)));
-    document.getElementById('chat-mobile-back').addEventListener('click', () => {
+    document.getElementById('chat-mobile-back')?.addEventListener('click', () => {
         if (current?.type === 'assistant') return showHistory();
         voice?.leave();
         frame.classList.remove('thread-open');
@@ -906,13 +910,20 @@
     sendOnEnter(emptyInput, emptyComposer);
     sendOnEnter(input, composer);
 
-    import(voiceModule.href).then(({ mountVoice }) => {
+    const mobileText = (enabled) => {
+        if (config.mobileVoice) document.body.dataset.voiceMode = enabled ? 'text' : 'ready';
+    };
+    mobileText(false);
+
+    const voiceReady = import(voiceModule.href).then(({ mountVoice }) => {
         voice = mountVoice({
             request, root: appRoot, notice: showNotice, progress: showProgress, canReport,
+            startSlot: document.getElementById('voice-start-slot'),
             busy: () => sendingMessage || startingAssistantConversation,
-            sessionAction,
+            sessionAction, openReport,
             isAssistant: () => current?.type === 'assistant' && current.status === 'ACTIVE',
             prepare(fromEmpty) {
+                mobileText(false);
                 if (fromEmpty) {
                     active.classList.add('ai-thread');
                     empty.hidden = true;
@@ -933,7 +944,8 @@
                 }
                 return current.id;
             },
-            restore() {
+            restore(mode) {
+                mobileText(mode === 'text');
                 if (current) {
                     renderConversationHeader();
                     requestAnimationFrame(() => { messages.scrollTop = messages.scrollHeight; });
@@ -950,13 +962,34 @@
                 try { await refreshMessages(false, controller.signal); }
                 finally { clearTimeout(timeout); }
             },
-            close: () => widget ? closeWidget() : frame.classList.remove('thread-open'),
+            showText: () => mobileText(true),
+            close: () => {
+                if (config.mobileVoice) return;
+                if (widget) closeWidget();
+                else frame.classList.remove('thread-open');
+            },
         });
     }).catch(() => showNotice('Không tải được chức năng gọi. Bạn vẫn có thể nhắn tin.'));
 
     const queryParams = new URLSearchParams(window.location.search);
     const requestedConversationId = queryParams.get('conversation_id');
-    if (requestedConversationId) {
+    if (config.mobileVoice) {
+        const assistantId = config.voiceConversationId;
+        const startCall = queryParams.get('start_call') === '1';
+        if (startCall) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('start_call');
+            window.history.replaceState({}, '', cleanUrl);
+        }
+        const openAssistant = assistantId
+            ? request('/conversations/' + encodeURIComponent(assistantId) + '/messages')
+                .then(({ session }) => openConversation(session))
+            : newChat(false);
+        Promise.all([openAssistant, voiceReady]).then(() => {
+            if (startCall && current?.status === 'ACTIVE') voice?.start();
+            else if (current?.status !== 'ACTIVE' && current) mobileText(true);
+        }).catch(error => showNotice(error.message));
+    } else if (requestedConversationId) {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.delete('conversation_id');
         nextUrl.searchParams.delete('open_chat');

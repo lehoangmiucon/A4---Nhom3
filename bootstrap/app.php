@@ -23,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->appendToGroup('web', \App\Http\Middleware\EnsureMobileVoiceSessionCurrent::class);
+        $middleware->appendToGroup('api', \App\Http\Middleware\EnsureMobileVoiceSessionCurrent::class);
         $middleware->appendToGroup('web', \App\Http\Middleware\EnsureStaffSessionCurrent::class);
         $middleware->appendToGroup('api', \App\Http\Middleware\EnsureStaffSessionCurrent::class);
         $middleware->prependToGroup('api', \App\Http\Middleware\SwaggerTokenRequests::class);

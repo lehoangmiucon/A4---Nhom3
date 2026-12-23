@@ -444,6 +444,7 @@ class TicketController extends Controller
         if (! in_array($request->user()->role, ['student', 'teacher'], true)) $relations[] = 'repairAttachments';
         $ticket->load($relations);
         $data = $ticket->toArray();
+        $data['incident_brief'] = IncidentBrief::forTicket($ticket);
         $data['attachments'] = in_array($request->user()->role, ['student', 'teacher'], true)
             ? $ticket->reportAttachments->values()->toArray()
             : $ticket->reportAttachments->concat($ticket->repairAttachments)->values()->toArray();

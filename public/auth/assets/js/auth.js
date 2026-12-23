@@ -347,18 +347,9 @@
         const emailInput = document.querySelector('input[name="email"]');
         if (email && emailInput && !emailInput.value) emailInput.value = email;
         const emailLabel = document.querySelector("[data-otp-email]");
-        const verificationLink = document.querySelector(
-            "[data-verification-link]",
-        );
         const updateEmailLabel = () => {
             if (emailLabel)
                 emailLabel.textContent = emailInput?.value || "email của bạn";
-            if (verificationLink) {
-                const url = new URL("verify-otp", document.baseURI);
-                if (emailInput?.value)
-                    url.searchParams.set("email", emailInput.value.trim());
-                verificationLink.href = url.href;
-            }
         };
         updateEmailLabel();
         emailInput?.addEventListener("input", updateEmailLabel);

@@ -226,3 +226,14 @@ Baseline tài liệu 1.1: đọc [use case](<../docs/tài liệu AI/10_USE_CASE_
 ## Vấn đề nền cần xử lý trước release
 
 - [x] BASE-001 — Điều tra và sửa lỗi UiPerformanceTest::test_incident_summary_does_not_repeat_the_pending_count_query. Đã xác định 2 call path: UiController::show() tính pendingTicketCount và addPageData() tính lại lần 2. Sửa bằng cách tái sử dụng pendingTicketCount đã tính. Verify: UiPerformanceTest đạt 5/5 passed, toàn suite 142 passed, 0 failed.
+
+### Android thử nghiệm Chat/Voice
+
+- [ ] Xác nhận cuộc gọi qua micro với Gemini Live trên thiết bị Android. Bản thử mở giao diện Chat/Voice hiện có qua WebView bằng tài khoản đang đăng nhập trong app, dùng lại API và quy trình bàn giao sự cố.
+- Hướng dẫn build và kết nối máy chủ local nằm trong [mobile/README.md](../mobile/README.md). Phiên bản thử cài song song với app hiện tại.
+- Kiểm chứng local: flutter build apk --debug thành công, cài APK và mở MainActivity trên Android Emulator thành công; 12 kiểm thử JavaScript của Voice đều đạt. Chưa gọi Gemini Live thực tế.
+- Kiểm chứng phiên Android: 35 kiểm thử Laravel đạt; Apache cấp cookie 204, mở Voice và đọc Chat API 200, token bị thu hồi thì Chat API trả 401. Tính năng này dùng bảng token và phiên hiện có.
+- Kiểm chứng lối vào Voice trực tiếp: APK debug cài trên emulator, nút mic mở hội thoại AI và hiện nút Gọi AI, phiên WebView dùng tài khoản mobile. Kiểm thử Laravel và JavaScript đạt; chưa thực hiện cuộc gọi Gemini Live.
+- Giao diện Android riêng cho cuộc gọi, nút Gọi AI có nhãn ở danh sách và chi tiết. Kiểm thử trình duyệt bằng mic giả lập xác nhận tự gọi một lần, nút điều khiển vừa khung và chuyển Nhắn tin cùng phiên. APK đã build và cài lên emulator, chưa kiểm tra cuộc gọi Gemini Live.
+- Sửa Android RECORD_AUDIO/MODIFY_AUDIO_SETTINGS theo log WebView trên máy thật. Màn gọi dùng quả cầu, phụ đề và điều khiển chung của web; màu Sáng/Tối lấy từ thiết lập Flutter. Kiểm thử kích thước quả cầu, vùng phụ đề, đổi chế độ và chuyển tin nhắn bằng mic giả lập.
+- Android: chuyển phiếu nháp sang form Flutter, xem tóm tắt/dụng cụ qua API dùng chung với web và lịch sử AI có tìm kiếm. Kiểm thử API, luồng trình duyệt và 6 kiểm thử Flutter đạt; build ARM64 đã xác nhận trên điện thoại.

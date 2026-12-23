@@ -19,7 +19,7 @@
     </div>
 </section>
 <section id="voice-outcome" hidden>
-    <strong tabindex="-1">Sự cố của bạn đã được giải quyết chưa?</strong>
+    <strong @if($mobileVoice ?? false) role="status" @else tabindex="-1" @endif>Sự cố của bạn đã được giải quyết chưa?</strong>
     <span id="voice-sync" aria-live="polite"></span>
     <button type="button" data-choice="retry" hidden>Gọi lại</button>
     <button type="button" data-choice="report">Chưa giải quyết, cần nhân viên hỗ trợ</button>

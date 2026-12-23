@@ -1,5 +1,5 @@
 import { LiveCall } from './live.js?v=20261222-fix';
-import { openDraft } from './draft.js?v=20261222-brief';
+import { openDraft } from './draft.js?v=20261223-native-report';
 
 export function mountVoice(chat) {
     const get = id => document.getElementById(id);
@@ -17,7 +17,14 @@ export function mountVoice(chat) {
     const confirmRoom = get('voice-confirm-room');
     const start = get('voice-button').content.firstElementChild.cloneNode(true);
     const emptyStart = start.cloneNode(true);
-    get('chat-send').before(start);
+    if (chat.startSlot) {
+        const label = document.createElement('span');
+        label.textContent = 'Gọi AI';
+        start.append(label);
+        chat.startSlot.append(start);
+    } else {
+        get('chat-send').before(start);
+    }
     get('chat-empty-send')?.before(emptyStart);
     const orb = get('voice-orb');
     const hint = get('voice-hint');
@@ -113,7 +120,7 @@ export function mountVoice(chat) {
         const writes = ended.stop(!error && mode !== 'leave');
         panel.hidden = clock.hidden = true;
         active.classList.remove('calling');
-        chat.restore();
+        chat.restore(mode);
         captions.replaceChildren();
         lines = {};
         const ask = ended.started && ['end', 'limit'].includes(mode);
@@ -130,8 +137,8 @@ export function mountVoice(chat) {
             if (!chat.canReport) report.textContent = 'Mở danh sách phiếu';
             report.disabled = retry.disabled = true;
             sync.textContent = 'Đang lưu nội dung cuộc gọi…';
-            title.focus();
-        } else if (mode !== 'leave') {
+            if (!chat.startSlot) title.focus();
+        } else if (mode !== 'leave' && (!chat.startSlot || mode === 'text')) {
             const input = chat.currentId() ? get('chat-message-input') : get('chat-empty-message-input');
             input?.focus();
         }
@@ -230,7 +237,7 @@ export function mountVoice(chat) {
         if (choice === 'retry') return begin(false);
         if (choice === 'report') {
             if (saving || report.disabled) return;
-            if (chat.canReport) openDraft(chat.root, last);
+            if (chat.canReport) openDraft(chat.root, last, chat.openReport);
             else window.open(chat.root + '/admin/pages/incidents', '_blank', 'noopener');
             return;
         }
@@ -239,7 +246,10 @@ export function mountVoice(chat) {
         if (choice === 'resolved') return chat.sessionAction('RESOLVED');
         if (choice === 'continue' || choice === 'new') return chat.sessionAction(choice);
         if (choice === 'close') chat.close();
-        else get('chat-message-input').focus();
+        else {
+            chat.showText?.();
+            get('chat-message-input').focus();
+        }
     };
     function leave() {
         finish('', 'leave');
@@ -259,5 +269,5 @@ export function mountVoice(chat) {
         if (call) get('chat-subtitle').textContent = 'Cuộc gọi thoại với AI';
     }
     header();
-    return { leave, header, pending:() => saving, active:() => Boolean(call) };
+    return { leave, header, start: () => begin(false), pending:() => saving, active:() => Boolean(call) };
 }

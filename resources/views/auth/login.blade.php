@@ -59,7 +59,6 @@
                 </form>
                 @include('shared.app-download')
                 <div class="auth-switch"><a href="forgot-password">Quên mật khẩu?</a></div>
-                <div class="auth-switch">Chưa xác thực email? <a href="verify-otp" data-verification-link>Nhập hoặc gửi lại mã OTP</a></div>
                 <div class="auth-switch">Chưa có tài khoản sinh viên? <a href="register">Đăng ký</a></div>
             </div>
         </section>

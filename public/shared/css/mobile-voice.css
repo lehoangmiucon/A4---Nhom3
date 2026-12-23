@@ -1,0 +1,172 @@
+.mobile-voice {
+    color-scheme: light;
+    --call-bg: #fff;
+    --call-panel: #edf5fd;
+    --call-text: #173b5f;
+    --call-subtle: #4a647f;
+    --call-line: #dfeaf5;
+    --call-cta: #146eb5;
+    --call-hero: #eff7ff;
+    background: var(--call-bg);
+}
+.mobile-voice[data-voice-theme="dark"] {
+    color-scheme: dark;
+    --call-bg: #182a3d;
+    --call-panel: #243d56;
+    --call-text: #edf5ff;
+    --call-subtle: #b9cce1;
+    --call-line: #38536c;
+    --call-cta: #146eb5;
+    --call-hero: #203b55;
+}
+.mobile-voice .chat-thread,
+.mobile-voice #chat-active,
+.mobile-voice #chat-active.calling {
+    background: var(--call-bg);
+    color: var(--call-text);
+}
+.mobile-voice .chat-thread-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 60px;
+    padding: 8px 14px;
+    border: 0;
+    background: #153c67;
+    color: #fff;
+}
+.mobile-voice :is(.chat-mobile-back, .chat-thread-header .chat-avatar, .chat-live-dot) { display: none; }
+.mobile-voice .chat-thread-title { flex: 1; min-width: 0; }
+.mobile-voice .chat-thread-title strong { color: #fff; }
+.mobile-voice .chat-thread-title small { color: #dfedfb; }
+.mobile-voice .mobile-voice-back {
+    display: inline-grid;
+    place-items: center;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    border-radius: 14px;
+    background: #ffffff20;
+    color: #fff;
+    text-decoration: none;
+}
+.mobile-voice .mobile-voice-back svg {
+    width: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.mobile-voice:not([data-voice-mode="text"])
+    #chat-active:not(.calling) :is(#chat-messages, #ai-actions, #chat-composer) { display: none; }
+.mobile-voice:is([data-voice-mode="text"], :has(#chat-active.calling), :has(#voice-outcome:not([hidden])))
+    .mobile-voice-ready { display: none; }
+.mobile-voice-ready {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: grid;
+    align-content: safe center;
+    justify-items: center;
+    gap: 12px;
+    padding: 22px;
+    text-align: center;
+    background: linear-gradient(var(--call-hero), var(--call-bg) 58%);
+}
+.mobile-voice-ready h1 {
+    margin: 0;
+    color: var(--call-text);
+    font-size: clamp(1.38rem, 5.5vw, 1.75rem);
+    text-wrap: balance;
+}
+.mobile-voice-ready p {
+    max-width: 30ch;
+    margin: 0;
+    color: var(--call-subtle);
+    line-height: 1.5;
+}
+.mobile-voice-emblem {
+    inline-size: 92px;
+    aspect-ratio: 1;
+    border: 8px solid #e5f2ff;
+    border-radius: 50%;
+    background: radial-gradient(circle at 32% 20%, #bceeff, transparent 36%),
+        linear-gradient(155deg, #52c2ee, #1257bf 82%);
+    box-shadow: 0 0 0 7px #e5f2ff75;
+    margin-block-end: 10px;
+}
+.mobile-voice-emblem svg { display: none; }
+.mobile-voice #voice-start-slot .voice-start {
+    min-height: 48px;
+    padding-inline: 18px;
+    margin-block-start: 8px;
+    border-radius: 15px;
+    background: var(--call-cta);
+    color: #fff;
+}
+
+.mobile-voice #voice-call {
+    --voice-ink: var(--call-text);
+    --voice-border: var(--call-line);
+    background: var(--call-bg);
+    color: var(--call-text);
+}
+.mobile-voice .voice-visual {
+    background: linear-gradient(var(--call-hero), var(--call-bg));
+    color: var(--call-text);
+    padding: clamp(12px, 4cqh, 30px) 16px 12px;
+}
+.mobile-voice #voice-hint { color: var(--call-subtle); }
+.mobile-voice #voice-captions { padding-inline: 16px; }
+.mobile-voice #voice-captions .assistant { color: var(--call-text); }
+.mobile-voice[data-voice-theme="dark"] #voice-captions .assistant::before { color: #8ecaff; }
+.mobile-voice :is(#voice-location, #voice-directory) {
+    border-color: var(--call-line);
+    color: var(--call-text);
+    background: var(--call-panel);
+}
+
+.mobile-voice .voice-controls {
+    flex-wrap: wrap;
+    gap: clamp(6px, 2.5cqw, 12px);
+    padding: 10px max(12px, env(safe-area-inset-right, 0px))
+        max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+    background: var(--call-bg);
+}
+.mobile-voice #voice-call .voice-controls button {
+    min-width: 44px;
+    min-height: 44px;
+    background: var(--call-panel);
+    color: var(--call-text);
+}
+.mobile-voice #voice-call #voice-end { color: #fff; background: #cc2946; }
+.mobile-voice #voice-call .voice-controls button[aria-pressed="true"] {
+    background: #ffebee;
+    color: #a02737;
+}
+.mobile-voice #voice-outcome {
+    margin: auto 16px;
+    border: 1px solid var(--call-line);
+    border-radius: 18px;
+    padding: 16px;
+    color: var(--call-text);
+    background: var(--call-bg);
+}
+.mobile-voice #voice-outcome > strong:focus { outline: none; }
+.mobile-voice #voice-outcome button {
+    background: var(--call-panel);
+    color: var(--call-text);
+}
+.mobile-voice #voice-outcome button[data-choice="report"] {
+    background: var(--call-cta);
+    color: #fff;
+}
+.mobile-voice #chat-notice:not([hidden]) {
+    position: static;
+    margin: 8px 16px 16px;
+    color: var(--call-text);
+    background: var(--call-panel);
+}
+.mobile-voice #chat-empty h2,
+.mobile-voice #chat-empty p { color: var(--call-text); }

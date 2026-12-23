@@ -30,7 +30,14 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth');
 Route::post('/customer/portal/chat', \App\Http\Controllers\HelpdeskChatController::class)
     ->middleware(['auth', 'account.active', 'role:student,teacher', 'throttle:10,1,helpdesk-chat'])
     ->name('customer.chat');
+Route::post('/mobile/voice-session', [\App\Http\Controllers\MobileVoiceSessionController::class, 'store'])
+    ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+    ->middleware(['auth:sanctum', 'account.active', 'throttle:15,1,mobile-voice-session'])
+    ->name('mobile.voice-session');
+
 Route::middleware(['auth', 'account.active'])->group(function () {
+    Route::get('/mobile/voice', [\App\Http\Controllers\MobileVoiceSessionController::class, 'show'])
+        ->name('mobile.voice');
     Route::get('/messages', function (Request $request) {
         $dashboard = match ($request->user()->role) {
             'admin' => '/admin/index',

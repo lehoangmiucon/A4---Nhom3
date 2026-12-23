@@ -284,6 +284,11 @@ class AssistantContinuityTest extends TestCase
         $this->assertSame($payload['incident_summary'], $ticket->incident_summary);
         $this->assertSame($payload['description'], $ticket->description);
         $this->assertSame('ESCALATED', Conversation::findOrFail($this->id)->status);
+        $this->getJson('/api/tickets/'.$ticket->id)->assertOk()
+            ->assertJsonPath('data.incident_brief.summary', $ticket->incident_summary)
+            ->assertJsonPath('data.incident_brief.ai', true)
+            ->assertJsonPath('data.incident_brief.tools', ['Cáp mạng dự phòng', 'máy kiểm tra cáp mạng'])
+            ->assertJsonPath('data.description', $ticket->description);
         $this->view('shared.incident-brief', compact('ticket'))
             ->assertSeeText($ticket->incident_summary)->assertSeeText('Cáp mạng dự phòng')
             ->assertSeeText('máy kiểm tra cáp mạng')->assertSeeText($ticket->description);

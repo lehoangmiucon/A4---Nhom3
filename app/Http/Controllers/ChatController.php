@@ -210,6 +210,7 @@ class ChatController extends Controller
         return response()->json([
             'data' => $page->getCollection()->map(fn ($chat) => $this->sessionData($chat)),
             'more' => $page->hasMorePages(),
+            'retention_days' => config('ai_chat.retention'),
         ])->header('Cache-Control', 'private, no-store');
     }
 
