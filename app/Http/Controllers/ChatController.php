@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\AiChatSessions;
 use App\Contracts\ChatAssistant;
 use App\Models\ChatMessage;
 use App\Models\Conversation;
@@ -9,6 +10,11 @@ use App\Models\Ticket;
 use App\Models\User;
 use App\Services\ChatConversationService;
 use App\Services\FcmPush;
+use App\Services\AssistantContext;
+use App\Services\AssistantLocation;
+use App\Services\AssistantReply;
+use App\Services\IncidentBrief;
+use App\Services\VoiceLocation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +27,7 @@ class ChatController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $conversations = Conversation::inbox()
+        $conversations = Conversation::inbox()->where('type', '!=', 'assistant')
             ->whereHas('participants', fn ($query) => $query->whereKey($user->id)
                 ->where(function ($visible): void {
                     $visible->whereNull('conversation_user.hidden_through_message_id')
@@ -52,6 +58,10 @@ class ChatController extends Controller
     public function destroy(Request $request, Conversation $conversation): JsonResponse
     {
         $this->authorizeParticipant($request, $conversation);
+        if ($conversation->type === 'assistant') {
+            AiChatSessions::remove($conversation->id, $request->user()->id);
+            return response()->json(['deleted' => true]);
+        }
         $conversation->participants()->updateExistingPivot($request->user()->id, [
             'hidden_through_message_id' => (int) ($conversation->messages()->max('id') ?? 0),
         ]);
@@ -158,23 +168,80 @@ class ChatController extends Controller
         ], 200);
     }
 
+    public function draft(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'ai_conversation_id' => ['required_without:voice_session', 'integer', 'min:1'],
+            'voice_session' => ['required_without:ai_conversation_id', 'uuid'],
+        ]);
+        $owner = $request->user()->id;
+        $id = isset($data['voice_session'])
+            ? DB::table('voice_sessions')->where('user_id', $owner)->where('id', $data['voice_session'])->value('conversation_id')
+            : $data['ai_conversation_id'];
+        $chat = Conversation::assistantOf($owner)->where('status', 'ACTIVE')->findOrFail($id);
+        $state = VoiceLocation::state($chat);
+        $draft = IncidentBrief::forForm($chat, $state);
+        $location = $state['location'];
+        $description = trim($draft['description'] ?? '');
+        return response()->json([
+            'ai_title' => $draft['title'] ?? \Illuminate\Support\Str::limit(strtok($description, "\n") ?: '', 160),
+            'ai_description' => mb_substr($description, 0, 5000),
+            'ai_summary' => IncidentBrief::summary($draft),
+            'ai_category_id' => $draft['category_id'] ?? null,
+            'room_code' => $location !== null ? ($location['room_code'] ?? null) : ($state['reported'] ?? $draft['room_code'] ?? null),
+            ...($location !== null ? ['voice_room_id' => $location['room_id']] : []),
+            'voice_building' => $draft['building'] ?? null,
+            'voice_campus' => $state['campus'] ?? $draft['campus'] ?? null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function history(Request $request): JsonResponse
+    {
+        $data = $request->validate(['q' => ['nullable', 'string', 'max:120'], 'page' => ['integer', 'min:1']]);
+        $query = Conversation::assistantOf($request->user()->id)->has('messages')
+            ->with('ticket:id,ticket_number,status');
+        if (trim($data['q'] ?? '') !== '') {
+            $term = '%'.trim($data['q']).'%';
+            $query->where(fn ($q) => $q->where('title', 'like', $term)
+                ->orWhereHas('messages', fn ($m) => $m->where('body', 'like', $term))
+                ->orWhereHas('ticket', fn ($t) => $t->where('ticket_number', 'like', $term)));
+        }
+        $page = $query->orderByDesc('last_activity_at')->orderByDesc('id')->simplePaginate(20);
+        return response()->json([
+            'data' => $page->getCollection()->map(fn ($chat) => $this->sessionData($chat)),
+            'more' => $page->hasMorePages(),
+            'retention_days' => config('ai_chat.retention'),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function sessionData(Conversation $chat): array
+    {
+        return [
+            ...$chat->only('id', 'type', 'status', 'channel', 'last_activity_at', 'closed_at'),
+            'title' => $chat->title ?: 'Trợ lý Helpdesk',
+            'ticket' => $chat->ticket?->only('id', 'ticket_number', 'status'),
+        ];
+    }
+
+    public function close(Request $request, Conversation $conversation): JsonResponse
+    {
+        $status = $request->validate(['status' => ['required', 'in:RESOLVED,CANCELLED']])['status'];
+        DB::transaction(function () use ($request, $conversation, $status) {
+            $chat = AiChatSessions::lockActive($conversation->id, $request->user()->id);
+            AiChatSessions::close($chat, $status);
+        });
+        return response()->json(['status' => $status]);
+    }
+
     public function startAssistant(Request $request): JsonResponse
     {
         $user = $request->user();
         $conversation = DB::transaction(function () use ($user): Conversation {
-            $existing = Conversation::query()
-                ->where('type', 'assistant')
-                ->whereHas('participants', fn ($query) => $query->whereKey($user->id))
-                ->first();
-
-            if ($existing) {
-                return $existing;
-            }
-
             $conversation = Conversation::create([
                 'type' => 'assistant',
                 'created_by_id' => $user->id,
             ]);
+            $conversation->forceFill(['status' => 'ACTIVE', 'channel' => 'chat', 'last_activity_at' => now()])->save();
             $conversation->participants()->attach($user->id);
 
             return $conversation;
@@ -182,14 +249,17 @@ class ChatController extends Controller
 
         return response()->json([
             'message' => 'Cuộc trò chuyện với Trợ lý Helpdesk đã sẵn sàng.',
-            'data' => $this->loadConversation($conversation, $user),
+            'data' => $this->sessionData($conversation),
         ], 201);
     }
 
     public function messages(Request $request, Conversation $conversation): JsonResponse
     {
         $this->authorizeParticipant($request, $conversation);
-        $data = $request->validate(['after_id' => ['nullable', 'integer', 'min:0']]);
+        $data = $request->validate([
+            'after_id' => ['nullable', 'integer', 'min:0'],
+            'include_location' => ['sometimes', 'boolean'],
+        ]);
         $messages = $conversation->messages()
             ->with('sender:id,name,role')
             ->when(($data['after_id'] ?? 0) > 0, fn ($query) => $query->where('id', '>', $data['after_id']))
@@ -198,9 +268,17 @@ class ChatController extends Controller
             ->get()
             ->map(fn (ChatMessage $message) => $this->messageData($message));
 
-        $conversation->participants()->updateExistingPivot($request->user()->id, ['last_read_at' => now()]);
+        if ($conversation->type !== 'assistant') {
+            $conversation->participants()->updateExistingPivot($request->user()->id, ['last_read_at' => now()]);
+        }
 
-        return response()->json(['data' => $messages]);
+        $includeLocation = $conversation->type === 'assistant'
+            && ($messages->isNotEmpty() || $request->boolean('include_location'));
+        return response()->json([
+            'data' => $messages,
+            ...($includeLocation ? AssistantLocation::locationDisplay(AssistantLocation::place($conversation)) : []),
+            'session' => $conversation->type === 'assistant' ? $this->sessionData($conversation) : null,
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function messageImage(Request $request, ChatMessage $message)
@@ -211,7 +289,7 @@ class ChatController extends Controller
         abort_if($path === '' || ! Storage::disk('local')->exists($path), 404, 'Không tìm thấy ảnh đính kèm.');
 
         return response()->file(Storage::disk('local')->path($path), [
-            'Cache-Control' => 'private, max-age=3600',
+            'Cache-Control' => $conversation->type === 'assistant' ? 'private, no-store' : 'private, max-age=3600',
             'X-Content-Type-Options' => 'nosniff',
         ]);
     }
@@ -221,6 +299,8 @@ class ChatController extends Controller
         $this->authorizeParticipant($request, $conversation);
         $data = $request->validate([
             'body' => ['nullable', 'string', 'max:5000'],
+            'client_id' => ['nullable', 'uuid'],
+            'confirm_label' => ['sometimes', 'string', 'max:600'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
         $body = trim((string) ($data['body'] ?? ''));
@@ -236,23 +316,52 @@ class ChatController extends Controller
             RateLimiter::hit($limitKey, 60);
         }
 
-        $history = $conversation->messages()
-            ->whereIn('sender_type', ['user', 'assistant'])
-            ->latest('id')->limit(8)->get()->reverse()
-            ->map(fn (ChatMessage $item) => [
-                'role' => $item->sender_type === 'assistant' ? 'assistant' : 'user',
-                'content' => $item->body,
-            ])->values()->all();
-        $metadata = [];
-        if ($image) $metadata['image_path'] = $image->store('chat/'.$conversation->id, 'local');
+        $key = $conversation->type === 'assistant' ? ($data['client_id'] ?? null) : null;
+        $label = $data['confirm_label'] ?? null;
+        $digest = $key ? hash('sha256', $body."\0".($image ? hash_file('sha256', $image->getRealPath()) : '')."\0".$label) : null;
+        [$message, $context] = DB::transaction(function () use ($request, $conversation, $image, $body, $key, $digest, $label) {
+            $metadata = [];
+            if ($conversation->type === 'assistant') {
+                $conversation = AiChatSessions::lockActive($conversation->id, $request->user()->id);
+                if ($key && ($previous = $conversation->messages()->where('metadata->client_id', $key)->first())) {
+                    $old = $previous->metadata['request_digest'] ?? null;
+                    $matches = $old !== null ? hash_equals($old, $digest)
+                        : $previous->body === ($body !== '' ? $body : 'Đã gửi ảnh đính kèm.')
+                            && (bool) ($previous->metadata['image_path'] ?? null) === (bool) $image;
+                    abort_unless($matches, 409, 'Nội dung gửi lại khác với tin nhắn đã lưu. Hãy tải lại cuộc trò chuyện.');
+                    return [$previous, null];
+                }
+                if ($key) {
+                    $metadata = ['client_id' => $key, 'request_digest' => $digest];
+                }
+                if ($label !== null) {
+                    // The room may have changed in a call, another tab or the directory.
+                    $pending = AssistantLocation::locationDisplay(AssistantLocation::place($conversation))['confirm_room'];
+                    abort_unless($pending && $pending['label'] === $label && $body === 'Xác nhận phòng '.$pending['code'].'.',
+                        409, 'Vị trí đã thay đổi. Hãy kiểm tra lại phòng trước khi xác nhận.');
+                }
+                $metadata = AssistantContext::annotate($conversation, $body, $metadata);
+                if ($label !== null) {
+                    abort_unless(($metadata['voice_location']['label'] ?? null) === $label,
+                        409, 'Không thể xác nhận vị trí vừa chọn. Hãy kiểm tra lại phòng.');
+                }
+            }
+            if ($image) $metadata['image_path'] = $image->store('chat/'.$conversation->id, 'local');
 
-        $message = $conversation->messages()->create([
-            'user_id' => $request->user()->id,
-            'sender_type' => 'user',
-            'body' => $body !== '' ? $body : 'Đã gửi ảnh đính kèm.',
-            'metadata' => $metadata ?: null,
-        ]);
-        $conversation->touch();
+            $message = $conversation->messages()->create([
+                'user_id' => $request->user()->id,
+                'sender_type' => 'user',
+                'body' => $body !== '' ? $body : 'Đã gửi ảnh đính kèm.',
+                'metadata' => $metadata ?: null,
+            ]);
+            if ($conversation->type === 'assistant') {
+                AiChatSessions::record($conversation, $body);
+            } else {
+                $conversation->touch();
+            }
+            return [$message, $conversation->type === 'assistant'
+                ? AssistantContext::capture($conversation, $message->id) : null];
+        });
         $result = ['data' => $this->messageData($message->load('sender:id,name,role'))];
 
         if ($conversation->type !== 'assistant') {
@@ -267,17 +376,41 @@ class ChatController extends Controller
             }
         }
 
-        if ($conversation->type === 'assistant') {
-            $aiResult = $assistant->reply($request->user(), $conversation, $body, $history, $image);
+        if ($conversation->type === 'assistant' && $context === null) {
+            $result += AssistantLocation::locationDisplay(AssistantLocation::place($conversation));
+            $saved = $conversation->messages()->where('sender_type', 'assistant')
+                ->where('metadata->reply_to', $message->id)->first();
+            if ($saved) {
+                $result['assistant'] = $this->messageData($saved);
+            }
+            return response()->json($result);
+        }
+
+        if ($context !== null) {
+            $result += AssistantLocation::locationDisplay($context);
+            $context['lookup'] = AssistantLocation::inquiry($body);
+            $aiResult = $assistant->reply($request->user(), $conversation, $body, $context, $image);
             $reply = trim((string) ($aiResult['body'] ?? ''));
             if ($reply !== '') {
-                $assistantMessage = $conversation->messages()->create([
-                    'sender_type' => 'assistant',
-                    'body' => $reply,
-                    'metadata' => $aiResult['metadata'] ?? null,
-                ]);
-                $conversation->touch();
-                $result['assistant'] = $this->messageData($assistantMessage);
+                $assistantMessage = DB::transaction(function () use ($conversation, $reply, $aiResult, $request, $message) {
+                    $chat = AiChatSessions::lockActive($conversation->id, $request->user()->id);
+                    // A more recent Chat or Voice turn owns the next response.
+                    if ($chat->messages()->where('id', '>', $message->id)->exists()) {
+                        return null;
+                    }
+                    $answer = $chat->messages()->create([
+                        'sender_type' => 'assistant',
+                        'body' => $reply,
+                        'metadata' => ['reply_to' => $message->id, ...($aiResult['metadata'] ?? [])],
+                    ]);
+                    AiChatSessions::record($chat, '');
+                    return $answer;
+                });
+                if ($assistantMessage) {
+                    $result['assistant'] = $this->messageData($assistantMessage);
+                } else {
+                    $result['superseded'] = true;
+                }
             }
         }
 
@@ -286,6 +419,10 @@ class ChatController extends Controller
 
     private function authorizeParticipant(Request $request, Conversation $conversation): void
     {
+        if ($conversation->type === 'assistant') {
+            abort_unless(Conversation::assistantOf($request->user()->id)->whereKey($conversation->id)->exists(), 403);
+            return;
+        }
         abort_unless(Conversation::inbox()->whereKey($conversation->id)->exists(),
             404, 'Cuộc trò chuyện này đã được lưu trữ.');
         abort_unless(
@@ -360,8 +497,11 @@ class ChatController extends Controller
     private function messageData(ChatMessage $message): array
     {
         $metadata = $message->metadata ?? [];
+        unset($metadata['voice_brief'], $metadata['voice_location'], $metadata['voice_session'],
+            $metadata['reported_room'], $metadata['reported_campus'], $metadata['reset_brief'], $metadata['context_event'],
+            $metadata['context_prompt'], $metadata['request_digest'], $metadata['reply_to']);
         $body = $message->body;
-        if ($message->sender_type === 'assistant' && $this->claimsTicketCreated($body)) {
+        if ($message->sender_type === 'assistant' && AssistantReply::claimsTicketCreated($body)) {
             $body = 'Trợ lý chưa gửi phiếu. Người báo sự cố cần xác nhận gửi trên biểu mẫu; quản lý có thể kiểm tra phiếu trong danh sách sau khi được gửi.';
         }
         if (! empty($metadata['image_path'])) {
@@ -379,13 +519,5 @@ class ChatController extends Controller
             'metadata' => $metadata,
             'created_at' => $message->created_at,
         ];
-    }
-
-    private function claimsTicketCreated(string $body): bool
-    {
-        return (bool) preg_match(
-            '/(?:\b(?:đã|vừa)\s+(?:được\s+)?(?:gửi|tạo|lập|ghi nhận|tiếp nhận|phân công|chuyển|báo)\b.{0,35}\b(?:phiếu|ticket|sự cố|yêu cầu)\b|\b(?:phiếu|ticket|sự cố|yêu cầu)\b.{0,40}\b(?:đã|vừa)\s+(?:được\s+)?(?:gửi|tạo|lập|ghi nhận|tiếp nhận|phân công|chuyển|báo)\b)/iu',
-            $body,
-        );
     }
 }

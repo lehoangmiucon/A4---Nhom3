@@ -74,7 +74,7 @@
                     <div class="ticket-section-heading">
                         <div><span class="role-kicker">NỘI DUNG BÁO CÁO</span><h2>Thông tin sự cố</h2></div>
                     </div>
-                    <p class="ticket-description">{{ $ticket->description }}</p>
+                    @include('shared.incident-brief')
                     <dl class="ticket-facts">
                         <div><dt>Danh mục lỗi</dt><dd><i style="--category-color:{{ $ticket->category?->color ?? '#64748B' }}"></i>{{ $ticket->category?->name ?? $ticket->equipment_label ?? 'Chưa phân loại' }}</dd></div>
                         <div><dt>Địa điểm</dt><dd>{{ $ticket->room?->building?->name ?? $ticket->building_label ?? '—' }} · {{ $ticket->room?->name ?? $ticket->room_label ?? '—' }}</dd></div>
@@ -142,7 +142,7 @@
         <footer class="role-footer">Helpdesk trường học <span>·</span> Theo dõi tiến độ phiếu</footer>
     </main>
 </div>
-<script src="assets/js/customer.js?v=20261106-fast-actions1"></script>
+<script src="assets/js/customer.js?v=20261222-forms"></script>
 <script src="../admin/assets/js/image-lightbox.js?v=20261104-lightbox1"></script>
 <style>
 .ticket-edit-card summary{cursor:pointer;display:grid;gap:.35rem}.ticket-edit-card summary strong{color:#183b68}.ticket-edit-card summary span,.ticket-edit-form small{color:#71849d;font-size:.88rem}.ticket-edit-form{margin-top:1.25rem}.ticket-edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.ticket-edit-fields label{display:grid;gap:.45rem;color:#294d75;font-weight:600}.ticket-edit-fields input,.ticket-edit-fields select,.ticket-edit-fields textarea{width:100%;box-sizing:border-box;border:1px solid #d5e2ef;border-radius:10px;padding:.75rem;font:inherit;color:#183b68;background:#fff}.ticket-edit-fields small{font-weight:400}.ticket-edit-wide{grid-column:1/-1}@media(max-width:640px){.ticket-edit-fields{grid-template-columns:1fr}.ticket-edit-wide{grid-column:auto}}

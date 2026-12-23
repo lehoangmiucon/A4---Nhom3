@@ -131,7 +131,13 @@ class UiController extends Controller
             $data['statusLabels']['reopened'] = 'Đang xử lý';
         }
         if ($section === 'admin' && $request->user()) {
-            $recentNotifications = $request->user()->activityNotifications()->latest()->limit(100)->get();
+            $notifications = $request->user()->activityNotifications()->latest();
+            if ($path === 'pages/notifications') {
+                $data['notifications'] = $notifications->get();
+                $recentNotifications = $data['notifications']->take(100);
+            } else {
+                $recentNotifications = $notifications->limit(100)->get();
+            }
             $data['notificationPreviewGroups'] = $this->groupNotifications($recentNotifications)->take(5);
         }
         if ($section === 'admin' && $path === 'pages/activity-logs') {
@@ -172,12 +178,10 @@ class UiController extends Controller
                 ->withCount(['tickets as tickets_count' => fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])->when($campusId, fn ($query) => $query->where('campus_id', $campusId))])
                 ->whereHas('tickets', fn($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd])->when($campusId, fn ($query) => $query->where('campus_id', $campusId)))
                 ->orderByDesc('tickets_count')->take(5)->get();
-            $data['dashboardBuildings'] = Building::with([
-                'campus:id,name',
-                'rooms.tickets' => fn ($query) => $query->whereBetween('created_at', [$periodStart, $periodEnd]),
-            ])
+            $data['dashboardBuildings'] = Building::with('campus:id,name')
                 ->when($campusId, fn ($query) => $query->where('campus_id', $campusId))
-                ->withCount('rooms')->orderBy('code')->get();
+                ->withCount(['rooms', 'openTickets' => fn ($q) => $q->whereBetween('tickets.created_at', [$periodStart, $periodEnd])])
+                ->orderBy('code')->get();
         }
         if ($section === 'admin' && $path === 'pages/reports') {
             $period = PeriodRange::normalize($request->query('period', 'month'));
@@ -281,7 +285,7 @@ class UiController extends Controller
             $campusTickets = Ticket::query()->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId));
             $data['incidentCounts'] = [
                 'all' => (clone $campusTickets)->count(),
-                'pending' => (clone $campusTickets)->pendingAssignment()->count(),
+                'pending' => $data['pendingTicketCount'],
                 'in_progress' => (clone $campusTickets)->where('status', 'in_progress')->count(),
                 'rejected' => (clone $campusTickets)->where('status', 'rejected')->count(),
                 'completed_month' => (clone $campusTickets)->whereIn('status', ['resolved', 'closed'])
@@ -294,7 +298,6 @@ class UiController extends Controller
                 ->orderBy('name')->get(['code', 'name']);
         }
         if ($section === 'admin' && $path === 'pages/notifications') {
-            $data['notifications'] = $user->activityNotifications()->latest()->get();
             $data['notificationGroups'] = $this->groupNotifications($data['notifications']);
             $ticketIds = $data['notifications']
                 ->map(fn($notification) => $notification->data['ticket_id'] ?? null)
@@ -307,12 +310,10 @@ class UiController extends Controller
                 ->keyBy('id');
         }
         if ($section === 'admin' && $path === 'pages/locations') {
-            $data['buildings'] = Building::with(['campus', 'rooms.tickets'])->withCount('rooms')
+            $data['buildings'] = Building::with('campus')->withCount(['rooms', 'openTickets'])
                 ->when($selectedCampusId, fn ($query) => $query->where('campus_id', $selectedCampusId))
                 ->orderBy('code')->get();
-            $data['roomCount'] = Room::whereHas('building', fn ($query) => $query
-                ->when($selectedCampusId, fn ($buildings) => $buildings->where('campus_id', $selectedCampusId))
-            )->count();
+            $data['roomCount'] = $data['buildings']->sum('rooms_count');
         }
         if ($section === 'admin' && $path === 'pages/building-detail') {
             $data['building'] = Building::with(['rooms.equipment', 'rooms.tickets'])

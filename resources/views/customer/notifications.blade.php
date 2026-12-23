@@ -9,4 +9,4 @@
 @empty
 <p>Chưa có thông báo.</p>
 @endforelse
-</div></section><footer class="role-footer">Helpdesk trường học · Lịch sử thông báo cá nhân</footer></main></div><script src="assets/js/customer.js?v=20261106-fast-actions1"></script><script src="../admin/assets/js/notification-groups.js?v=20261110-read-all1"></script></body></html>
+</div></section><footer class="role-footer">Helpdesk trường học · Lịch sử thông báo cá nhân</footer></main></div><script src="assets/js/customer.js?v=20261222-forms"></script><script src="../admin/assets/js/notification-groups.js?v=20261110-read-all1"></script></body></html>

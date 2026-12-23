@@ -43,5 +43,5 @@ Thông báo · Helpdesk trường học
 @endsection
 
 @section('scripts')
-<script src="../assets/js/api-client.js?v=20261110-report-toast-center1"></script>
+<script src="../assets/js/api-client.js?v=20261222-forms"></script>
 @endsection

@@ -43,10 +43,23 @@
     let searchTimer = null;
     let conversationRevision = 0;
     let latestInboxMessageId = null;
-    let lastUserMessageBody = '';
+    const progress = document.getElementById('ai-progress');
+    const confirmRoom = document.querySelector('[data-ai="confirm-room"]');
+    const applyLocation = payload => {
+        if (!('location_label' in payload)) return;
+        current.location_label = payload.location_label;
+        current.confirm_room = payload.confirm_room;
+    };
+    const showProgress = (id, text) => {
+        if (current?.id !== id || current.type !== 'assistant') return;
+        progress.textContent = text;
+        progress.hidden = !text;
+    };
     let imagePreviewUrl = null;
     let sendingMessage = false;
     let startingAssistantConversation = false;
+    let voice, retryMessage;
+    const voiceModule = new URL('./voice/index.js?v=20261223-native-report', document.currentScript?.src || location.href);
 
     const clearImagePreview = () => {
         if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -107,7 +120,7 @@
         if (!response.ok) {
             const rawMessage = payload.message || Object.values(payload.errors || {}).flat().join(' ');
             const message = localizeError(rawMessage, response.status);
-            throw new Error(message);
+            throw Object.assign(new Error(message), { status: response.status });
         }
         return payload;
     };
@@ -115,8 +128,10 @@
     const showNotice = (message) => {
         notice.textContent = message;
         notice.hidden = !message;
-        emptyNotice.textContent = message;
-        emptyNotice.hidden = !message;
+        if (emptyNotice) {
+            emptyNotice.textContent = message;
+            emptyNotice.hidden = !message;
+        }
     };
 
     const conversationName = (conversation) => conversation.title || 'Cuộc trò chuyện';
@@ -184,20 +199,52 @@
             assistant ? '✦' : conversationName(conversation).slice(0, 1).toUpperCase());
     };
 
+    const renderSession = () => {
+        const ai = current.type === 'assistant';
+        const closed = ai && current.status !== 'ACTIVE';
+        active.classList.toggle('ai-thread', ai);
+        composer.hidden = closed;
+        document.getElementById('ai-actions').hidden = !ai;
+        document.getElementById('ai-closed').hidden = !closed;
+        document.getElementById('ai-options').hidden = closed;
+        document.querySelector('[data-ai=report]').hidden = !canReport;
+        const banner = document.getElementById('ai-ticket');
+        banner.hidden = !ai || !current.ticket;
+        banner.replaceChildren();
+        if (!banner.hidden) {
+            const link = document.createElement('a');
+            link.href = ticketUrl(current.ticket.id);
+            link.textContent = 'Phiếu ' + current.ticket.ticket_number + ' · Xem phiếu ›';
+            const state = {
+                new:'Chờ nhân viên tiếp nhận', assigned:'Đã phân công', reopened:'Đã mở lại',
+                in_progress:'Đang xử lý', resolved:'Đã giải quyết', closed:'Đã đóng', rejected:'Đã từ chối',
+            };
+            banner.append(link, document.createTextNode(state[current.ticket.status] || current.ticket.status));
+        }
+    };
+
     const renderConversationHeader = () => {
+        const room = current.type === 'assistant' && current.status === 'ACTIVE' && current.confirm_room;
+        confirmRoom.hidden = !room;
+        confirmRoom.textContent = room ? 'Xác nhận · ' + room.label : '';
         const isSupport = current.type === 'support';
         const participants = current.participants || [];
         const roles = participants.map((person) => roleLabel(person.role));
         const details = current.type === 'direct' ? ['Tin nhắn riêng', ...roles] : roles;
-        title.textContent = conversationName(current);
+        title.textContent = current.type === 'assistant' && current.status === 'ACTIVE'
+            ? 'Trợ lý Helpdesk' : conversationName(current);
         renderConversationAvatar(avatar, current);
         subtitle.textContent = current.type === 'assistant'
-            ? 'Hỏi về quy trình và cách sử dụng Helpdesk'
+            ? current.location_label || new Date(current.last_activity_at).toLocaleString('vi-VN', {
+                timeZone:'Asia/Ho_Chi_Minh', dateStyle:'short', timeStyle:'short',
+            }) + (current.channel === 'voice' ? ' · Chat và thoại' : ' · Chat')
             : isSupport
                 ? `Nhóm hỗ trợ · ${participants.length + 1} thành viên`
                 : details.join(' · ');
-        input.placeholder = isSupport ? 'Nhắn cho nhóm hỗ trợ…' : 'Nhập tin nhắn...';
+        input.placeholder = isSupport ? 'Nhắn cho nhóm hỗ trợ…'
+            : current.type === 'assistant' ? 'Nhắn cho Trợ lý Helpdesk…' : 'Nhập tin nhắn…';
         input.setAttribute('aria-label', isSupport ? 'Tin nhắn cho nhóm hỗ trợ' : 'Tin nhắn');
+        voice?.header();
     };
 
     const timeZone = 'Asia/Ho_Chi_Minh';
@@ -324,9 +371,7 @@
         }
         item.append(document.createTextNode(message.body || ''));
         const metadata = message.metadata || {};
-        if (message.sender_type === 'user' && Number(message.user_id) === currentUserId) {
-            lastUserMessageBody = message.body || '';
-        }
+        item.classList.toggle('unavailable', Boolean(metadata.unavailable));
         if (metadata.image_url) {
             const imageButton = document.createElement('button');
             imageButton.type = 'button';
@@ -340,29 +385,17 @@
             imageButton.append(image);
             item.append(imageButton);
         }
-        const fallbackReply = message.sender_type === 'assistant'
-            && /chưa được cấu hình|chưa phản hồi|hết ngân sách|chưa có credit/i.test(message.body || '');
-        const draft = metadata.ticket_draft || (fallbackReply && ['student', 'teacher', 'staff'].includes(currentUserRole)
-            ? {
-                title: 'Yêu cầu hỗ trợ từ Trợ lý Helpdesk',
-                description: lastUserMessageBody || 'Người dùng gửi ảnh cần nhân viên Helpdesk kiểm tra.',
-                category_id: null,
+        if (current.type === 'assistant') {
+            // Only the newest message can offer the current draft.
+            messages.querySelector('.chat-ticket-draft-link')?.remove();
+            if ((metadata.ticket_draft || metadata.offer_draft || metadata.unavailable) && canReport && current.status === 'ACTIVE') {
+                const link = document.createElement('button');
+                link.type = 'button';
+                link.className = 'chat-ticket-draft-link';
+                link.textContent = metadata.unavailable ? 'Mở phiếu nháp' : 'Kiểm tra phiếu nháp';
+                link.onclick = () => sessionAction('report');
+                item.append(link);
             }
-            : null);
-        if (draft && ['student', 'teacher', 'staff'].includes(currentUserRole)) {
-            const draftLink = document.createElement('a');
-            const params = new URLSearchParams({
-                ai_title: draft.title || '',
-                ai_description: draft.description || '',
-                ai_category_id: draft.category_id || '',
-            });
-            if (draft.room_code) params.set('room_code', draft.room_code);
-            draftLink.className = 'chat-ticket-draft-link';
-            draftLink.href = `${appRoot}/customer/portal?${params.toString()}`;
-            draftLink.textContent = 'Tạo phiếu nhanh · điền sẵn nội dung';
-            draftLink.target = '_blank';
-            draftLink.rel = 'noopener';
-            item.append(draftLink);
         }
         if (metadata.ticket_id) {
             const ticketLink = document.createElement('a');
@@ -380,6 +413,7 @@
             const time = document.createElement('time');
             const date = new Date(message.created_at);
             time.textContent = Number.isNaN(date.getTime()) ? '' : messageTime(date);
+            if (metadata.source === 'voice') time.textContent = 'Thoại · ' + time.textContent;
             item.append(time);
         }
         if (day) {
@@ -399,22 +433,58 @@
         lastId = Math.max(lastId, Number(message.id || 0));
     };
 
-    const refreshMessages = async (initial = false) => {
+    const refreshMessages = async (initial = false, voiceSignal = null, includeLocation = false) => {
         if (!current) return;
         const conversationId = current.id;
-        const query = initial ? '' : `?after_id=${lastId}`;
-        const payload = await request(`/conversations/${current.id}/messages${query}`);
-        if (current?.id !== conversationId) return;
-        (payload.data || []).forEach(renderMessage);
-        if (initial || payload.data?.length) messages.scrollTop = messages.scrollHeight;
+        let cursor = initial ? 0 : lastId;
+        do {
+            const params = new URLSearchParams();
+            if (cursor) params.set('after_id', cursor);
+            if (voiceSignal || includeLocation) params.set('include_location', '1');
+            const query = params.toString() ? '?' + params : '';
+            let payload;
+            try {
+                payload = await request(`/conversations/${conversationId}/messages${query}`, { signal: voiceSignal });
+            } catch (error) {
+                if (current?.id === conversationId && current.type === 'assistant' && [403,404].includes(error.status)) {
+                    return showHistory(voiceSignal !== null);
+                }
+                throw error;
+            }
+            if (current?.id !== conversationId) return;
+            if (payload.session) {
+                if (current.status === 'ACTIVE' && payload.session.status !== 'ACTIVE') {
+                    return showHistory(voiceSignal !== null);
+                }
+                Object.assign(current, payload.session);
+                if (!payload.data?.length || payload.data.at(-1).id >= lastId) applyLocation(payload);
+                renderConversationHeader();
+                if (initial) renderSession();
+            }
+            const rows = payload.data || [];
+            const follow = messages.scrollHeight - messages.clientHeight - messages.scrollTop < 56;
+            rows.forEach(renderMessage);
+            if (initial || (rows.length && (current.type !== 'assistant' || follow || voiceSignal))) {
+                messages.scrollTop = messages.scrollHeight;
+            }
+            if (current.type !== 'assistant' || rows.length < 100 || rows.at(-1).id <= cursor) break;
+            cursor = rows.at(-1).id;
+        } while (true);
     };
 
-    const openConversation = async (conversation) => {
+    const openConversation = async (conversation, fromVoice = false) => {
+        if (!fromVoice) voice?.leave();
+        aiHistory.hide();
+        input.value = '';
+        clearImagePreview();
+        retryMessage = null;
         current = conversation;
+        renderSession();
         lastId = 0;
         lastMessageDay = null;
         lastMessageAt = null;
-        lastUserMessageBody = '';
+        progress.hidden = true;
+        progress.textContent = '';
         messages.replaceChildren();
         empty.hidden = true;
         active.hidden = false;
@@ -426,7 +496,11 @@
         try {
             await refreshMessages(true);
             if (current?.id !== conversation.id) return;
-            pollTimer = window.setInterval(() => refreshMessages().catch(() => {}), 2000);
+            if (current.type === 'assistant' && current.status !== 'ACTIVE') return;
+            pollTimer = window.setInterval(() => {
+                if (current?.type === 'assistant' && (voice?.active() || voice?.pending())) return;
+                refreshMessages().catch(() => {});
+            }, 2000);
             await refreshConversations().catch(() => {});
         } catch (error) {
             showNotice(error.message);
@@ -480,16 +554,17 @@
         if (revision !== conversationRevision || document.querySelector('.chat-remove-dialog[open]')) return;
         conversations = payload.data || [];
         notifyNewMessages(conversations);
-        renderConversations();
         if (current) {
             current = conversations.find((item) => item.id === current.id) || current;
             renderConversationHeader();
-            renderConversations();
         }
+        renderConversations();
     };
 
     const openWidget = async () => {
         if (!widget) return;
+        voice?.leave();
+        aiHistory.hide();
         widget.hidden = false;
         frame.classList.remove('thread-open');
         if (pollTimer) window.clearInterval(pollTimer);
@@ -510,6 +585,7 @@
     };
 
     const closeWidget = () => {
+        voice?.leave();
         if (widget) widget.hidden = true;
         if (pollTimer) window.clearInterval(pollTimer);
         pollTimer = null;
@@ -579,12 +655,92 @@
         }, 300);
     });
 
-    document.getElementById('chat-ai').addEventListener('click', async () => {
+    const canReport = ['student', 'teacher', 'staff'].includes(currentUserRole);
+    const openReport = url => {
+        if (config.mobileVoice) window.location.assign(url);
+        else window.open(url, '_blank', 'noopener');
+    };
+    const ticketUrl = id => appRoot + ({
+        admin: '/admin/pages/ticket-detail', staff: '/staff/ticket-detail',
+    }[currentUserRole] || '/customer/ticket-detail') + '?ticket=' + encodeURIComponent(id);
+    const aiHistory = window.createAiHistory({
+        request, ticketUrl, open: chat => openConversation(chat),
+        back() {
+            aiHistory.hide();
+            empty.hidden = false;
+            frame.classList.remove('thread-open');
+            document.getElementById('chat-ai').focus();
+        },
+    });
+    async function showHistory(afterVoiceSync = false) {
+        voice?.leave();
+        clearInterval(pollTimer);
+        current = null;
+        messages.replaceChildren();
+        active.hidden = empty.hidden = true;
+        frame.classList.add('thread-open');
+        showNotice('');
+        // A final Voice refresh already runs inside pending().
+        if (!afterVoiceSync) await voice?.pending();
+        if (!current && frame.classList.contains('thread-open')) aiHistory.show();
+    }
+    async function newChat(focusComposer = true) {
+        if (startingAssistantConversation) return;
+        startingAssistantConversation = true;
+        voice?.leave();
         try {
+            await voice?.pending();
             const payload = await request('/assistant', { method: 'POST' });
-            await refreshConversations();
             await openConversation(payload.data);
-        } catch (error) { showNotice(error.message); }
+            if (focusComposer) input.focus();
+        } catch (error) {
+            if (!document.getElementById('ai-history').hidden) document.getElementById('ai-hint').textContent = error.message;
+            else showNotice(error.message);
+        } finally { startingAssistantConversation = false; }
+    }
+    async function sessionAction(action) {
+        if (sendingMessage || startingAssistantConversation) return showNotice('Hãy chờ gửi xong tin nhắn.');
+        if (action === 'new') return newChat();
+        const chat = current;
+        if (chat?.status !== 'ACTIVE') return;
+        if (voice?.active() || voice?.pending()) return showNotice('Hãy chờ lưu xong cuộc gọi.');
+        if (action === 'CANCELLED' && !confirm('Hủy phiên hỗ trợ này? Bạn vẫn có thể xem lại.')) return;
+        if (action === 'report') {
+            if (!lastId) return showNotice('Hãy mô tả sự cố trước khi tạo phiếu.');
+            const params = new URLSearchParams({ ai_conversation_id: chat.id });
+            openReport(appRoot + '/customer/portal#' + params);
+            return;
+        }
+        const followup = action === 'continue' || action === 'confirm-room';
+        if (action === 'confirm-room' && !chat.confirm_room) return;
+        voice?.leave();
+        try {
+            if (chat.id !== current?.id) return;
+            if (followup) {
+                sendingMessage = true;
+                if (action === 'confirm-room') {
+                    await postMessage('Xác nhận phòng ' + chat.confirm_room.code + '.', null, chat.confirm_room.label);
+                } else {
+                    await postMessage('Vẫn gặp sự cố. Hãy hướng dẫn bước tiếp theo.');
+                }
+                return;
+            }
+            await request('/conversations/' + chat.id + '/close', {
+                method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:action}),
+            });
+            if (chat.id === current?.id) await showHistory();
+        } catch (error) {
+            if (chat.id !== current?.id) return;
+            showNotice(error.message);
+            if (action === 'confirm-room' && error.status === 409) {
+                await refreshMessages(false, null, true).catch(() => {});
+            }
+        } finally { if (followup) sendingMessage = false; }
+    }
+    document.getElementById('chat-ai').onclick = () => showHistory();
+    document.getElementById('ai-new').onclick = newChat;
+    document.querySelectorAll('[data-ai]').forEach(button => {
+        button.onclick = () => sessionAction(button.dataset.ai);
     });
     document.getElementById('chat-support')?.addEventListener('click', async () => {
         try {
@@ -594,8 +750,12 @@
         } catch (error) { showNotice(error.message); }
     });
     document.getElementById('chat-refresh').addEventListener('click', () => refreshConversations().catch((error) => showNotice(error.message)));
-    document.getElementById('chat-mobile-back').addEventListener('click', () => frame.classList.remove('thread-open'));
-    document.getElementById('chat-empty-browse').addEventListener('click', () => frame.classList.remove('thread-open'));
+    document.getElementById('chat-mobile-back')?.addEventListener('click', () => {
+        if (current?.type === 'assistant') return showHistory();
+        voice?.leave();
+        frame.classList.remove('thread-open');
+    });
+    document.getElementById('chat-empty-browse')?.addEventListener('click', () => frame.classList.remove('thread-open'));
     document.querySelectorAll('[data-open-chat-widget]').forEach((button) => {
         button.addEventListener('click', (event) => {
             event.preventDefault();
@@ -608,26 +768,69 @@
         if (event.key === 'Escape' && widget && !widget.hidden) closeWidget();
     });
 
-    const postMessage = async (body, image = null) => {
+    const messageKey = () => {
+        if (crypto.randomUUID) return crypto.randomUUID();
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        return Array.from(bytes, (b, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') +
+            b.toString(16).padStart(2, '0')).join('');
+    };
+
+    const postMessage = async (body, image = null, confirm_label = undefined) => {
+        const conversationId = current.id;
+        if (current.type === 'assistant' && voice?.pending()) await voice.pending();
+        if (current?.id !== conversationId) return;
+        let client_id;
+        if (current.type === 'assistant') {
+            const signature = JSON.stringify([conversationId, body, image?.name, image?.size, image?.lastModified, confirm_label]);
+            if (retryMessage?.signature !== signature) retryMessage = { signature, id: messageKey() };
+            client_id = retryMessage.id;
+        }
         let options;
         if (image) {
             const form = new FormData();
             form.append('body', body);
             form.append('image', image);
+            if (client_id) form.append('client_id', client_id);
             options = { method: 'POST', body: form };
         } else {
-            options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body }) };
+            options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body, client_id, confirm_label }) };
         }
-        const payload = await request(`/conversations/${current.id}/messages`, options);
-        renderMessage(payload.data);
-        if (payload.assistant) renderMessage(payload.assistant);
-        messages.scrollTop = messages.scrollHeight;
-        await refreshConversations().catch(() => {});
+        const controller = new AbortController();
+        const timeout = client_id ? setTimeout(() => controller.abort(), 45000) : null;
+        const slow = client_id ? setTimeout(() => showProgress(conversationId, 'Phản hồi lâu hơn dự kiến…'), 6500) : null;
+        if (client_id) showProgress(conversationId, 'Đang chờ trợ lý trả lời…');
+        try {
+            const payload = await request(`/conversations/${conversationId}/messages`, { ...options, signal: controller.signal });
+            if (current?.id !== conversationId) return;
+            if (!payload.data?.id) throw new Error('Chưa xác nhận được tin nhắn. Vui lòng thử gửi lại.');
+            retryMessage = null;
+            if ('location_label' in payload && !payload.superseded && (payload.assistant?.id || payload.data.id) >= lastId) {
+                applyLocation(payload);
+                renderConversationHeader();
+            }
+            renderMessage(payload.data);
+            if (payload.assistant) renderMessage(payload.assistant);
+            messages.scrollTop = messages.scrollHeight;
+            if (payload.superseded) {
+                showNotice('Phiên đã có lượt trao đổi mới hơn. Đang cập nhật lịch sử.');
+                await refreshMessages().catch(() => showNotice('Chưa cập nhật được lịch sử. Hãy mở lại cuộc trò chuyện.'));
+            }
+            if (!client_id) await refreshConversations().catch(() => {});
+        } catch (error) {
+            if (controller.signal.aborted) throw new Error('Chờ quá lâu. Bạn có thể gửi lại cùng nội dung để kiểm tra tin đã lưu.');
+            throw error;
+        } finally {
+            clearTimeout(timeout);
+            clearTimeout(slow);
+            if (client_id) showProgress(conversationId, '');
+        }
     };
 
-    emptyComposer.addEventListener('submit', async (event) => {
+    emptyComposer?.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (startingAssistantConversation) return;
+        if (startingAssistantConversation || sendingMessage || voice?.active()) return;
         const body = emptyInput.value.trim();
         if (!body) { showNotice('Vui lòng nhập nội dung tin nhắn.'); return; }
         startingAssistantConversation = true;
@@ -638,8 +841,12 @@
         try {
             const payload = await request('/assistant', { method: 'POST' });
             await openConversation(payload.data);
+            if (current?.id !== payload.data.id) return;
+            if (emptyInput.value.trim() === body) emptyInput.value = '';
+            if (!input.value) input.value = body;
             await postMessage(body);
-            emptyInput.value = '';
+            if (current?.id !== payload.data.id) return;
+            if (input.value.trim() === body) input.value = '';
             input.focus();
         } catch (error) {
             showNotice(error.message);
@@ -652,7 +859,8 @@
 
     composer.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (sendingMessage) return;
+        if (sendingMessage || startingAssistantConversation || voice?.active()) return;
+        const target = current?.id;
         const body = input.value.trim();
         const image = imageInput?.files?.[0] || null;
         if (!body && !image) { showNotice('Nhập tin nhắn hoặc chọn ảnh trước khi gửi.'); return; }
@@ -666,17 +874,18 @@
         showNotice('');
         try {
             await postMessage(body, image);
-            input.value = '';
+            if (current?.id !== target) return;
+            if (input.value.trim() === body) input.value = '';
             clearImagePreview();
         } catch (error) {
-            showNotice(error.message);
+            if (current?.id === target) showNotice(error.message);
         } finally {
             sendingMessage = false;
             send.disabled = false;
             if (imageInput) imageInput.disabled = false;
             if (imageRemove) imageRemove.disabled = false;
             if (sendLabel) sendLabel.textContent = 'Gửi';
-            input.focus();
+            if (current?.id === target && !active.hidden) input.focus();
         }
     });
 
@@ -701,9 +910,86 @@
     sendOnEnter(emptyInput, emptyComposer);
     sendOnEnter(input, composer);
 
+    const mobileText = (enabled) => {
+        if (config.mobileVoice) document.body.dataset.voiceMode = enabled ? 'text' : 'ready';
+    };
+    mobileText(false);
+
+    const voiceReady = import(voiceModule.href).then(({ mountVoice }) => {
+        voice = mountVoice({
+            request, root: appRoot, notice: showNotice, progress: showProgress, canReport,
+            startSlot: document.getElementById('voice-start-slot'),
+            busy: () => sendingMessage || startingAssistantConversation,
+            sessionAction, openReport,
+            isAssistant: () => current?.type === 'assistant' && current.status === 'ACTIVE',
+            prepare(fromEmpty) {
+                mobileText(false);
+                if (fromEmpty) {
+                    active.classList.add('ai-thread');
+                    empty.hidden = true;
+                    active.hidden = false;
+                    frame.classList.add('thread-open');
+                    title.textContent = 'Trợ lý Helpdesk';
+                }
+                subtitle.textContent = 'Cuộc gọi thoại với AI';
+            },
+            currentId: () => current?.id,
+            async conversation(fromEmpty, valid, signal) {
+                if (fromEmpty) {
+                    const payload = await request('/assistant', { method: 'POST', signal });
+                    if (!valid()) return;
+                    openConversation(payload.data, true);
+                    input.value = emptyInput.value;
+                    emptyInput.value = '';
+                }
+                return current.id;
+            },
+            restore(mode) {
+                mobileText(mode === 'text');
+                if (current) {
+                    renderConversationHeader();
+                    requestAnimationFrame(() => { messages.scrollTop = messages.scrollHeight; });
+                }
+                else {
+                    active.hidden = true;
+                    empty.hidden = false;
+                }
+            },
+            async refresh(id) {
+                if (current?.id !== id) return;
+                const controller = new AbortController();
+                const timeout = setTimeout(() => controller.abort(), 4500);
+                try { await refreshMessages(false, controller.signal); }
+                finally { clearTimeout(timeout); }
+            },
+            showText: () => mobileText(true),
+            close: () => {
+                if (config.mobileVoice) return;
+                if (widget) closeWidget();
+                else frame.classList.remove('thread-open');
+            },
+        });
+    }).catch(() => showNotice('Không tải được chức năng gọi. Bạn vẫn có thể nhắn tin.'));
+
     const queryParams = new URLSearchParams(window.location.search);
     const requestedConversationId = queryParams.get('conversation_id');
-    if (requestedConversationId) {
+    if (config.mobileVoice) {
+        const assistantId = config.voiceConversationId;
+        const startCall = queryParams.get('start_call') === '1';
+        if (startCall) {
+            const cleanUrl = new URL(window.location.href);
+            cleanUrl.searchParams.delete('start_call');
+            window.history.replaceState({}, '', cleanUrl);
+        }
+        const openAssistant = assistantId
+            ? request('/conversations/' + encodeURIComponent(assistantId) + '/messages')
+                .then(({ session }) => openConversation(session))
+            : newChat(false);
+        Promise.all([openAssistant, voiceReady]).then(() => {
+            if (startCall && current?.status === 'ACTIVE') voice?.start();
+            else if (current?.status !== 'ACTIVE' && current) mobileText(true);
+        }).catch(error => showNotice(error.message));
+    } else if (requestedConversationId) {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.delete('conversation_id');
         nextUrl.searchParams.delete('open_chat');
@@ -713,8 +999,10 @@
             if (conversation) return openConversation(conversation);
             showNotice('Không tìm thấy cuộc trò chuyện được thông báo.');
         }).catch((error) => showNotice(error.message));
-    } else if (queryParams.get('open_chat') === '1') {
-        openWidget();
+    } else if (['1', 'history'].includes(queryParams.get('open_chat'))) {
+        openWidget().then(() => {
+            if (queryParams.get('open_chat') === 'history') showHistory();
+        });
         const url = new URL(window.location.href);
         url.searchParams.delete('open_chat');
         window.history.replaceState({}, '', url);

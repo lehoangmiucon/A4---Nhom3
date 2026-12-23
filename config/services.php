@@ -2,10 +2,10 @@
 
 return [
 
-    'chat_assistant' => env('CHAT_ASSISTANT', 'openai'),
     'openai' => [
         'key' => env('OPENAI_API_KEY'),
-        'model' => env('OPENAI_CHAT_MODEL', 'gpt-5.4-mini'),
+        'model' => env('OPENAI_CHAT_MODEL', env('OPENAI_MODEL', 'gpt-4.1-mini')),
+        'support_model' => env('OPENAI_MODEL', 'gpt-4.1-mini'),
         'timeout' => (int) env('OPENAI_CHAT_TIMEOUT', 25),
         'max_output_tokens' => (int) env('OPENAI_CHAT_MAX_OUTPUT_TOKENS', 500),
         'monthly_budget_usd' => (float) env('OPENAI_CHAT_MONTHLY_BUDGET_USD', 7),
@@ -37,6 +37,18 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'helpdesk_ai' => [
+        'provider' => env('HELPDESK_AI_PROVIDER', 'openai'),
+        'max_turns_per_session' => (int) env('HELPDESK_AI_MAX_TURNS_PER_SESSION', 40),
+        'max_turns_per_minute' => (int) env('HELPDESK_AI_MAX_TURNS_PER_MINUTE', 12),
+        'max_messages_per_session' => (int) env('HELPDESK_AI_MAX_MESSAGES_PER_SESSION', 200),
+    ],
+
+    'ollama' => [
+        'url' => env('OLLAMA_URL', 'http://127.0.0.1:11434'),
+        'model' => env('OLLAMA_MODEL', 'qwen2.5:7b'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
@@ -52,6 +64,8 @@ return [
     'chat_assistant' => env('CHAT_ASSISTANT', 'gemini'),
     'gemini' => [
         'key' => env('GEMINI_API_KEY'),
+        'voice_model' => env('GEMINI_VOICE_MODEL', 'gemini-live-1'),
+        'voice_seconds' => (int) env('GEMINI_VOICE_SECONDS', 300),
         'model' => env('GEMINI_CHAT_MODEL', 'gemini-3.5-flash-lite'),
         'timeout' => env('GEMINI_CHAT_TIMEOUT', 25),
         'max_output_tokens' => env('GEMINI_CHAT_MAX_OUTPUT_TOKENS', 500),

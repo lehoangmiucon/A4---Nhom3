@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="{{ url('/customer/assets/css/customer.css?v=20261104-dashboard2') }}">
     <link rel="stylesheet" href="{{ url('/customer/assets/css/account.css?v=20261103-responsive1') }}">
     <link rel="stylesheet" href="{{ url('/customer/assets/css/portal.css?v=20261209-room-picker') }}">
+    <link rel="stylesheet" href="{{ url('/shared/css/incident-brief.css?v=2') }}">
     <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav') }}">
 </head>
 <body class="report-portal customer-role-page role-page">
@@ -51,7 +52,7 @@
                     </div>
                 </div>
 
-                <section class="report-location" aria-labelledby="location-heading">
+                <section class="report-location" data-auto-dismiss="false" aria-labelledby="location-heading">
                     <div class="report-location-heading">
                         <span class="location-mode-icon" aria-hidden="true">⌖</span>
                         <div>
@@ -86,6 +87,7 @@
                             <input type="hidden" id="room-id" name="room_id">
                             <input type="hidden" id="room-code" name="room_code">
                             <small id="room-context" class="room-context" role="status" hidden></small>
+                            <button type="button" id="report-retry" hidden>Thử tải lại</button>
                         </div>
                     </div>
                 </section>
@@ -109,6 +111,12 @@
                         <label for="description">Mô tả chi tiết <b>*</b></label>
                         <textarea id="description" name="description" maxlength="5000" placeholder="Mô tả dấu hiệu lỗi, thời điểm phát sinh và thông tin giúp nhân viên kỹ thuật kiểm tra…" required></textarea>
                         <small class="field-hint">Không nhập mật khẩu hoặc thông tin cá nhân nhạy cảm.</small>
+                    </div>
+                    <div class="incident-brief incident-preview" id="incident-preview" hidden>
+                        <label><input type="checkbox" name="incident_summary" disabled>
+                            Gửi kèm tóm tắt AI cho kỹ thuật viên</label>
+                        <p class="incident-text"></p>
+                        <small>Kiểm tra trước khi gửi. Tóm tắt sẽ được bỏ nếu nội dung, danh mục hoặc phòng không còn khớp.</small>
                     </div>
                     <div class="report-field report-field-wide">
                         <label for="priority">Mức độ ưu tiên</label>
@@ -139,8 +147,8 @@
 
         <footer class="report-footer">Helpdesk trường học <span>·</span> Hỗ trợ thiết bị và cơ sở vật chất</footer>
     </main>
-    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261209-room-picker') }}"></script>
+    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261222-fix') }}"></script>
     <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261104-preview1') }}"></script>
-    <script src="{{ url('/admin/assets/js/api-client.js?v=20261113-duplicate-red1') }}"></script>
+    <script src="{{ url('/admin/assets/js/api-client.js?v=20261222-forms') }}"></script>
 </body>
 </html>

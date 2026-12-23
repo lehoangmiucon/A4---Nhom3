@@ -245,9 +245,7 @@ Tổng quan · Helpdesk trường học
                             <div class="location-cards">
                                 @php
                                     $buildingAccents = ['#1686df', '#806ce0', '#159b83', '#d98b2b', '#d66a72', '#5273c7'];
-                                    $openTicketCounts = $dashboardBuildings->mapWithKeys(fn ($building) => [
-                                        $building->id => $building->rooms->sum(fn ($room) => $room->tickets->whereNotIn('status', ['closed', 'rejected'])->count()),
-                                    ]);
+                                    $openTicketCounts = $dashboardBuildings->pluck('open_tickets_count', 'id');
                                     $maxOpenTickets = max(1, (int) $openTicketCounts->max());
                                 @endphp
                                 @forelse($dashboardBuildings as $building)
@@ -278,6 +276,6 @@ Tổng quan · Helpdesk trường học
 @endsection
 
 @section('scripts')
-<script src="assets/js/api-client.js?v=20261110-report-toast-center1"></script>
+<script src="assets/js/api-client.js?v=20261222-forms"></script>
 <script src="{{ url('/admin/assets/js/dashboard-period.js?v=20261109-week-ajax1') }}"></script>
 @endsection

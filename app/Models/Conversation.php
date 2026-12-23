@@ -13,6 +13,14 @@ class Conversation extends Model
 {
     protected $fillable = ['type', 'ticket_id', 'created_by_id'];
 
+    protected $casts = ['last_activity_at' => 'datetime', 'closed_at' => 'datetime'];
+
+    public function scopeAssistantOf(Builder $query, int $owner): Builder
+    {
+        return $query->where('type', 'assistant')->where('created_by_id', $owner)
+            ->whereHas('participants', fn ($q) => $q->whereKey($owner));
+    }
+
     public function scopeInbox(Builder $query): Builder
     {
         return $query->whereNull('ticket_id')->where(fn (Builder $types) => $types

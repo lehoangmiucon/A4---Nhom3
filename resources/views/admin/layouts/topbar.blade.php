@@ -47,4 +47,4 @@
 </header>
 <script src="{{ url('/shared/js/logout.js?v=20261106-csrf1') }}" defer></script>
 <script src="{{ url('/shared/js/live-notifications.js?v=20261210-chat-notices') }}" data-api="{{ url('/api/notifications') }}" data-notifications-page="{{ url('/admin/pages/notifications') }}" defer></script>
-<script src="{{ url('/shared/js/page-feedback.js?v=20261110-report-toast-center1') }}" defer></script>
+<script src="{{ url('/shared/js/page-feedback.js?v=20261222-fix') }}" defer></script>

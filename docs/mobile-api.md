@@ -56,6 +56,12 @@ Staff thêm today_schedules, today_schedule_count, pending_acknowledgements.
 Admin mặc định tháng hiện tại; staff/customer mặc định tất cả thời gian. Cả ba nhận period tùy chọn.
 Lịch tuần/tháng lấy qua endpoint lịch với from, to.
 
+## Thay đổi xác thực và ảnh sửa chữa ngày 22/12/2026
+
+- Đổi mật khẩu có giới hạn chung 5 yêu cầu mỗi phút cho cùng tài khoản trên web và API. Khi nhận 429 hãy đợi số giây trong Retry-After. Quản trị đặt lại mật khẩu nhân viên sẽ thu hồi token và phiên đăng nhập của nhân viên đó. Phiên web nhân viên cũ thiếu dấu xác thực phải đăng nhập lại.
+- Khi hiển thị ảnh sửa chữa, dùng trường url và gửi Bearer token cho đúng máy chủ Helpdesk. GET /api/tickets/{ticket}/attachments/{attachment} chỉ cho người có quyền xem trong cơ sở và là quản trị hoặc nhân viên được phân công. Không ghi token vào URL. Ảnh do người báo gửi vẫn dùng URL cũ.
+- Trước khi chuyển môi trường có ảnh cũ, sao lưu và xem trước danh sách bằng `php artisan attachments:privatize-repairs --dry-run`. Lệnh `php artisan attachments:privatize-repairs` chuyển ảnh sửa chữa sang thư mục riêng, kiểm tra bản sao rồi xóa bản công khai khớp. Kiểm tra kết quả và xử lý mọi xung đột trước khi mở hệ thống. API không đọc bản công khai nếu thiếu bản riêng. Chưa chạy chuyển tệp thật trong đợt kiểm thử này.
+
 ## Phiếu sự cố, ảnh và QR
 
 | Method | Endpoint | Chức năng |

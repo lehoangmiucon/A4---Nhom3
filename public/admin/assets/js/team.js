@@ -246,29 +246,35 @@
   const categoryFilter = document.querySelector('#team-category-filter');
   const filterReset = document.querySelector('#team-filter-reset');
   let filterRequest = 0;
+  let pendingFilter;
 
   async function filterTeamRows() {
     const requestId = ++filterRequest;
+    pendingFilter?.abort();
     const params = new URLSearchParams();
     if (teamSearch?.value.trim()) params.set('search', teamSearch.value.trim());
     if (roleFilter?.value) params.set('role', roleFilter.value);
     if (statusFilter?.value) params.set('status', statusFilter.value);
     if (categoryFilter?.value) params.set('category', categoryFilter.value);
     try {
-      const response = await fetch(api(`/admin/team/filter?${params.toString()}`), {
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || 'Không thể lọc danh sách đội ngũ.');
-      if (requestId !== filterRequest) return;
-      const matchingIds = new Set((result.data?.ids || []).map(String));
+      let matchingIds = null;
+      if (params.size) {
+        pendingFilter = new AbortController();
+        const response = await fetch(api(`/admin/team/filter?${params.toString()}`), {
+          credentials: 'same-origin', signal: pendingFilter.signal,
+          headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.message || 'Không thể lọc danh sách đội ngũ.');
+        if (requestId !== filterRequest) return;
+        matchingIds = new Set((result.data?.ids || []).map(String));
+      }
       const visibleByRole = { admin: 0, staff: 0 };
 
       document.querySelectorAll('[data-team-row]').forEach((row) => {
         const detailUrl = row.querySelector('.team-detail-button')?.href;
         const userId = row.dataset.userId || (detailUrl ? new URL(detailUrl).searchParams.get('user') : '');
-        const matches = matchingIds.has(String(userId));
+        const matches = !matchingIds || matchingIds.has(String(userId));
         row.hidden = !matches;
         if (matches) visibleByRole[row.dataset.teamRole] += 1;
       });

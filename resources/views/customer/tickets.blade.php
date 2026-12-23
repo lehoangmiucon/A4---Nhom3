@@ -73,6 +73,6 @@
         <footer class="role-footer">Helpdesk trường học · Cổng hỗ trợ sinh viên</footer>
     </main>
 </div>
-<script src="assets/js/customer.js?v=20261106-fast-actions1"></script>
+<script src="assets/js/customer.js?v=20261222-forms"></script>
 </body>
 </html>

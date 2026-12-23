@@ -12,3 +12,8 @@ Schedule::command('auth:purge-expired-unverified')->hourly()->withoutOverlapping
 Schedule::command('tickets:review-emergency')->everyMinute()->withoutOverlapping(5);
 
 Schedule::command('schedules:warn-delay')->everyFiveMinutes()->withoutOverlapping(5);
+
+Schedule::call([App\Services\AiChatSessions::class, 'expire'])->name('ai-chat-expire')
+    ->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::call([App\Services\AiChatSessions::class, 'purge'])->name('ai-chat-purge')
+    ->timezone('Asia/Ho_Chi_Minh')->dailyAt('00:00')->withoutOverlapping(120);

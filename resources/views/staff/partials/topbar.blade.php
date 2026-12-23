@@ -36,5 +36,5 @@
 @include('shared.chat-widget')
 <script src="{{ url('/shared/js/logout.js?v=20261106-csrf1') }}" defer></script>
 <script src="{{ url('/shared/js/live-notifications.js?v=20261210-chat-notices') }}" data-api="{{ url('/api/notifications') }}" data-notifications-page="{{ url('/staff/notifications') }}" defer></script>
-<script src="{{ url('/shared/js/page-feedback.js?v=20261111-feedback-top1') }}" defer></script>
+<script src="{{ url('/shared/js/page-feedback.js?v=20261222-fix') }}" defer></script>
 <script src="{{ url('/admin/assets/js/native-selects.js?v=20261209-label-trigger1') }}" defer></script>

@@ -100,6 +100,6 @@
         <footer class="role-footer">Helpdesk trường học · Quản lý tài khoản cá nhân</footer>
     </main>
 </div>
-<script src="../admin/assets/js/api-client.js?v=20261110-report-toast-center1"></script>
+<script src="../admin/assets/js/api-client.js?v=20261222-forms"></script>
 </body>
 </html>

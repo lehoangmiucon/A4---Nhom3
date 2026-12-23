@@ -28,6 +28,7 @@ class Ticket extends Model
         'assigned_to_id',
         'title',
         'description',
+        'incident_summary',
         'priority',
         'status',
         'resolution_note',
