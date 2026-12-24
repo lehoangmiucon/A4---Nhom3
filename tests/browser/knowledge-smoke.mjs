@@ -12,7 +12,7 @@ execFileSync('php', ['vendor/bin/phpunit', '--filter', 'test_room_picker_and_han
     windowsHide: true, env: {...process.env, KB_BROWSER_FIXTURES: dir},
 })
 const root = resolve('public')
-const fixtures = ['finish', 'history', 'closed', 'complete', 'incomplete', 'user', 'step', 'staff', 'admin', 'review', 'portal']
+const fixtures = ['finish', 'history', 'closed', 'complete', 'incomplete', 'user', 'step', 'staff', 'admin', 'review', 'published-list', 'published-detail', 'portal', 'staff-portal', 'staff-notifications', 'staff-index', 'staff-schedule', 'staff-inbox', 'staff-reports', 'staff-customer-index']
 let closed
 const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname
@@ -20,8 +20,8 @@ const server = createServer((req, res) => {
     if (fixtures.includes(name)) {
         const html = readFileSync(join(dir, name+'.html'), 'utf8').replaceAll('http://localhost/', '/')
             .replaceAll('http:\\/\\/localhost',url).replace(/<link[^>]+https:\/\/[^>]+>/g, '')
-            .replaceAll('href="assets/', 'href="/'+(['finish','complete'].includes(name)?'staff':'customer')+'/assets/')
-            .replaceAll('src="assets/', 'src="/'+(['finish','complete'].includes(name)?'staff':'customer')+'/assets/')
+            .replaceAll('href="assets/', 'href="/'+(['finish','complete','staff-index','staff-schedule','staff-inbox'].includes(name)?'staff':'customer')+'/assets/')
+            .replaceAll('src="assets/', 'src="/'+(['finish','complete','staff-index','staff-schedule','staff-inbox'].includes(name)?'staff':'customer')+'/assets/')
             .replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\' data: blob: \'unsafe-inline\';connect-src \'self\'">')
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         return res.end(html)
@@ -137,6 +137,55 @@ try {
                 assert.match(await evaluate("document.querySelector('.kb-cases a').href"), /customer\/ticket-detail\?ticket=\d+#knowledge-status/)
                 assert.equal(await evaluate("document.body.innerText.includes('ddaqx xong')"), false)
             }
+            if (['user','staff'].includes(name)) {
+                const row = await evaluate(`(() => {
+                    const item = document.querySelector('#kb-results .kb-line')
+                    const link = item.querySelector('a.kb-guide-link')
+                    const css = getComputedStyle(item)
+                    const before = location.href
+                    item.querySelector('strong').click()
+                    return {tag:item.tagName, left:parseFloat(css.paddingLeft), right:parseFloat(css.paddingRight),
+                        href:link?.href || '', target:link?.target, count:item.querySelectorAll('a').length,
+                        unchanged:location.href===before}
+                })()`)
+                assert.equal(row.tag,'ARTICLE')
+                assert(row.left>=12 && row.right>=12,name+' guidance row needs space at both edges')
+                assert.match(row.href,/guide=\d+/)
+                assert.equal(row.target,'')
+                assert.equal(row.count,1)
+                assert(row.unchanged,name+' clicking the title must not navigate')
+            }
+            if (name==='published-list') {
+                const published = await evaluate(`(() => {
+                    const card = document.querySelector('.kb-published-row')
+                    const link = card?.querySelector('a.kb-published-detail-link')
+                    return {article:card?.tagName, links:card?.querySelectorAll('a').length, target:link?.target,
+                        paddingLeft:parseFloat(getComputedStyle(card).paddingLeft), paddingRight:parseFloat(getComputedStyle(card).paddingRight),
+                        noOuterLink:!card?.closest('a'), href:link?.getAttribute('href') || ''}
+                })()`)
+                assert.equal(published.article,'ARTICLE')
+                assert.equal(published.links,1)
+                assert.equal(published.target,'')
+                assert(published.noOuterLink)
+                assert(published.paddingLeft>=12 && published.paddingRight>=12,'published row needs breathing room on both sides')
+                assert.match(published.href,/state=published/)
+                assert.match(published.href,/review=\d+/)
+                const stats = await evaluate(`(() => {
+                    const card = document.querySelector('.kb-published-row')
+                    return [...card.querySelectorAll('.kb-published-stat')].map(item=>item.textContent.replace(/\\s+/g,' ').trim())
+                })()`)
+                assert.deepEqual(stats,['1 thành công','1 chưa được'])
+                assert.equal(await evaluate(`(() => {
+                    const before = location.href
+                    document.querySelector('.kb-published-row strong').click()
+                    return location.href === before
+                })()`),true,'clicking the row must not navigate')
+            }
+            if (name==='published-detail') {
+                assert.equal(await evaluate("document.querySelector('button[value=revise]')?.form.method"),'post')
+                assert.equal(await evaluate("document.querySelector('button[value=withdraw]')?.form.querySelector('[name=reason]')?.required"),true)
+                assert.match(await evaluate("document.body.innerText"),/Nhấn nút Source/)
+            }
             if (name==='user') {
                 await evaluate("document.querySelector('[data-kb-chat]').click()")
                 await wait(450)
@@ -156,7 +205,137 @@ try {
                 assert.equal(await evaluate("document.querySelector('#room-id').value"),'1')
                 assert.match(await evaluate("document.querySelector('#description').value"),/Source/)
             }
+            if (['user','staff','admin'].includes(name)) {
+                const selects = await evaluate(`(async () => {
+                    const form = document.querySelector('.kb-filters')
+                    const campus = form.querySelector('[data-kb-campus]')
+                    const room = form.querySelector('[data-kb-room]')
+                    const first = campus.closest('.helpdesk-select-control')
+                    const second = room.closest('.helpdesk-select-control')
+                    if (!first || !second) return {enhanced:false}
+                    for (let i=0;i<24;i++) room.add(new Option('Phòng kiểm thử '+i, 'test-'+i))
+                    await new Promise(resolve=>setTimeout(resolve,0))
+                    let submits = 0
+                    form.requestSubmit = () => submits++
+                    const trigger = second.querySelector('.helpdesk-select-trigger')
+                    trigger.click()
+                    const menu = second.querySelector('.helpdesk-select-menu')
+                    const t = trigger.getBoundingClientRect(), m = menu.getBoundingClientRect()
+                    const shape = {shown:!menu.hidden, below:m.top>=t.bottom, aligned:Math.abs(m.left-t.left)<2 && Math.abs(m.width-t.width)<2,
+                        rounded:parseFloat(getComputedStyle(menu).borderTopLeftRadius)>=8, scrollable:menu.scrollHeight>menu.clientHeight,
+                        expanded:trigger.getAttribute('aria-expanded')}
+                    const before = document.activeElement
+                    menu.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))
+                    const arrow = document.activeElement !== before && menu.contains(document.activeElement)
+                    menu.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))
+                    const escape = menu.hidden && document.activeElement === trigger && trigger.getAttribute('aria-expanded')==='false'
+                    trigger.click()
+                    menu.querySelector('.helpdesk-select-option:last-child').click()
+                    const chosen = room.value === 'test-23' && submits === 1
+                    campus.add(new Option('Cơ sở kiểm thử', 'test-campus'))
+                    await new Promise(resolve=>setTimeout(resolve,0))
+                    const firstTrigger = first.querySelector('.helpdesk-select-trigger')
+                    firstTrigger.click()
+                    const firstMenu = first.querySelector('.helpdesk-select-menu')
+                    const f = firstTrigger.getBoundingClientRect(), fm = firstMenu.getBoundingClientRect()
+                    const campusShape = !firstMenu.hidden && fm.top>=f.bottom && Math.abs(fm.left-f.left)<2 && Math.abs(fm.width-f.width)<2 && parseFloat(getComputedStyle(firstMenu).borderTopLeftRadius)>=8
+                    firstMenu.querySelector('.helpdesk-select-option:last-child').click()
+                    const campusChanged = campus.value === 'test-campus' && room.value === '' && submits === 2
+                    return {enhanced:true,shape,arrow,escape,chosen,campusShape,campusChanged,
+                        color:getComputedStyle(second).getPropertyValue('--select-accent').trim()}
+                })()`)
+                assert.deepEqual({...selects,color:undefined}, {enhanced:true,shape:{shown:true,below:true,aligned:true,rounded:true,scrollable:true,expanded:'true'},arrow:true,escape:true,chosen:true,campusShape:true,campusChanged:true,color:undefined}, name+' knowledge filters')
+                if (name !== 'admin') assert.equal(selects.color,'#1686df',name+' knowledge select must use blue')
+                if (name === 'staff' && width === 1440) {
+                    await evaluate("document.querySelector('[data-select-for=room_id] .helpdesk-select-trigger').click()")
+                    const screenshot = await send('Page.captureScreenshot',{format:'png'})
+                    writeFileSync(join(dir,'staff-select-blue.png'),Buffer.from(screenshot.data,'base64'))
+                }
+            }
         }
+    }
+    for (const width of [1920, 1440, 1321, 1320, 1280, 768, 390]) {
+      let staffBaseline
+      for (const page of ['staff-index', 'staff-schedule', 'staff-inbox', 'finish', 'staff', 'staff-portal', 'staff-notifications', 'staff-reports', 'staff-customer-index']) {
+        await resize(width, 900)
+        await send('Page.navigate',{url:url+'/test/'+page})
+        for (let i=0;i<60;i++) {
+            await wait(50)
+            if (await evaluate("location.pathname==='/test/"+page+"' && document.readyState==='complete'")) break
+        }
+        await evaluate('document.fonts.ready.then(()=>true)')
+        const result = await evaluate(`(() => {
+            const nav = document.querySelector('.role-topbar .role-nav')
+            const account = document.querySelector('.role-topbar .role-account')
+            const notification = [...nav.querySelectorAll('a')].find(link=>link.textContent.trim().startsWith('Thông báo'))
+            if (!notification.querySelector('.role-nav-notification-badge')) {
+                const badge = document.createElement('span')
+                badge.className = 'role-nav-notification-badge'
+                badge.textContent = '3'
+                notification.appendChild(badge)
+            }
+            const a = nav.getBoundingClientRect(), b = account.getBoundingClientRect()
+            const overlap = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+            return {overlap, height:a.height, width:a.width, accountWidth:b.width,
+                brandWidth:document.querySelector('.role-topbar .role-brand').getBoundingClientRect().width,
+                font:getComputedStyle(nav.querySelector('a')).fontSize,
+                tabWidths:[...nav.querySelectorAll('a')].map(link=>Math.round(link.getBoundingClientRect().width)),
+                labels:[...nav.querySelectorAll('a')].map(link=>link.textContent.trim()),
+                active:[...nav.querySelectorAll('a')].indexOf(nav.querySelector('a.current')),
+                paths:[...nav.querySelectorAll('a')].map(link=>new URL(link.href).pathname),
+                singleLine:[...nav.querySelectorAll('a')].every(link=>getComputedStyle(link).whiteSpace==='nowrap')}
+        })()`)
+        console.log(page,'staff navbar',width,result)
+        assert.equal(result.overlap,false,`${page} navbar overlaps account at ${width}px`)
+        assert(result.singleLine,`${page} navbar labels wrap at ${width}px`)
+        assert.equal(result.labels[0],'Công việc',`${page} missing the staff work tab`)
+        assert.equal(result.paths[0],'/staff/index',`${page} overview does not open the staff dashboard`)
+        const expectedActive = {'staff-index':0,'staff-schedule':1,'staff-inbox':6,
+            finish:0,staff:3,'staff-portal':5,'staff-notifications':6,
+            'staff-reports':2,'staff-customer-index':-1}[page]
+        assert.equal(result.active,expectedActive,`${page} highlights the wrong tab`)
+        if (width >= 1321) {
+            assert.equal(result.font,'13px',`${page} navbar font differs from staff dashboard`)
+            assert(result.height <= 65,`${page} navbar too tall at ${width}px`)
+        }
+        if (!staffBaseline) staffBaseline = result
+        else {
+            assert(Math.abs(result.height-staffBaseline.height) < 1,`${page} navbar height changed at ${width}px`)
+            assert(Math.abs(result.width-staffBaseline.width) < 1,`${page} navbar width changed at ${width}px`)
+            assert.deepEqual(result.tabWidths,staffBaseline.tabWidths,`${page} tab widths changed at ${width}px`)
+            assert.deepEqual(result.labels,staffBaseline.labels,`${page} navbar labels changed at ${width}px`)
+            for (const index of [0,1,2,3,5,6]) assert.equal(result.paths[index],staffBaseline.paths[index],`${page} link destination changed`)
+        }
+      }
+      for (const page of ['staff-portal', 'staff-notifications', 'portal']) {
+        await resize(width, 900)
+        await send('Page.navigate',{url:url+'/test/'+page})
+        for (let i=0;i<60;i++) {
+            await wait(50)
+            if (await evaluate("location.pathname==='/test/"+page+"' && document.readyState==='complete'")) break
+        }
+        await evaluate('document.fonts.ready.then(()=>true)')
+        const geometry = await evaluate(`(() => {
+            const nav = document.querySelector('.customer-topbar .role-nav').getBoundingClientRect()
+            const account = document.querySelector('.customer-user-menu').getBoundingClientRect()
+            const brand = document.querySelector('.customer-topbar .role-brand').getBoundingClientRect()
+            const intersects = (a,b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+            return {navAccount:intersects(nav,account), navBrand:intersects(nav,brand), width:document.documentElement.scrollWidth}
+        })()`)
+        console.log(page,'navbar',width,geometry)
+        assert.equal(geometry.navAccount, false, `navbar overlaps account at ${width}px`)
+        assert.equal(geometry.navBrand, false, `navbar overlaps brand at ${width}px`)
+        assert(geometry.width <= width + 1, `page overflows at ${width}px`)
+        const visible = await evaluate(`(async () => {
+            const nav = document.querySelector('.customer-topbar .role-nav')
+            const link = nav.querySelector('a:last-child')
+            link.focus()
+            await new Promise(resolve => setTimeout(resolve, 300))
+            const n = nav.getBoundingClientRect(), a = link.getBoundingClientRect()
+            return {focused:document.activeElement === link, left:a.left-n.left, right:n.right-a.right, scroll:nav.scrollLeft, max:nav.scrollWidth-nav.clientWidth}
+        })()`)
+        assert(visible.focused && visible.left >= -1 && visible.right >= -1, `last navbar link is not reachable at ${width}px: ${JSON.stringify(visible)}`)
+      }
     }
 } finally {
     console.log('Screenshots',dir)

@@ -353,6 +353,7 @@ GET /customer/knowledge và /staff/knowledge lọc theo campus_id, room_id, equi
 - POST `/knowledge/devices` nhận room_id, category_id, name. POST `/knowledge/devices/{id}/retire` ngừng dùng thiết bị, thu hồi hướng dẫn gắn với thiết bị. Đăng ký máy thay thế bằng ID mới.
 - POST `/knowledge/guides/{id}` nhận action. Các thao tác submit và publish nhận title, conditions, steps, verification, compatible. Publish cần safe và người khác người tạo nguồn. Return về draft và withdraw cần reason. Revise tạo bản nháp thay thế. Rewrite gọi provider hiện có, chỉ cập nhật bước của bản chưa duyệt sau khi kiểm tra dữ liệu. Bản thay thế chỉ có hiệu lực khi được duyệt.
 - POST `/knowledge/assist` nhận equipment_id, q. POST `/knowledge/attempts` nhận equipment_id, guide_id, confirmed. POST `/knowledge/attempts/{id}` nhận step tính từ 1, result là success, next, failed hoặc skip. Các form web trả redirect và thông báo. Sai quyền trả 403, nguồn ngoài phạm vi trả 404, bước hoặc trạng thái cũ trả 409, validation JSON trả 422.
+- KB-GEMINI-SEARCH-01: `/knowledge/assist` dùng cấu hình Gemini của chat để chọn ID trong tập ứng viên; không đổi payload hay các kiểm tra backend của endpoint. Viết lại bản nháp dùng provider riêng như trước.
 - GET `/customer/portal?knowledge_attempt={id}` tạo biểu mẫu xem trước từ các bước đã thử. POST `/api/tickets` nhận thêm equipment_id hợp lệ với phòng và loại đã chọn. Giữ quy tắc kiểm tra phiếu trùng hiện có.
 
 ### KB-02 · Lưu kết quả thiếu dữ liệu, cập nhật KB-01

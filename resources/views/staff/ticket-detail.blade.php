@@ -10,7 +10,7 @@
     @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261210-progress-blue">
     <link rel="stylesheet" href="../admin/assets/css/ticket-status.css?v=20261104-status1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261224-staff-nav">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" crossorigin="anonymous">
 </head>
 <body class="staff-role-page role-page">

@@ -467,6 +467,14 @@ class KnowledgeTest extends TestCase
         $this->actingAs($this->student)->post('/knowledge/attempts', ['guide_id' => $guide->id, 'equipment_id' => $this->device->id, 'confirmed' => 1]);
         $attempt = KnowledgeAttempt::firstOrFail();
         $this->post('/knowledge/attempts/'.$attempt->id, ['step' => 1, 'result' => 'next'])->assertRedirect();
+        foreach (['success', 'failed', 'skip'] as $result) {
+            KnowledgeAttempt::create([
+                'guide_id' => $guide->id, 'user_id' => $this->student->id,
+                'room_id' => $this->room->id, 'equipment_id' => $this->device->id,
+                'snapshot' => ['title' => $guide->title, 'steps' => $guide->steps],
+                'tried' => 1, 'result' => $result,
+            ]);
+        }
         $this->assertDatabaseCount('tickets', 0);
         $printer = $this->unlistedPrinter();
         $finish = $this->actingAs($this->staff, 'web')->get('/staff/ticket-detail?ticket='.$printer->id)->assertOk();
@@ -485,7 +493,16 @@ class KnowledgeTest extends TestCase
             'staff' => [$this->staff, '/staff/knowledge?room_id='.$this->room->id, $guide->title],
             'admin' => [$this->admin, '/admin/pages/knowledge?room_id='.$this->room->id, 'Thêm thiết bị'],
             'review' => [$this->admin, '/admin/pages/knowledge?review='.$draft->id, 'Đối chiếu nguồn'],
+            'published-list' => [$this->admin, '/admin/pages/knowledge?state=published', $guide->title],
+            'published-detail' => [$this->admin, '/admin/pages/knowledge?state=published&review='.$guide->id, 'Đối chiếu nguồn'],
             'portal' => [$this->student, '/customer/portal?knowledge_attempt='.$attempt->id, 'Nhấn nút Source'],
+            'staff-portal' => [$this->staff, '/customer/portal', 'Báo cáo sự cố'],
+            'staff-notifications' => [$this->staff, '/customer/notifications', 'Thông báo của tôi'],
+            'staff-index' => [$this->staff, '/staff/index', 'Công việc'],
+            'staff-schedule' => [$this->staff, '/staff/schedule', 'Lịch làm việc'],
+            'staff-inbox' => [$this->staff, '/staff/notifications', 'Thông báo'],
+            'staff-reports' => [$this->staff, '/customer/tickets', 'Phiếu sự cố của tôi'],
+            'staff-customer-index' => [$this->staff, '/customer/index', 'Tổng phiếu đã gửi'],
         ];
         foreach ($pages as $name => [$user, $url, $label]) {
             $response = $this->actingAs($user, 'web')->get($url)->assertOk()->assertSee($label);
@@ -558,6 +575,8 @@ class KnowledgeTest extends TestCase
     public function test_unavailable_ai_and_retired_guidance_leave_an_accurate_handoff(): void
     {
         $guide = $this->guide();
+        config(['services.gemini.key' => null]);
+        Http::fake();
         $this->actingAs($this->student)->post('/knowledge/assist', ['equipment_id' => $this->device->id, 'q' => 'không có HDMI'])
             ->assertSessionHas('notice');
         Http::assertNothingSent();
@@ -571,22 +590,54 @@ class KnowledgeTest extends TestCase
         $this->assertSame('ongoing', $attempt->refresh()->result);
     }
 
+    public function test_knowledge_search_uses_gemini_and_rejects_unapproved_ids_and_provider_errors(): void
+    {
+        $guide = $this->guide();
+        $draft = $this->guide('in_review', 43);
+        config(['services.gemini.key' => 'fake-gemini-key', 'services.gemini.model' => 'test-model']);
+        $reply = fn ($data) => ['candidates' => [['content' => ['parts' => [['text' => json_encode($data)]]]]]];
+        Http::preventStrayRequests();
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push($reply(['guide_id' => $draft->id]))
+            ->push($reply(['guide_id' => $guide->id]))
+            ->push(['error' => ['message' => 'unavailable']], 503)
+            ->push(['candidates' => [['content' => ['parts' => [['text' => 'not json']]]]]])]);
+        $fields = ['equipment_id' => $this->device->id, 'q' => 'không nhận HDMI'];
+        $this->actingAs($this->student)->post('/knowledge/assist', $fields)->assertSessionHas('notice')->assertSessionMissing('recommendation');
+        $this->post('/knowledge/assist', $fields)->assertSessionHas('recommendation', $guide->id);
+        $this->post('/knowledge/assist', $fields)->assertSessionHas('notice')->assertSessionMissing('recommendation');
+        $this->post('/knowledge/assist', $fields)->assertSessionHas('notice')->assertSessionMissing('recommendation');
+        Http::assertSent(function ($request) use ($guide, $draft) {
+            $data = json_decode($request['contents'][0]['parts'][0]['text'], true);
+            return str_contains($request->url(), '/models/test-model:generateContent')
+                && $request->hasHeader('x-goog-api-key', 'fake-gemini-key')
+                && $request['generationConfig']['responseMimeType'] === 'application/json'
+                && $data['choices'][0]['id'] === $guide->id
+                && ! str_contains(json_encode($data), 'Dữ liệu riêng')
+                && ! in_array($draft->id, array_column($data['choices'], 'id'), true);
+        });
+    }
+
     public function test_ai_selects_only_eligible_ids_and_edits_never_auto_publish(): void
     {
         $guide = $this->guide();
         $draft = $this->guide('in_review', 43);
-        config(['services.openai.key' => 'fake']);
+        config(['services.openai.key' => 'fake', 'services.gemini.key' => 'fake']);
         $reply = fn ($data) => ['status' => 'completed', 'output' => [['type' => 'message', 'content' => [
             ['type' => 'output_text', 'text' => json_encode($data)],
         ]]]];
-        Http::fake(['api.openai.com/*' => Http::sequence()
-            ->push($reply(['guide_id' => $draft->id]))
-            ->push($reply(['guide_id' => $guide->id]))
-            ->push($reply(['steps' => ['Bấm Source', 'Chọn HDMI 1']]))]);
+        $geminiReply = fn ($data) => ['candidates' => [['content' => ['parts' => [['text' => json_encode($data)]]]]]];
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::sequence()
+                ->push($geminiReply(['guide_id' => $draft->id]))
+                ->push($geminiReply(['guide_id' => $guide->id])),
+            'api.openai.com/*' => Http::sequence()->push($reply(['steps' => ['Bấm Source', 'Chọn HDMI 1']])),
+        ]);
         $fields = ['equipment_id' => $this->device->id, 'q' => 'không nhận HDMI'];
         $this->actingAs($this->student)->post('/knowledge/assist', $fields)->assertSessionHas('notice');
         $this->post('/knowledge/assist', $fields)->assertSessionHas('recommendation', $guide->id);
-        Http::assertSent(fn ($r) => ! str_contains($r['input'][0]['content'], 'Dữ liệu riêng') && str_contains($r['input'][0]['content'], 'HDMI'));
+        Http::assertSent(fn ($r) => str_contains($r->url(), 'generativelanguage.googleapis.com')
+            && ! str_contains($r['contents'][0]['parts'][0]['text'], 'Dữ liệu riêng') && str_contains($r['contents'][0]['parts'][0]['text'], 'HDMI'));
         $this->actingAs($this->admin)->post('/knowledge/guides/'.$draft->id, ['action' => 'rewrite'])->assertRedirect();
         $this->assertSame('Bấm Source', $draft->refresh()->steps[0]);
         $this->assertSame('in_review', $draft->status);

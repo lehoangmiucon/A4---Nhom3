@@ -2,7 +2,7 @@
     @if($ticket)<input type="hidden" name="ticket" value="{{ $ticket->id }}">@endif
     @isset($state)<input type="hidden" name="state" value="{{ $state }}">@endisset
     <label>Cơ sở
-        <select data-native-select name="campus_id" data-kb-campus>
+        <select name="campus_id" data-kb-campus aria-label="Cơ sở">
             <option value="">{{ isset($state) ? 'Tất cả cơ sở' : 'Chọn cơ sở' }}</option>
             @foreach($sites as $campus)
                 <option value="{{ $campus->id }}" @selected($site == $campus->id)>{{ $campus->name }}</option>
@@ -10,7 +10,7 @@
         </select>
     </label>
     <label>Phòng
-        <select data-native-select name="room_id" @disabled(!$site) data-kb-room>
+        <select name="room_id" @disabled(!$site) data-kb-room aria-label="Phòng">
             <option value="">{{ isset($state) ? 'Tất cả phòng' : 'Chọn phòng' }}</option>
             @foreach($rooms as $item)
                 <option value="{{ $item->id }}" @selected($room?->id === $item->id)>{{ $item->code }} · {{ $item->building->name }} · {{ $item->name }}</option>

@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/staff.css?v=20261106-cleanup1">
     <link rel="stylesheet" href="../admin/assets/css/notifications.css?v=20261110-read-all1">
     <link rel="stylesheet" href="assets/css/staff-notifications.css?v=20261110-read-all1">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261224-staff-nav">
 </head>
 <body class="staff-role-page role-page">
 <div class="role-shell">

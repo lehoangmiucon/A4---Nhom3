@@ -88,3 +88,5 @@ Kho tri thức sự cố có mã Laravel và giao diện web cho người dùng,
 KB-02 cập nhật KB-01 cho ca thiếu thiết bị hoặc bước sửa. Xem [cách đồng bộ phiếu đã đóng](07_VAN_HANH.md), [hợp đồng](03_DU_LIEU_VA_API.md) và [kiểm chứng](../../tasks/verification-kb02.md).
 
 KB-03 yêu cầu KTV ghi cách khắc phục, kiểm tra và ảnh khi hoàn thành. Xem [API](03_DU_LIEU_VA_API.md), [luồng trên web và Flutter](13_THIET_KE_GIAO_DIEN.md) và [kiểm chứng](../../tasks/verification-kb03.md).
+
+KB-GEMINI-SEARCH-01: nút Tìm bằng AI dùng cấu hình Gemini hiện có của chat, riêng lựa chọn hướng dẫn; các provider khác không đổi. Xem [giới hạn AI](04_AN_TOAN_VA_AI.md) và trạng thái kiểm thử trong [todo](../../tasks/todo.md).

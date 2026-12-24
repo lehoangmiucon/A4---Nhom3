@@ -4,16 +4,7 @@
     </a>
 
     <nav class="role-nav" aria-label="Điều hướng nhân viên">
-        @if($currentUser->canAccessPermission('work.dashboard.view'))<a class="{{ in_array($pagePath ?? '', ['index', 'ticket-detail'], true) ? 'current' : '' }}" href="index">Công việc</a>@endif
-        @if($currentUser->canAccessPermission('work.schedule.view'))<a class="{{ ($pagePath ?? '') === 'schedule' ? 'current' : '' }}" href="schedule">Lịch của tôi</a>@endif
-        <a href="{{ url('/customer/tickets') }}">Phiếu đã gửi</a>
-        <a class="{{ ($pagePath ?? '') === 'knowledge' ? 'current' : '' }}" href="{{ url('/staff/knowledge') }}">Kho tri thức</a>
-        <a class="{{ request()->is('messages') ? 'current' : '' }}" href="#chat-widget-window" data-open-chat-widget aria-controls="chat-widget-window">Tin nhắn<span class="chat-nav-unread" data-chat-unread hidden></span></a>
-        <a href="{{ url('/customer/portal') }}">Gửi sự cố</a>
-        <a class="{{ ($pagePath ?? '') === 'notifications' ? 'current' : '' }}" href="notifications">Thông báo
-            @if(($unreadNotificationCount ?? 0) > 0)<span class="role-nav-notification-badge" aria-label="{{ $unreadNotificationCount }} unread notifications">{{ min($unreadNotificationCount, 99) }}{{ $unreadNotificationCount > 99 ? '+' : '' }}</span>
-            @endif
-        </a>
+        @include('staff.partials.navigation')
     </nav>
 
     <section class="role-account" aria-label="Tài khoản đang đăng nhập">

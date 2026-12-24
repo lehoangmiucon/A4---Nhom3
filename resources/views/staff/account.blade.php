@@ -8,7 +8,7 @@
     @include('shared.favicon')
     <link rel="stylesheet" href="assets/css/staff.css?v=20261110-account-avatar-picker1">
     <link rel="stylesheet" href="{{ url('/shared/css/app-download.css?v=20261219-compact6') }}">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-staff-nav-contrast">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261224-staff-nav">
 @include('shared.password-visibility-assets')
 </head>
 <body class="staff-role-page role-page">

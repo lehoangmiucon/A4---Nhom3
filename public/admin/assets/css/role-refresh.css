@@ -1,3 +1,5 @@
+@import url('../../../shared/fonts/be-vietnam-pro.css');
+
 /* Shared customer/staff page refresh. Presentation only: keep existing routes and workflow intact. */
 .customer-role-page,
 .staff-role-page {
@@ -57,7 +59,14 @@
     border-color: #dce7f2;
     background: #fff;
 }
-.staff-role-page .staff-topbar .role-nav a { color: #385873; }
+.staff-role-page .staff-topbar .role-nav a {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    color: #385873;
+    font-size: 13px;
+    white-space: nowrap;
+}
 .staff-role-page .staff-topbar .role-nav a:hover {
     color: #1457ad;
     background: #edf5ff;
@@ -67,6 +76,12 @@
     background: #2168c7;
 }
 .staff-role-page .staff-topbar .role-nav-notification-badge { background: #c43e4c; }
+.staff-role-page .staff-topbar .role-account-details strong,
+.staff-role-page .role-shell:has(.staff-dashboard) .staff-topbar .role-account-details strong { max-width: 145px; font-size: 12px; }
+.staff-role-page .staff-topbar .role-account-details small,
+.staff-role-page .role-shell:has(.staff-dashboard) .staff-topbar .role-account-details small { max-width: 145px; font-size: 10px; }
+.staff-role-page .staff-topbar .role-logout,
+.staff-role-page .role-shell:has(.staff-dashboard) .staff-topbar .role-logout { font-size: 11px; }
 .customer-role-page .role-account,
 .staff-role-page .role-account {
     border-color: #ffffff35;
@@ -131,7 +146,23 @@
     .customer-role-page .role-topbar,
     .staff-role-page .role-topbar { padding-right: 20px; padding-left: 20px; }
 }
-@media (max-width: 1150px) {
+@media (min-width: 1321px) {
+    .staff-role-page .staff-topbar {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 22px;
+        padding-inline: max(24px, calc((100% - 1500px) / 2));
+    }
+    .staff-role-page .staff-topbar .role-nav {
+        min-width: 0;
+        max-width: 100%;
+        justify-self: stretch;
+        justify-content: flex-start;
+        justify-content: safe center;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+}
+@media (max-width: 1320px) {
     .staff-role-page .staff-topbar {
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas: "brand account" "nav nav";
@@ -459,7 +490,27 @@
 }
 .customer-role-page .customer-topbar .role-logout:hover { background: #fff; color: #b33c37; }
 
-@media (max-width: 1150px) {
+@media (min-width: 1321px) {
+    .customer-role-page .customer-topbar {
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        padding-inline: max(24px, calc((100% - 1500px) / 2));
+    }
+    .customer-role-page .customer-topbar .role-nav {
+        min-width: 0;
+        max-width: 100%;
+        justify-self: stretch;
+        justify-content: flex-start;
+        justify-content: safe center;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+    .customer-role-page .customer-topbar .role-nav a {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 1320px) {
     .customer-role-page .customer-topbar {
         grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas: "brand account" "nav nav";
@@ -511,6 +562,40 @@
     .customer-role-page .customer-topbar .role-logout { min-height: 30px; padding: 0 7px; font-size: 9px; }
     .customer-role-page .customer-topbar .role-nav { gap: 7px; }
     .customer-role-page .customer-topbar .role-nav a { padding: 8px 13px; font-size: 12px; }
+}
+
+/* A technician keeps the same navigation when viewing their own reports. */
+.customer-role-page .staff-customer-topbar .role-account-details strong,
+.customer-role-page .staff-customer-topbar .role-account-details small { max-width: 145px; }
+.customer-role-page .staff-customer-topbar .role-nav a {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.customer-role-page .staff-customer-topbar .role-nav-notification-badge {
+    display: inline-flex;
+    min-width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    margin-left: 5px;
+    padding: 0 5px;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    background: #c43e4c;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+}
+@media (min-width: 1321px) {
+    .customer-role-page .staff-customer-topbar .role-nav { gap: 4px; padding: 5px; }
+}
+@media (max-width: 1320px) {
+    .customer-role-page .staff-customer-topbar .role-nav { gap: 7px; padding: 7px 0 0; }
+    .customer-role-page .staff-customer-topbar .role-nav a { min-height: 44px; padding: 8px 13px; }
 }
 
 /* Shared accessible select menu for customer and staff forms. */

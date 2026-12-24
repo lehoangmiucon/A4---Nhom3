@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="assets/css/customer.css?v=20261103-responsive1">
     <link rel="stylesheet" href="assets/css/account.css?v=20261110-avatar-picker1">
     <link rel="stylesheet" href="{{ url('/shared/css/app-download.css?v=20261219-compact6') }}">
-    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav">
+    <link rel="stylesheet" href="../admin/assets/css/role-refresh.css?v=20261224-staff-nav">
 @include('shared.password-visibility-assets')
 </head>
 <body class="customer-role-page role-page account-page">

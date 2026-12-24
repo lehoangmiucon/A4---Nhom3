@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="{{ url('/customer/assets/css/account.css?v=20261103-responsive1') }}">
     <link rel="stylesheet" href="{{ url('/customer/assets/css/portal.css?v=20261209-room-picker') }}">
     <link rel="stylesheet" href="{{ url('/shared/css/incident-brief.css?v=2') }}">
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261224-staff-nav') }}">
 </head>
 <body class="report-portal customer-role-page role-page">
     @include('customer.partials.topbar')

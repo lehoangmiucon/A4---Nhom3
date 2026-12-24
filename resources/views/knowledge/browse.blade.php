@@ -9,9 +9,9 @@
     <script>window.HELPDESK_CONFIG={apiEnabled:true,appUrl:@json(url('/')),apiBase:"/api"};</script>
     <link rel="stylesheet" href="{{ url('/'.$area.'/assets/css/'.$area.'.css') }}">
     @if($area === 'customer')<link rel="stylesheet" href="{{ url('/customer/assets/css/account.css') }}">@endif
-    <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261209-spaced-mobile-nav') }}">
+    <link rel="stylesheet" href="{{ url('/admin/assets/css/role-refresh.css?v=20261224-staff-nav') }}">
     <link rel="stylesheet" href="{{ url('/shared/fontawesome/css/all.min.css') }}">
-    <link rel="stylesheet" href="{{ url('/shared/css/knowledge.css') }}">
+    <link rel="stylesheet" href="{{ url('/shared/css/knowledge.css?v=20261224-guide-link') }}">
     <script src="{{ url('/shared/js/knowledge.js') }}" defer></script>
 </head>
 <body class="{{ $area }}-role-page role-page kb-page">
@@ -100,11 +100,11 @@
                         @if($local || $group->isNotEmpty())
                             <h3>{{ $local ? 'Đã khắc phục tại phòng này' : 'Tham khảo từ thiết bị tương tự' }}</h3>
                             @forelse($group as $row)
-                                <a class="kb-line" href="{{ $link(['equipment_id' => $row->target->id, 'guide' => $row->id]) }}">
+                                <article class="kb-line kb-guide-row">
                                     <span class="kb-num">{{ sprintf('%02d', $loop->iteration) }}</span>
                                     <span><strong>{{ $row->title }}</strong><small>{{ $row->target->name }} · {{ $local ? $row->local_count.' lần thành công' : 'Cần kiểm tra điều kiện áp dụng' }}</small></span>
-                                    <b>Xem hướng dẫn ›</b>
-                                </a>
+                                    <a class="kb-guide-link" href="{{ $link(['equipment_id' => $row->target->id, 'guide' => $row->id]) }}"><b>Xem hướng dẫn ›</b></a>
+                                </article>
                             @empty
                                 <p>Chưa có hướng dẫn đã duyệt phù hợp tại phòng này. {{ $device || $devices->isEmpty() ? 'Bạn có thể hỏi trợ lý hoặc gửi phiếu.' : 'Chọn thiết bị để tìm thêm hướng dẫn tương thích.' }}</p>
                             @endforelse

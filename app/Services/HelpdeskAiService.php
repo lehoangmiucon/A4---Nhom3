@@ -85,6 +85,40 @@ class HelpdeskAiService
         ];
     }
 
+    public function knowledgeSearch(string $instructions, array $input): ?array
+    {
+        $key = trim((string) config('services.gemini.key'));
+        if ($key === '') {
+            return null;
+        }
+
+        $model = rawurlencode((string) config('services.gemini.model', 'gemini-3.5-flash-lite'));
+        $client = Http::withHeaders(['x-goog-api-key' => $key])->acceptJson()
+            ->connectTimeout(5)->timeout(max(5, (int) config('services.gemini.timeout', 25)));
+        if (PHP_OS_FAMILY === 'Windows' && blank(ini_get('curl.cainfo')) && defined('CURLSSLOPT_NATIVE_CA')) {
+            $client->withOptions(['curl' => [CURLOPT_SSL_OPTIONS => CURLSSLOPT_NATIVE_CA]]);
+        }
+        try {
+            $response = $client->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
+                    'systemInstruction' => ['parts' => [['text' => $instructions.' Chỉ trả JSON có một trường guide_id là số nguyên.']]],
+                    'contents' => [['role' => 'user', 'parts' => [['text' => json_encode($input, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]]]],
+                    'generationConfig' => ['responseMimeType' => 'application/json', 'maxOutputTokens' => 200],
+                ]);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        if (! $response->successful()) {
+            return null;
+        }
+        $parts = $response->json('candidates.0.content.parts', []);
+        $text = collect(is_array($parts) ? $parts : [])->filter(fn ($part) => is_array($part) && empty($part['thought']))
+            ->pluck('text')->filter(fn ($part) => is_string($part))->implode('');
+        $result = json_decode($text, true);
+
+        return is_array($result) ? $result : null;
+    }
+
     public function knowledge(string $instructions, array $input, array $properties): ?array
     {
         $provider = config('services.helpdesk_ai.provider', 'openai');

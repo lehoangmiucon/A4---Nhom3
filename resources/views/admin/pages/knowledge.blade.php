@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 @section('title', 'Kho tri thức sự cố · Helpdesk')
 @push('styles')
-<link rel="stylesheet" href="{{ url('/shared/css/knowledge.css') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/knowledge.css?v=20261224-published-stats') }}">
 <link rel="stylesheet" href="{{ url('/shared/fontawesome/css/all.min.css') }}">
 @endpush
 @section('content')
@@ -121,6 +121,19 @@
                 @endforeach
             </nav>
             @forelse($guides as $item)
+                @if($state === 'published')
+                <article class="kb-line kb-published-row">
+                    <span class="kb-num"><i class="fa-solid {{ $item->source === 'ticket' ? 'fa-screwdriver-wrench' : 'fa-robot' }}"></i></span>
+                    <span><strong>{{ $item->title }}</strong>
+                        <small>{{ $item->source === 'ticket' ? 'Kỹ thuật viên' : 'Trợ lý AI' }} · {{ $item->room?->code }} · {{ $item->device?->name ?? 'Chưa xác định thiết bị' }} · {{ $item->updated_at->format('d/m/Y') }}</small>
+                    </span>
+                    <div class="kb-published-stats" role="group" aria-label="Kết quả người dùng đã báo">
+                        <span class="kb-published-stat is-success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><strong>{{ $item->successes }}</strong> thành công</span>
+                        <span class="kb-published-stat is-unresolved"><i class="fa-solid fa-circle-minus" aria-hidden="true"></i><strong>{{ $item->failures }}</strong> chưa được</span>
+                    </div>
+                    <a class="kb-published-detail-link" href="{{ $path(['review' => $item->id]) }}" aria-label="Xem chi tiết {{ $item->title }}"><b>Xem chi tiết ›</b></a>
+                </article>
+                @else
                 <a class="kb-line" href="{{ $path(['review' => $item->id]) }}">
                     <span class="kb-num"><i class="fa-solid {{ $item->source === 'ticket' ? 'fa-screwdriver-wrench' : 'fa-robot' }}"></i></span>
                     <span><strong>{{ $item->title }}</strong>
@@ -129,6 +142,7 @@
                     @if($state === 'published')<small>{{ $item->successes }} thành công · {{ $item->failures }} chưa được</small>@endif
                     <b>{{ $state === 'in_review' ? 'Kiểm duyệt' : 'Xem chi tiết' }} ›</b>
                 </a>
+                @endif
             @empty
                 <div class="kb-empty"><i class="fa-solid fa-book-open"></i><h2>Chưa có hướng dẫn trong mục này</h2><p>Ca có đủ bước xử lý và kết quả kiểm tra sẽ xuất hiện trong mục Chờ duyệt.</p></div>
             @endforelse

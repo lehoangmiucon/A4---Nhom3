@@ -54,6 +54,7 @@
 .kb .kb-btn.danger { color:#ae2c25; background:#fff7f7; border-color:#f5ccca }
 .kb form[aria-busy] button { opacity:.65; cursor:wait }
 .kb-filters { display:grid; grid-template-columns:1fr 1.4fr 2fr auto; align-items:end; padding:18px 24px; gap:16px }
+.staff-role-page .kb-filters .helpdesk-select-control { --select-accent:#1686df; --select-tint:#edf6fd; --select-border:#d7e3ee }
 .kb-grid { display:grid; grid-template-columns:minmax(230px,26%) minmax(0,1fr); gap:20px }
 .kb-grid.compare { grid-template-columns: 1fr 1.4fr; align-items:start }
 .kb-devices { padding:15px }
@@ -68,6 +69,15 @@
 .kb .kb-line { border-top:1px solid #e2eaf4; padding:18px 0; color:var(--ink); font-weight:400 }
 .kb-line span:not(.kb-num,.kb-badge) { flex:1 }
 .kb .kb-line:hover { text-decoration:none; background:#f8fbff }
+.kb-page #kb-results .kb-line { padding-inline:16px }
+.kb-page #kb-results .kb-guide-row:hover { background:transparent }
+.kb .kb-published-row { padding-inline:16px }
+.kb .kb-published-row:hover { background:transparent }
+.kb-published-stats { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.kb .kb-line .kb-published-stat { display:inline-flex; flex:0 0 auto; align-items:center; gap:5px; padding:6px 10px; border:1px solid; border-radius:9px; font-size:13px; font-weight:600; white-space:nowrap }
+.kb .kb-published-stat strong { font-size:14px; line-height:1 }
+.kb .kb-published-stat.is-success { color:#075f41; background:#eaf7f0; border-color:#b8e0ca }
+.kb .kb-published-stat.is-unresolved { color:#754800; background:#fff6e4; border-color:#f1d69f }
 .kb-line b { color:var(--blue); font-weight:600; font-size:13px }
 .kb-line strong { font-size:15px }
 .kb-num { background:#f1f6fb; color:#50749e; font-size:14px }
