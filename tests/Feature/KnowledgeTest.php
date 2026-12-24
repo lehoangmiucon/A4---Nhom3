@@ -618,20 +618,62 @@ class KnowledgeTest extends TestCase
         });
     }
 
+    public function test_rewriting_guidance_uses_gemini_and_keeps_old_steps_when_unavailable_or_invalid(): void
+    {
+        $draft = $this->guide('draft');
+        $oldSteps = $draft->steps;
+        $newSteps = ['Nhấn nút chọn nguồn', 'Chọn cổng HDMI 1'];
+        config(['services.gemini.key' => 'fake-gemini-key', 'services.gemini.model' => 'test-model', 'services.openai.key' => null]);
+        $reply = fn ($data) => ['candidates' => [['content' => ['parts' => [['text' => json_encode($data)]]]]]];
+        Http::preventStrayRequests();
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push($reply(['steps' => $newSteps]))
+            ->push($reply(['steps' => ['Chỉ một bước']]))
+            ->push(['candidates' => [['content' => ['parts' => [['text' => 'not json']]]]]])
+            ->push(['error' => ['message' => 'unavailable']], 503)
+            ->push($reply(['steps' => ['Tháo vỏ thiết bị', 'Chọn cổng HDMI 1']]))]);
+        $path = '/knowledge/guides/'.$draft->id;
+        $this->actingAs($this->admin)->postJson($path, ['action' => 'rewrite'])->assertRedirect();
+        $this->assertSame($newSteps, $draft->refresh()->steps);
+        $this->assertSame('draft', $draft->status);
+        foreach (range(1, 4) as $unused) {
+            $this->postJson($path, ['action' => 'rewrite'])->assertUnprocessable();
+            $this->assertSame($newSteps, $draft->refresh()->steps);
+        }
+        Http::assertSentCount(5);
+        Http::assertSent(function ($request) use ($oldSteps) {
+            $data = json_decode($request['contents'][0]['parts'][0]['text'], true);
+            return str_contains($request->url(), '/models/test-model:generateContent')
+                && $request->hasHeader('x-goog-api-key', 'fake-gemini-key')
+                && $request['generationConfig']['responseMimeType'] === 'application/json'
+                && $data === ['steps' => $oldSteps]
+                && ! str_contains($request['contents'][0]['parts'][0]['text'], 'Dữ liệu riêng');
+        });
+    }
+
+    public function test_rewriting_without_gemini_key_preserves_draft_without_calling_provider(): void
+    {
+        $draft = $this->guide('draft');
+        $oldSteps = $draft->steps;
+        config(['services.gemini.key' => null]);
+        Http::fake();
+        $this->actingAs($this->admin)->postJson('/knowledge/guides/'.$draft->id, ['action' => 'rewrite'])->assertUnprocessable();
+        $this->assertSame($oldSteps, $draft->refresh()->steps);
+        $this->assertSame('draft', $draft->status);
+        Http::assertNothingSent();
+    }
+
     public function test_ai_selects_only_eligible_ids_and_edits_never_auto_publish(): void
     {
         $guide = $this->guide();
         $draft = $this->guide('in_review', 43);
-        config(['services.openai.key' => 'fake', 'services.gemini.key' => 'fake']);
-        $reply = fn ($data) => ['status' => 'completed', 'output' => [['type' => 'message', 'content' => [
-            ['type' => 'output_text', 'text' => json_encode($data)],
-        ]]]];
+        config(['services.openai.key' => null, 'services.gemini.key' => 'fake']);
         $geminiReply = fn ($data) => ['candidates' => [['content' => ['parts' => [['text' => json_encode($data)]]]]]];
         Http::fake([
             'generativelanguage.googleapis.com/*' => Http::sequence()
                 ->push($geminiReply(['guide_id' => $draft->id]))
-                ->push($geminiReply(['guide_id' => $guide->id])),
-            'api.openai.com/*' => Http::sequence()->push($reply(['steps' => ['Bấm Source', 'Chọn HDMI 1']])),
+                ->push($geminiReply(['guide_id' => $guide->id]))
+                ->push($geminiReply(['steps' => ['Bấm Source', 'Chọn HDMI 1']])),
         ]);
         $fields = ['equipment_id' => $this->device->id, 'q' => 'không nhận HDMI'];
         $this->actingAs($this->student)->post('/knowledge/assist', $fields)->assertSessionHas('notice');
