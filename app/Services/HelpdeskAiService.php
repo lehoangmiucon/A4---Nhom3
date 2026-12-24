@@ -87,16 +87,6 @@ class HelpdeskAiService
 
     public function knowledgeSearch(string $instructions, array $input): ?array
     {
-        return $this->geminiKnowledge($instructions.' Chỉ trả JSON có một trường guide_id là số nguyên.', $input, 200);
-    }
-
-    public function knowledgeRewrite(string $instructions, array $input): ?array
-    {
-        return $this->geminiKnowledge($instructions.' Chỉ trả JSON có một trường steps là mảng các chuỗi.', $input, 2048);
-    }
-
-    private function geminiKnowledge(string $instructions, array $input, int $maxOutputTokens): ?array
-    {
         $key = trim((string) config('services.gemini.key'));
         if ($key === '') {
             return null;
@@ -110,9 +100,9 @@ class HelpdeskAiService
         }
         try {
             $response = $client->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
-                    'systemInstruction' => ['parts' => [['text' => $instructions]]],
+                    'systemInstruction' => ['parts' => [['text' => $instructions.' Chỉ trả JSON có một trường guide_id là số nguyên.']]],
                     'contents' => [['role' => 'user', 'parts' => [['text' => json_encode($input, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)]]]],
-                    'generationConfig' => ['responseMimeType' => 'application/json', 'maxOutputTokens' => $maxOutputTokens],
+                    'generationConfig' => ['responseMimeType' => 'application/json', 'maxOutputTokens' => 200],
                 ]);
         } catch (ConnectionException) {
             return null;
