@@ -24,10 +24,7 @@ class GuideSource
 
     public static function unsafe(string $text): bool
     {
-        $plain = Str::squish(Str::ascii(str_replace(['chạy', 'thao tác'], ['van hanh', 'buoc'], Str::lower($text))));
-
-        return (bool) preg_match('/\b(khoi boc|boc khoi|co khoi|mui khet|chay|tia lua|dien giat|ro dien|chap dien|nuoc do|ngap nuoc|thao|mo vo|dau day|o dien|cau dao|sua nguon|nguon dien|day dien|mat khau|password|otp|reset may|xoa du lieu|thay linh kien)\b/', $plain)
-            || (bool) preg_match('/\b(khói|khét|chập|tia lửa|rò điện)\b/iu', $text);
+        return GuideSafety::trigger($text) !== null;
     }
 
     public static function lines(string $text): array
@@ -36,10 +33,14 @@ class GuideSource
             ->filter(fn ($line) => $line !== '')->values()->all();
     }
 
-    public static function validateRepair(string $steps, string $check): void
+    public static function validateRepair(?string $steps, ?string $check): void
     {
         $errors = [];
         foreach (['knowledge_steps' => $steps, 'knowledge_check' => $check] as $field => $value) {
+            // A legacy repair can be completed one field at a time.
+            if ($value === null) {
+                continue;
+            }
             $visible = str_replace('[đã ẩn]', '', self::clean($value));
             $words = Str::squish(preg_replace('/[^a-z0-9]+/', ' ', Str::ascii(Str::lower($visible))));
             if (! preg_match('/\p{L}/u', $visible)
@@ -58,24 +59,27 @@ class GuideSource
     {
         $steps = self::clean($data['knowledge_steps'] ?? '');
         $check = self::clean($data['knowledge_check'] ?? '');
+        $completion = $steps !== '' || $check !== '';
         if (! $ticket->campus_id || ! $ticket->room_id || ! $ticket->category_id) {
-            if ($steps !== '' || $check !== '') {
+            if ($completion) {
                 throw ValidationException::withMessages(['knowledge_steps' => 'Phiếu cần có cơ sở, phòng và danh mục.']);
             }
 
             return;
         }
-        if (($steps !== '' || $check !== '') && $actor !== (int) $ticket->assigned_to_id) {
+        if ($completion && $actor !== (int) $ticket->assigned_to_id) {
             throw ValidationException::withMessages(['knowledge_steps' => 'Chỉ người phụ trách được ghi cách sửa.']);
         }
         // A room and a category never prove which physical unit was repaired.
-        $deviceId = array_key_exists('equipment_id', $data) ? $data['equipment_id'] : $ticket->equipment_id;
+        $deviceProvided = array_key_exists('equipment_id', $data);
+        $deviceId = $deviceProvided ? $data['equipment_id'] : $ticket->equipment_id;
         $device = $deviceId ? self::matchingDevice($ticket, $deviceId) : null;
-        if (isset($data['equipment_id']) && ! $device) {
+        // A historical import with only a note can still be retained without a device.
+        if ($deviceId !== null && ! $device && ($completion || $deviceProvided)) {
             throw ValidationException::withMessages(['equipment_id' => 'Thiết bị không khớp với phòng hoặc danh mục của phiếu.']);
         }
-        if ($device) {
-            $ticket->equipment_id = $device->id;
+        if ($deviceProvided) {
+            $ticket->equipment_id = $device?->id;
         }
         $note = self::clean($data['note'] ?? '');
         $ticket->knowledgeSources()->create([
@@ -125,7 +129,7 @@ class GuideSource
             return;
         }
         foreach ($query->where('status', '!=', 'withdrawn')->lockForUpdate()->get() as $guide) {
-            $guide->update(['status' => 'withdrawn', 'reason' => 'Phiếu nguồn đã mở lại', 'fingerprint' => null]);
+            GuideLinks::retire($guide, 'Phiếu nguồn đã mở lại');
             ActivityLog::record(request(), 'knowledge.withdraw', $guide, $guide->reason);
         }
     }

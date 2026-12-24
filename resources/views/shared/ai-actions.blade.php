@@ -7,6 +7,7 @@
         <button type="button" data-ai="report">Mở phiếu nháp</button>
         <button type="button" data-ai="CANCELLED">Hủy phiên</button>
     </div>
-    <span id="ai-closed" hidden>Phiên đã đóng · Chỉ xem lại</span>
+    <span id="ai-closed" role="status" hidden>Phiên đã đóng · Chỉ xem lại</span>
+    <button type="button" data-ai="knowledge" hidden>Gửi vào Kho tri thức</button>
     <button type="button" data-ai="new">＋ Cuộc trò chuyện mới</button>
 </div>

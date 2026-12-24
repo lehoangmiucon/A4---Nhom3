@@ -23,6 +23,7 @@ use Tests\TestCase;
 class KnowledgeTest extends TestCase
 {
     use RefreshDatabase;
+    use KnowledgeAccumulation;
 
     private User $student;
 
@@ -131,6 +132,19 @@ class KnowledgeTest extends TestCase
         $this->postJson($post, ['step' => 2, 'result' => 'success'])->assertConflict();
         $this->assertDatabaseCount('knowledge_guides', 1);
         $this->assertDatabaseHas('knowledge_attempts', ['result' => 'success', 'tried' => 2]);
+    }
+
+    public function test_resolved_attempt_cannot_prefill_a_failed_repair_report(): void
+    {
+        $guide = $this->guide();
+        $this->actingAs($this->student)->post('/knowledge/attempts', [
+            'equipment_id' => $this->device->id, 'guide_id' => $guide->id, 'confirmed' => 1,
+        ])->assertRedirect();
+        $attempt = KnowledgeAttempt::sole();
+        $this->post('/knowledge/attempts/'.$attempt->id, ['step' => 1, 'result' => 'success'])
+            ->assertRedirect()->assertSessionMissing('handoff');
+        $this->get('/customer/portal?knowledge_attempt='.$attempt->id)->assertNotFound();
+        $this->assertDatabaseCount('tickets', 0);
     }
 
     private function unlistedPrinter(): Ticket
@@ -353,6 +367,156 @@ class KnowledgeTest extends TestCase
         $this->assertDatabaseCount('knowledge_guides', 1);
     }
 
+    public function test_chat_does_not_assume_a_single_room_device_for_another_or_unclear_category(): void
+    {
+        $guide = $this->guide();
+        $chat = app(KnowledgeChat::class);
+        $location = ['location' => ['room_id' => $this->room->id]];
+        foreach (['Máy in không nhận HDMI', 'Không nhận HDMI', '...!!!', 'Không phải máy chiếu không nhận HDMI'] as $body) {
+            $options = $chat->context($location, $body);
+            $this->assertArrayNotHasKey('guide_id', $options, $body);
+            $this->assertSame($this->device->id, $options['devices'][0]['id']);
+        }
+        $this->assertSame($guide->id, $chat->context($location, 'May chieu khong nhan HDMI')['guide_id'] ?? null);
+        $this->assertSame($guide->id, $chat->context($location, 'Epson số 01 không nhận HDMI')['guide_id'] ?? null);
+    }
+
+    public function test_chat_does_not_recommend_on_a_negated_device_or_just_a_category_match(): void
+    {
+        $this->guide();
+        $chat = app(KnowledgeChat::class);
+        $location = ['location' => ['room_id' => $this->room->id]];
+        foreach (['Không phải Epson số 01, máy in không nhận HDMI.', 'Máy chiếu', 'Máy chiếu không lên nguồn'] as $body) {
+            $this->assertArrayNotHasKey('guide_id', $chat->context($location, $body), $body);
+        }
+    }
+
+    public function test_intermittent_network_or_picture_is_not_a_short_circuit_but_other_warnings_still_apply(): void
+    {
+        $guide = $this->guide();
+        $guide->update(['title' => 'Tín hiệu HDMI chập chờn']);
+        $this->actingAs($this->student)->get($this->url().'&q='.urlencode('HDMI chập chờn'))
+            ->assertOk()->assertSee($guide->title)->assertDontSee('Dừng tự xử lý');
+        $this->get($this->url().'&q='.urlencode('Mạng chập chờn'))->assertOk()->assertDontSee('Dừng tự xử lý');
+        foreach (['HDMI chập chờn, có mùi khét', 'Mạng chập chờn, nghi chập điện', 'Điện chập chờn', 'HDMI bị chập'] as $query) {
+            $this->get($this->url().'&q='.urlencode($query))->assertOk()->assertSee('Dừng tự xử lý')->assertDontSee($guide->title);
+        }
+    }
+
+    public function test_rewrite_keeps_the_device_button_label_and_connector_in_their_original_steps(): void
+    {
+        $draft = $this->guide('in_review');
+        $original = ['bấm source trên remote máy chiếu', 'chọn hdmi 1'];
+        $draft->update(['steps' => $original]);
+        config(['services.gemini.key' => 'test-only']);
+        $sequence = Http::sequence();
+        $valid = ['Nhấn nút Source trên điều khiển máy chiếu.', 'Chọn cổng HDMI 1.'];
+        foreach ([
+            ['Bấm nút Nguồn trên điều khiển máy chiếu.', 'Chọn cổng HDMI 1.'],
+            ['Nhấn nút Source.', 'Chọn cổng VGA 1.'],
+            ['Nhấn nút Power.', 'Chọn cổng HDMI 1.'],
+            $valid,
+        ] as $steps) {
+            $sequence->push(['candidates' => [['content' => ['parts' => [['text' => json_encode(['steps' => $steps])]]]]]]);
+        }
+        Http::fake(['generativelanguage.googleapis.com/*' => $sequence]);
+        $url = '/knowledge/guides/'.$draft->id;
+        $this->actingAs($this->admin);
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson($url, ['action' => 'rewrite'])->assertUnprocessable()->assertJsonValidationErrors('steps');
+            $this->assertSame($original, $draft->refresh()->steps);
+        }
+        $this->postJson($url, ['action' => 'rewrite'])->assertRedirect();
+        $this->assertSame($valid, $draft->refresh()->steps);
+        $this->assertSame('in_review', $draft->status);
+    }
+
+    public function test_ai_rewrite_keeps_switch_order_and_direct_negation_even_if_port_numbers_match(): void
+    {
+        $draft = $this->guide('in_review');
+        $original = ['tắt rồi bật lại Wi-Fi', 'không bấm nút Power', 'chọn HDMI 1'];
+        $draft->update(['steps' => $original]);
+        $accepted = ['Tắt Wi-Fi rồi bật lại.', 'Không nhấn nút Power.', 'Chọn cổng HDMI 1.'];
+        $sequence = Http::sequence();
+        foreach ([
+            ['Bật rồi tắt Wi-Fi.', $accepted[1], $accepted[2]],
+            [$accepted[0], 'Nhấn nút Power.', $accepted[2]],
+            [$accepted[0], $accepted[1], 'Không chọn cổng HDMI 1.'],
+            $accepted,
+        ] as $steps) {
+            $sequence->push(['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [
+                ['text' => json_encode(['steps' => $steps])],
+            ]]]]]);
+        }
+        config(['services.gemini.key' => 'test-only']);
+        Http::fake(['generativelanguage.googleapis.com/*' => $sequence]);
+        $this->actingAs($this->admin);
+        $url = '/knowledge/guides/'.$draft->id;
+        for ($i = 0; $i < 3; $i++) {
+            $response = $this->postJson($url, ['action' => 'rewrite']);
+            $this->assertSame($original, $draft->refresh()->steps);
+            $response->assertUnprocessable()->assertJsonValidationErrors('steps');
+        }
+        $this->postJson($url, ['action' => 'rewrite'])->assertRedirect();
+        $this->assertSame($accepted, $draft->refresh()->steps);
+        $this->assertSame('in_review', $draft->status);
+        Http::assertSentCount(4);
+    }
+
+    public function test_rewrite_reports_unchanged_text_honestly_and_rejects_changed_port_numbers(): void
+    {
+        $draft = $this->guide('in_review');
+        $original = ['bấm source trên remote máy chiếu', 'chọn hdmi 1'];
+        $draft->update(['steps' => $original]);
+        config(['services.gemini.key' => 'test-only']);
+        $sequence = Http::sequence();
+        foreach ([$original, ['Nhấn nút Source.', 'Chọn HDMI 2.'], ['Nhấn nút Source.', 'Chọn HDMI 1.']] as $steps) {
+            $sequence->push(['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [
+                ['text' => json_encode(['steps' => $steps])],
+            ]]]]]);
+        }
+        Http::fake(['generativelanguage.googleapis.com/*' => $sequence]);
+        $url = '/knowledge/guides/'.$draft->id;
+        $this->actingAs($this->admin)->post($url, ['action' => 'rewrite'])->assertRedirect()
+            ->assertSessionHas('notice', fn ($notice) => str_contains($notice, 'không thay đổi'));
+        $this->assertSame($original, $draft->refresh()->steps);
+        $this->postJson($url, ['action' => 'rewrite'])->assertUnprocessable()->assertJsonValidationErrors('steps');
+        $this->assertSame($original, $draft->refresh()->steps);
+        $this->post($url, ['action' => 'rewrite'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(['Nhấn nút Source.', 'Chọn HDMI 1.'], $draft->refresh()->steps);
+        $this->assertSame('in_review', $draft->status);
+    }
+
+    public function test_rewrite_rejects_an_object_in_place_of_an_array_even_with_numbered_keys(): void
+    {
+        $guide = $this->guide('draft');
+        $original = $guide->steps;
+        config(['services.gemini.key' => 'test-only']);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['candidates' => [['content' => ['parts' => [
+            ['text' => '{"steps":{"0":"Bấm Source","1":"Chọn HDMI 1"}}'],
+        ]]]]])]);
+        $this->actingAs($this->admin)->postJson('/knowledge/guides/'.$guide->id, ['action' => 'rewrite'])
+            ->assertUnprocessable()->assertJsonValidationErrors('steps');
+        $this->assertSame($original, $guide->refresh()->steps);
+    }
+
+    public function test_chat_rechecks_the_target_device_before_linking_a_shared_guide_after_ai_returns(): void
+    {
+        $guide = $this->guide();
+        $guide->update(['compatible' => true]);
+        $room = $this->room->building->rooms()->create(['code' => 'H303', 'name' => 'Phòng H303']);
+        $target = $room->equipment()->create(['name' => 'Epson 2', 'category_id' => $this->device->category_id]);
+        $chat = app(KnowledgeChat::class);
+        $context = $chat->context(['location' => ['room_id' => $room->id]], 'Máy chiếu không nhận HDMI');
+        $this->assertSame($guide->id, $context['guide_id']);
+        $this->assertSame($target->id, $context['equipment_id']);
+        $target->update(['status' => 'retired']);
+        $meta = $chat->metadata($context, 'Kiểm tra đầu vào.');
+        $this->assertArrayNotHasKey('guide_id', $meta['knowledge'] ?? []);
+        $this->assertArrayNotHasKey('equipment_id', $meta['knowledge'] ?? []);
+        $this->assertEmpty($meta['knowledge']['devices'] ?? []);
+    }
+
     public function test_chat_disambiguates_room_devices_without_guessing_between_two_projectors(): void
     {
         $guide = $this->guide();
@@ -434,6 +598,34 @@ class KnowledgeTest extends TestCase
         $device = $ticket->room->equipment()->create(['name' => 'Máy in số 1', 'category_id' => $ticket->category_id]);
         $this->actingAs($this->admin, 'web')->post('/knowledge/guides/'.$guide->id.'/details', ['equipment_id' => $device->id])->assertRedirect();
         $this->assertSame('in_review', $guide->refresh()->status);
+    }
+
+    public function test_chat_with_partial_inventory_keeps_the_real_step_and_excludes_the_ticket_receipt_correction(): void
+    {
+        config(['services.chat_assistant' => 'gemini', 'services.gemini.key' => 'test-only']);
+        $answer = fn (string $reply) => ['candidates' => [['content' => ['parts' => [
+            ['text' => json_encode(['reply' => $reply])],
+        ]]]]];
+        Http::fake(['*' => Http::sequence()->push($answer('Bạn gặp sự cố gì?'))
+            ->push($answer('Chọn đúng hàng đợi in.'))->push($answer('Tôi đã tạo phiếu cho bạn.'))]);
+        $printer = Category::where('name', 'Máy in')->sole();
+        $id = $this->actingAs($this->student)->postJson('/api/chat/assistant')->assertCreated()->json('data.id');
+        $path = "/api/chat/conversations/$id";
+        $this->postJson("$path/messages", ['body' => 'Xác nhận phòng H302.'])->assertCreated();
+        $help = $this->postJson("$path/messages", ['body' => 'Máy in không nhận lệnh.'])->assertCreated()->json('assistant.id');
+        $reply = $this->postJson("$path/messages", ['body' => 'Có cần tạo phiếu không?'])->assertCreated();
+        $this->assertStringContainsString('chưa gửi phiếu', $reply->json('assistant.body'));
+        $this->getJson("$path/knowledge")->assertOk()->assertJsonPath('data.steps', [
+            ['message_id' => $help, 'line' => 0, 'text' => 'Chọn đúng hàng đợi in.'],
+        ])->assertJsonFragment(['id' => $printer->id, 'name' => 'Máy in']);
+        $this->postJson("$path/close", ['status' => 'RESOLVED', 'knowledge_message' => $help,
+            'knowledge_line' => 0, 'knowledge_category' => $printer->id])->assertOk();
+        $guide = KnowledgeGuide::sole();
+        $this->assertSame('needs_details', $guide->status);
+        $this->assertSame($printer->id, $guide->category_id);
+        $this->assertNull($guide->equipment_id);
+        $this->assertSame(['Chọn đúng hàng đợi in.'], $guide->steps);
+        $this->assertDatabaseCount('tickets', 0);
     }
 
     public function test_confirmed_chat_retrieves_approved_context_and_only_selected_success_creates_a_draft(): void
@@ -590,6 +782,69 @@ class KnowledgeTest extends TestCase
         $this->assertSame('ongoing', $attempt->refresh()->result);
     }
 
+    public function test_knowledge_search_does_not_use_a_blocked_or_unfinished_gemini_result(): void
+    {
+        $guide = $this->guide();
+        config(['services.gemini.key' => 'test-only']);
+        $sequence = Http::sequence();
+        foreach (['SAFETY', 'MAX_TOKENS', 'STOP'] as $reason) {
+            $sequence->push(['candidates' => [['finishReason' => $reason, 'content' => ['parts' => [
+                ['text' => json_encode(['guide_id' => $guide->id])],
+            ]]]]]);
+        }
+        Http::fake(['generativelanguage.googleapis.com/*' => $sequence]);
+        $fields = ['equipment_id' => $this->device->id, 'q' => 'không nhận HDMI'];
+        $this->actingAs($this->student);
+        foreach (['SAFETY', 'MAX_TOKENS'] as $reason) {
+            $this->post('/knowledge/assist', $fields)->assertSessionHas('notice')
+                ->assertSessionMissing('recommendation')->assertSessionMissing('kb_recommendation');
+        }
+        $this->post('/knowledge/assist', $fields)->assertSessionHas('recommendation', $guide->id);
+    }
+
+    public function test_manual_start_after_new_unsuccessful_ai_search_does_not_count_as_ai_assisted(): void
+    {
+        $guide = $this->guide();
+        config(['services.gemini.key' => 'test-only']);
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push(['candidates' => [['content' => ['parts' => [['text' => json_encode(['guide_id' => $guide->id])]]]]]])
+            ->push(['error' => ['message' => 'unavailable']], 503)]);
+        $fields = ['equipment_id' => $this->device->id, 'q' => 'không nhận HDMI'];
+        $first = $this->actingAs($this->student)->post('/knowledge/assist', $fields)->assertRedirect()
+            ->assertSessionHas('recommendation', $guide->id);
+        $this->get($first->headers->get('Location'))->assertOk()->assertSee('Trợ lý đề xuất từ kho đã duyệt');
+        $second = $this->post('/knowledge/assist', $fields)->assertRedirect()->assertSessionHas('notice');
+        $this->get($second->headers->get('Location'))->assertOk()->assertSee('Xem hướng dẫn');
+        $this->get($this->url().'&guide='.$guide->id)->assertOk()->assertDontSee('Trợ lý đề xuất từ kho đã duyệt');
+        $this->post('/knowledge/attempts', ['equipment_id' => $this->device->id, 'guide_id' => $guide->id, 'confirmed' => 1])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertFalse(KnowledgeAttempt::sole()->assisted);
+        Http::assertSentCount(2);
+    }
+
+    public function test_past_chat_can_submit_the_printer_registered_after_a_category_only_answer(): void
+    {
+        $room = $this->room->building->rooms()->create(['code' => 'H303', 'name' => 'Phòng H303']);
+        $printer = Category::where('name', 'Máy in')->sole();
+        config(['services.chat_assistant' => 'gemini', 'services.gemini.key' => 'test-only']);
+        Http::fake(['*' => Http::response(['candidates' => [['content' => ['parts' => [
+            ['text' => json_encode(['reply' => 'Chọn đúng hàng đợi in.'])],
+        ]]]]])]);
+        $id = $this->actingAs($this->student)->postJson('/api/chat/assistant')->assertCreated()->json('data.id');
+        $url = "/api/chat/conversations/$id";
+        $this->postJson("$url/messages", ['body' => 'Xác nhận phòng H303.'])->assertCreated();
+        $answer = $this->postJson("$url/messages", ['body' => 'Máy in không nhận lệnh.'])->assertCreated()
+            ->assertJsonPath('assistant.metadata.knowledge.devices', [])->json('assistant.id');
+        $this->postJson("$url/close", ['status' => 'RESOLVED'])->assertOk()->assertJsonPath('submitted', false);
+        $device = $room->equipment()->create(['name' => 'Canon', 'category_id' => $printer->id, 'status' => 'active']);
+        $this->getJson("$url/knowledge")->assertOk()->assertJsonPath('data.devices.0.id', $device->id);
+        $choice = ['knowledge_message' => $answer, 'knowledge_line' => 0];
+        $this->postJson("$url/knowledge", $choice + ['knowledge_category' => $printer->id])->assertUnprocessable();
+        $this->postJson("$url/knowledge", $choice + ['knowledge_device' => $device->id])->assertOk()->assertJsonPath('submitted', true);
+        $this->assertSame($device->id, KnowledgeGuide::sole()->equipment_id);
+        $this->assertSame('in_review', KnowledgeGuide::sole()->status);
+    }
+
     public function test_knowledge_search_uses_gemini_and_rejects_unapproved_ids_and_provider_errors(): void
     {
         $guide = $this->guide();
@@ -622,24 +877,60 @@ class KnowledgeTest extends TestCase
     {
         $guide = $this->guide();
         $draft = $this->guide('in_review', 43);
-        config(['services.openai.key' => 'fake', 'services.gemini.key' => 'fake']);
-        $reply = fn ($data) => ['status' => 'completed', 'output' => [['type' => 'message', 'content' => [
-            ['type' => 'output_text', 'text' => json_encode($data)],
-        ]]]];
+        config(['services.openai.key' => null, 'services.gemini.key' => 'fake', 'services.helpdesk_ai.provider' => 'ollama']);
+        Http::preventStrayRequests();
         $geminiReply = fn ($data) => ['candidates' => [['content' => ['parts' => [['text' => json_encode($data)]]]]]];
         Http::fake([
             'generativelanguage.googleapis.com/*' => Http::sequence()
                 ->push($geminiReply(['guide_id' => $draft->id]))
-                ->push($geminiReply(['guide_id' => $guide->id])),
-            'api.openai.com/*' => Http::sequence()->push($reply(['steps' => ['Bấm Source', 'Chọn HDMI 1']])),
+                ->push($geminiReply(['guide_id' => $guide->id]))
+                ->push($geminiReply(['steps' => ['Bấm Source', 'Chọn HDMI 1']]))
+                ->push($geminiReply(['steps' => ['Thiếu bước']]))
+                ->pushStatus(503),
         ]);
         $fields = ['equipment_id' => $this->device->id, 'q' => 'không nhận HDMI'];
         $this->actingAs($this->student)->post('/knowledge/assist', $fields)->assertSessionHas('notice');
         $this->post('/knowledge/assist', $fields)->assertSessionHas('recommendation', $guide->id);
         Http::assertSent(fn ($r) => str_contains($r->url(), 'generativelanguage.googleapis.com')
             && ! str_contains($r['contents'][0]['parts'][0]['text'], 'Dữ liệu riêng') && str_contains($r['contents'][0]['parts'][0]['text'], 'HDMI'));
+        $originalSteps = $draft->steps;
         $this->actingAs($this->admin)->post('/knowledge/guides/'.$draft->id, ['action' => 'rewrite'])->assertRedirect();
         $this->assertSame('Bấm Source', $draft->refresh()->steps[0]);
         $this->assertSame('in_review', $draft->status);
+        Http::assertSent(fn ($r) => $r->hasHeader('x-goog-api-key', 'fake')
+            && json_decode($r['contents'][0]['parts'][0]['text'], true) === ['steps' => $originalSteps]);
+        foreach ([1, 2] as $attempt) {
+            $this->post('/knowledge/guides/'.$draft->id, ['action' => 'rewrite'])->assertSessionHasErrors('steps');
+            $this->assertSame(['Bấm Source', 'Chọn HDMI 1'], $draft->refresh()->steps);
+        }
+        Http::assertSentCount(5);
+    }
+
+    public function test_staff_completion_can_clear_a_retired_device_without_a_replacement(): void
+    {
+        $ticket = $this->unlistedPrinter();
+        $device = $ticket->room->equipment()->create([
+            'category_id' => $ticket->category_id, 'name' => 'Máy in cũ', 'status' => 'retired',
+        ]);
+        $ticket->update(['equipment_id' => $device->id]);
+        $response = $this->actingAs($this->staff, 'web')->get('/staff/ticket-detail?ticket='.$ticket->id)->assertOk();
+        $response->assertSee('name="equipment_id"', false);
+        if ($dir = getenv('KB_BROWSER_FIXTURES')) {
+            file_put_contents($dir.'/retired.html', $response->getContent());
+        }
+    }
+
+    public function test_knowledge_report_without_device_preserves_search_symptom(): void
+    {
+        $this->device->update(['status' => 'retired']);
+        $symptom = 'Máy chiếu hiện "No Signal"';
+        $query = http_build_query(['room_id' => $this->room->id, 'symptom' => $symptom]);
+        $this->actingAs($this->student)->get('/customer/knowledge?room_id='.$this->room->id.'&q='.urlencode($symptom))
+            ->assertOk()->assertSee('/customer/portal?'.$query);
+        $response = $this->get('/customer/portal?'.$query)->assertOk()
+            ->assertSee('value="'.e($symptom).'"', false)->assertDontSee('name="equipment_id"', false);
+        if ($dir = getenv('KB_BROWSER_FIXTURES')) {
+            file_put_contents($dir.'/portal-room.html', $response->getContent());
+        }
     }
 }

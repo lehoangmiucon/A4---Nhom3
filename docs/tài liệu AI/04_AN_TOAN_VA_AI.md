@@ -129,6 +129,38 @@ Tra cứu chuẩn hóa tiếng Việt, so khớp từ trong tiêu đề và đi�
 
 Khi người dùng chọn Tìm bằng AI, máy chủ gửi triệu chứng đã lọc và tối đa 20 ứng viên có tiêu đề, điều kiện, mã và số lần thành công tại thiết bị. Bỏ qua cách đã thất bại hoặc không làm được trong hai giờ gần đây. Provider chỉ chọn ID trong tập này hoặc 0. Máy chủ kiểm tra lại trước khi hiển thị, bắt đầu và ghi kết quả. Không phát bước mới từ văn bản mô hình. Khi phòng đã được xác nhận và xác định được thiết bị, chat có thể dùng tiêu đề, điều kiện và phạm vi để dẫn đến bài đã duyệt. Nội dung bước trong Kho lấy nguyên văn từ phiên bản được duyệt.
 
-KB-GEMINI-SEARCH-01 (24/12/2026): riêng Tìm bằng AI dùng Gemini với key và model cấu hình của chat theo yêu cầu người dùng; chỉ gửi triệu chứng và metadata ứng viên như trên. Gemini trả JSON ID, backend vẫn kiểm tra kiểu, tập ứng viên và trạng thái hiện hành; lỗi provider hoặc JSON không hợp lệ không được xem là kết quả. Đây không thay provider của chat hỗ trợ khác hoặc chức năng viết lại. Kiểm thử fake và một lượt Gemini thật với dữ liệu mẫu; chưa nghiệm thu toàn bộ luồng web hay độ chính xác nhiều tình huống.
+KB-GEMINI-SEARCH-01 (24/12/2026): riêng Tìm bằng AI dùng Gemini với key và model cấu hình của chat theo yêu cầu người dùng; chỉ gửi triệu chứng và metadata ứng viên như trên. Gemini trả JSON ID, backend vẫn kiểm tra kiểu, tập ứng viên và trạng thái hiện hành; lỗi provider hoặc JSON không hợp lệ không được xem là kết quả. Kiểm thử fake và một lượt Gemini thật với dữ liệu mẫu; chưa nghiệm thu toàn bộ luồng web hay độ chính xác nhiều tình huống.
 
-Khi biên tập, quản trị chủ động yêu cầu AI viết lại các bước, không tự gọi khi đóng phiếu. Provider OpenAI hoặc Ollama theo cấu hình Helpdesk. Không ghi đè các bước nếu phản hồi lỗi hoặc khác số lượng bước. Bộ lọc mẫu chỉ hỗ trợ phát hiện một số thông tin cá nhân và rủi ro. Cần kiểm tra thủ công trước khi gửi cho provider và trước khi xuất bản. Chưa đánh giá an toàn với model thật.
+Khi biên tập, quản trị chủ động yêu cầu AI viết lại các bước, không tự gọi khi đóng phiếu. KB-GEMINI-REWRITE-01 (24/12/2026) dùng Gemini theo cấu hình tìm kiếm. Chỉ gửi các bước đã lưu. Không ghi đè các bước nếu phản hồi lỗi hoặc khác số lượng bước. Bộ lọc mẫu chỉ hỗ trợ phát hiện một số thông tin cá nhân và rủi ro. Cần kiểm tra thủ công trước khi gửi cho provider và trước khi xuất bản. Chưa đánh giá an toàn với model thật.
+
+## KB-04 · So sánh hướng dẫn
+
+Tính độ trùng từ của các bước bằng hai lần số từ chung chia cho tổng số từ phân biệt của hai bên. Cảnh báo từ 65% hoặc từ 35% nếu tiêu đề trùng từ ít nhất 60%. Các ngưỡng này phục vụ sàng lọc ban đầu, chưa được hiệu chỉnh trên tập dữ liệu thực. Không hiển thị chúng như xác suất đúng.
+
+Chỉ khi thực hiện so sánh Gemini, backend gửi tiêu đề, điều kiện, bước, cách xác nhận của biểu mẫu và tối đa 8 bài đã duyệt có ID. Lọc theo cơ sở, danh mục và máy hoặc tương thích, bỏ các phiên bản cùng nguồn. Chặn mẫu riêng tư và rủi ro, không gửi ghi chú gốc hay hồ sơ người dùng. Quản trị cần kiểm tra dữ liệu trước khi gửi. Thực hiện bên ngoài transaction.
+
+Chỉ nhận mảng matches gồm các ID số nguyên phân biệt có trong tập đã gửi. Không dùng văn bản do model sinh làm hướng dẫn. Gợi ý gắn với người duyệt và nội dung so sánh trong phiên tối đa 15 phút. Màn hình hiển thị tối đa 5 bài. Khi lỗi API hoặc dữ liệu sai, giữ nội dung biểu mẫu và cho đối chiếu thủ công. Tìm bằng AI có thể nhận thêm matched_title từ tiêu đề đã duyệt khớp truy vấn.
+
+## KB-05 · Xét ngữ cảnh thao tác với cáp ngoài
+
+Bộ lọc dùng chung cho Kho tri thức xét từng dòng. Chỉ bỏ qua từ “tháo” khi có mẫu cắm lại cáp mạng, LAN, Ethernet hoặc HDMI bên ngoài. Phân biệt “đầu dây” và “đấu dây” trước khi chuyển sang chữ không dấu. Không bỏ qua các rủi ro khác trong cùng câu. Trường hợp có dấu hiệu bên trong máy, tủ điện, nguồn hoặc linh kiện vẫn cần kiểm tra.
+
+Riêng khi gửi yêu cầu viết lại, ghi chú liệt kê dây mạng, switch (kể cả “swith”) rồi “tháo ra cắm lại” được phép đi qua bộ lọc đầu vào. Thao tác trực tiếp tháo switch vẫn bị chặn. Không yêu cầu model đoán bộ phận được tháo. Phản hồi AI, đối chiếu và xuất bản vẫn cần xác định rõ thao tác. Kết quả vi phạm giữ nguyên bước cũ. Thông báo nêu cụm từ rủi ro theo danh sách nhận diện, không trích toàn bộ nội dung. Bộ lọc theo mẫu có thể bỏ sót hoặc hiểu nhầm ngữ cảnh. Người duyệt vẫn cần xác minh với KTV trước khi chia sẻ.
+
+## KB-AI-06 · Điều kiện gợi ý và kết quả mô hình
+
+Chat cần xác định cả thiết bị và triệu chứng, kể cả ở phòng chỉ đăng ký một máy. Khi nhận diện câu phủ nhận hoặc chưa rõ máy, không gắn hướng dẫn. Chat và Tìm bằng AI cùng loại các cách vừa failed hoặc skip trong hai giờ trên đúng máy của người dùng, kể cả phiên bản tương đương. Kiểm tra lại máy, quyền sử dụng bài và lượt thử khi nhận phản hồi. Tra cứu thủ công vẫn cho xem các bài được phép.
+
+Chat bỏ phản hồi nếu nhà cung cấp báo từ chối, bị chặn hoặc chưa hoàn tất. Các thao tác Gemini trong Kho cũng loại kết quả bị chặn hoặc chưa hoàn tất. Backend giữ phân biệt mảng JSON với đối tượng chứa khóa số. Khi viết lại, người duyệt vẫn phải kiểm tra ý nghĩa và thứ tự bước. Bộ lọc phân biệt một số mô tả tín hiệu, mạng hoặc hình ảnh “chập chờn” với dấu hiệu chập điện và vẫn xét các cảnh báo khác trong câu.
+
+Khi viết lại, backend đối chiếu các con số và nhãn phổ biến như Source, Power, HDMI và VGA theo từng dòng, không phân biệt chữ hoa và chữ thường. Danh sách nhãn trong GuideReview có giới hạn. Trợ lý chỉ soạn nháp, bộ lọc câu trả lời xử lý thêm một số cách nói nhận gửi phiếu thay người dùng.
+
+## KB-AI-08 · Giữ ngữ cảnh và kiểm tra nội dung
+
+Khi người dùng xác nhận phòng, Chat chỉ lấy triệu chứng từ lời báo ngay trước đó nếu cùng mã phòng đang chờ xác nhận. Loại phần nhắc chung của nút Hỏi trợ lý AI khi xếp hạng. Tin nhắn đã lưu giữ nguyên. Một yêu cầu Tìm bằng AI mới xóa dấu đề xuất trước đó, kể cả khi nhà cung cấp không trả được kết quả.
+
+Không gợi ý một số câu chuyển sang phiếu, mở biểu mẫu hoặc xác nhận gửi làm bước khắc phục. Khi viết lại, kiểm tra thứ tự bật và tắt cùng một số từ phủ định trước thao tác trên từng dòng. Các mẫu không bảo đảm phát hiện mọi thay đổi ý nghĩa. Người duyệt vẫn phải đối chiếu bản gốc, đặc biệt khi câu dài hoặc nhiều hành động.
+
+## KB-AI-07 · Xác nhận bước từ Chat và Voice
+
+Phụ đề Voice do trình duyệt gửi lên chỉ là dữ liệu chờ xác minh. Chủ phiên chọn một dòng trợ lý từ các lượt đã lưu. Khi ghi nguồn, backend đọc lại nội dung theo mã tin và vị trí dòng, lọc câu hỏi, một số câu xã giao, mẫu riêng tư và rủi ro. Đổi phòng, sửa ngữ cảnh hoặc bắt đầu sự cố mới loại các bước trước đó. Tạo nguồn không gọi AI, không sao chép toàn bộ hội thoại và không xuất bản. Bộ lọc theo mẫu có thể bỏ sót thông tin riêng hoặc thao tác không phù hợp. Chủ phiên và người duyệt cần kiểm tra lại dòng đã chọn.

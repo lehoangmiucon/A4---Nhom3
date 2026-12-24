@@ -225,24 +225,62 @@ class ChatController extends Controller
         ];
     }
 
+    private function knowledgeRules(bool $closing): array
+    {
+        return [
+            'knowledge_message' => [
+                ...($closing ? ['prohibited_unless:status,RESOLVED', 'required_with:knowledge_device,knowledge_category,knowledge_line'] : ['required']),
+                'integer', 'min:1',
+            ],
+            'knowledge_device' => 'sometimes|integer|min:1|prohibits:knowledge_category',
+            'knowledge_category' => 'sometimes|integer|min:1',
+            'knowledge_line' => 'required_with:knowledge_message|integer|min:0',
+        ];
+    }
+
+    public function knowledge(Request $request, Conversation $conversation, KnowledgeChat $knowledge): JsonResponse
+    {
+        $chat = Conversation::assistantOf($request->user()->id)->findOrFail($conversation->id);
+        abort_unless(in_array($chat->status, ['ACTIVE', 'RESOLVED'], true), 409, 'Phiên này không thể gửi vào Kho tri thức.');
+
+        return response()->json($knowledge->choices($chat))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function submitKnowledge(Request $request, Conversation $conversation, KnowledgeChat $knowledge): JsonResponse
+    {
+        $data = $request->validate($this->knowledgeRules(false));
+        $guide = DB::transaction(function () use ($request, $conversation, $data, $knowledge) {
+            $chat = Conversation::assistantOf($request->user()->id)->lockForUpdate()->findOrFail($conversation->id);
+            abort_unless($chat->status === 'RESOLVED', 409, 'Chỉ gửi bổ sung từ phiên đã giải quyết.');
+
+            return $knowledge->resolved($chat, $data);
+        });
+
+        return response()->json(['submitted' => true, 'message' => 'Đã gửi vào Kho tri thức · '.$guide->statusLabel()])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function close(Request $request, Conversation $conversation): JsonResponse
     {
         $data = $request->validate([
             'status' => ['required', 'in:RESOLVED,CANCELLED'],
-            'knowledge_message' => 'sometimes|integer|min:1|exclude_unless:status,RESOLVED',
-            'knowledge_device' => 'sometimes|integer|min:1|prohibits:knowledge_category',
-            'knowledge_category' => 'sometimes|integer|min:1',
-            'knowledge_line' => 'required_with:knowledge_message|integer|min:0',
+            ...$this->knowledgeRules(true),
         ]);
         $status = $data['status'];
-        DB::transaction(function () use ($request, $conversation, $status, $data) {
+        $guide = DB::transaction(function () use ($request, $conversation, $status, $data) {
             $chat = AiChatSessions::lockActive($conversation->id, $request->user()->id);
+            $guide = null;
             if ($status === 'RESOLVED' && isset($data['knowledge_message'])) {
-                app(KnowledgeChat::class)->resolved($chat, $data);
+                $guide = app(KnowledgeChat::class)->resolved($chat, $data);
             }
             AiChatSessions::close($chat, $status);
+
+            return $guide;
         });
-        return response()->json(['status' => $status]);
+        return response()->json([
+            'status' => $status, 'submitted' => $guide !== null,
+            'message' => $guide ? 'Đã gửi vào Kho tri thức · '.$guide->statusLabel() : 'Đã đóng phiên. Chưa gửi vào Kho tri thức.',
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function startAssistant(Request $request): JsonResponse
@@ -286,10 +324,14 @@ class ChatController extends Controller
 
         $includeLocation = $conversation->type === 'assistant'
             && ($messages->isNotEmpty() || $request->boolean('include_location'));
+        $session = $conversation->type === 'assistant' ? $this->sessionData($conversation) : null;
+        if ($session && $conversation->status === 'RESOLVED') {
+            $session['knowledge_submitted'] = app(KnowledgeChat::class)->submitted($conversation);
+        }
         return response()->json([
             'data' => $messages,
             ...($includeLocation ? AssistantLocation::locationDisplay(AssistantLocation::place($conversation)) : []),
-            'session' => $conversation->type === 'assistant' ? $this->sessionData($conversation) : null,
+            'session' => $session,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -401,7 +443,9 @@ class ChatController extends Controller
         if ($context !== null) {
             $result += AssistantLocation::locationDisplay($context);
             $context['lookup'] = AssistantLocation::inquiry($body);
-            $knowledge = app(KnowledgeChat::class)->context($context, $body);
+            $query = isset($message->metadata['voice_location']['room_id'])
+                ? AssistantContext::confirmedReport($conversation, $message) : $body;
+            $knowledge = app(KnowledgeChat::class)->context($context, $query);
             if (isset($knowledge['reference'])) {
                 $context['knowledge'] = $knowledge['reference'];
             }

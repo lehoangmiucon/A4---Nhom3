@@ -52,6 +52,9 @@ class AssistantContinuityTest extends TestCase
             if (is_int($answer)) {
                 return Http::response([], $answer);
             }
+            if (isset($answer['candidates']) || isset($answer['choices'])) {
+                return Http::response($answer);
+            }
             $json = json_encode($answer, JSON_UNESCAPED_UNICODE);
             return Http::response($openai
                 ? ['choices' => [['message' => ['content' => $json]]]]
@@ -201,6 +204,17 @@ class AssistantContinuityTest extends TestCase
         $this->assertStringContainsString('có mùi khét', $draft['ai_description']);
     }
 
+    public function test_correcting_the_location_drops_the_original_room_even_when_reported_without_the_word_room(): void
+    {
+        $this->send('Máy chiếu ở H301 không lên nguồn.');
+        $this->send('Không phải phòng H301 mà là H303.');
+        $draft = $this->draft();
+        $this->assertSame('H303', $draft['room_code']);
+        $this->assertStringNotContainsString('H301', $draft['ai_title']);
+        $this->assertStringNotContainsString('H301', $draft['ai_description']);
+        $this->assertStringContainsString('Máy chiếu không lên nguồn', $draft['ai_description']);
+    }
+
     public function test_restart_restricts_draft_and_both_providers_to_the_new_issue(): void
     {
         $this->confirm();
@@ -235,6 +249,20 @@ class AssistantContinuityTest extends TestCase
         $this->postJson($url, ['turn' => 1, 'input' => 'Mất mạng'])->assertOk();
         $this->postJson($url, ['turn' => 1, 'input' => 'Có khói'])->assertConflict();
         $this->assertDatabaseCount('chat_messages', 1);
+    }
+
+    public function test_partial_voice_note_cannot_hide_the_report_or_break_the_next_chat_draft(): void
+    {
+        $session = $this->postJson($this->path.'/voice')->assertOk()->json('session');
+        $this->postJson($this->path.'/voice/'.$session.'/turns', [
+            'turn' => 1, 'input' => 'Máy chiếu mất hình.',
+            'brief' => ['title' => 'Máy chiếu'],
+        ])->assertOk();
+        $this->send('Đèn báo vẫn sáng.');
+        $draft = $this->draft();
+        $this->assertStringContainsString('Máy chiếu mất hình.', $draft['ai_description']);
+        $this->assertStringContainsString('Đèn báo vẫn sáng.', $draft['ai_description']);
+        $this->assertNull($draft['ai_summary']);
     }
 
     public function test_reordered_voice_fields_are_a_retry_but_rewriting_the_brief_is_a_conflict(): void
@@ -450,6 +478,38 @@ class AssistantContinuityTest extends TestCase
         $this->assertNull(Ticket::sole()->incident_summary);
     }
 
+    public function test_short_hazard_update_invalidates_the_earlier_draft_summary_and_tool_recommendations(): void
+    {
+        $payload = $this->networkReport();
+        $this->send('Ổ điện đang cháy.');
+        $draft = $this->draft();
+        $this->assertStringContainsString('Ổ điện đang cháy.', $draft['ai_description']);
+        $this->assertNull($draft['ai_summary']);
+        $this->postJson('/api/tickets', $payload)->assertCreated();
+        $this->assertNull(Ticket::sole()->incident_summary);
+        $this->assertSame([], IncidentBrief::forTicket(new Ticket([
+            'title' => $draft['ai_title'], 'description' => $draft['ai_description'],
+        ]))['tools']);
+    }
+
+    public function test_a_new_generated_draft_cannot_erase_a_hazard_in_the_current_incident(): void
+    {
+        $this->send('Máy chiếu có khói.');
+        $this->responses[] = [
+            'reply' => 'Bạn kiểm tra thông tin trên biểu mẫu.', 'needs_ticket' => true,
+            'ticket_draft' => [
+                'title' => 'Máy chiếu mất hình', 'description' => 'Màn hình không hiển thị.',
+                'summary' => 'Máy chiếu không hiển thị hình ảnh.',
+            ],
+        ];
+        $this->send('Màn hình không hiển thị. Nhờ nhân viên xử lý.');
+        $draft = $this->draft();
+        $this->assertStringContainsString('Máy chiếu có khói.', $draft['ai_description']);
+        $this->assertNull($draft['ai_summary']);
+        $this->send('Sự cố khác: máy tính mất mạng.');
+        $this->assertStringNotContainsString('có khói', $this->draft()['ai_description']);
+    }
+
     public function test_projector_power_light_is_distinct_from_video_signal_and_hazards_stay_visible(): void
     {
         $ticket = new Ticket(['equipment_label' => 'Máy chiếu', 'title' => 'Máy chiếu phòng H301 không lên nguồn',
@@ -494,6 +554,89 @@ class AssistantContinuityTest extends TestCase
         $this->assertSame('Máy chiếu mất hình', $this->draft()['ai_title']);
         $this->send('Có ai hỗ trợ không?');
         $this->assertStringNotContainsString($error['body'], end($this->prompts));
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('blockedResponses')]
+    public function test_blocked_provider_content_cannot_become_a_reply_or_ticket_draft(string $provider, array $response): void
+    {
+        config(['services.chat_assistant' => $provider]);
+        $this->responses[] = $response;
+        $answer = $this->send('Máy tính mất mạng.')['assistant'];
+        $this->assertTrue($answer['metadata']['unavailable'] ?? false);
+        $this->assertArrayNotHasKey('ticket_draft', $answer['metadata']);
+        $this->assertSame('Máy tính mất mạng.', $this->draft()['ai_description']);
+        $this->getJson($this->path.'/messages')->assertOk()->assertDontSee('BLOCKED_CONTENT');
+        $this->assertDatabaseCount('tickets', 0);
+    }
+
+    public static function blockedResponses(): array
+    {
+        $text = json_encode([
+            'reply' => 'BLOCKED_CONTENT', 'needs_ticket' => true,
+            'ticket_draft' => ['title' => 'BLOCKED_CONTENT', 'description' => 'BLOCKED_CONTENT'],
+        ]);
+        return [
+            'Gemini' => ['gemini', ['candidates' => [[
+                'finishReason' => 'SAFETY', 'content' => ['parts' => [['text' => $text]]],
+            ]]]],
+            'Gemini prompt blocked' => ['gemini', [
+                'promptFeedback' => ['blockReason' => 'SAFETY'],
+                'candidates' => [['content' => ['parts' => [['text' => $text]]]]],
+            ]],
+            'OpenAI' => ['openai', ['choices' => [[
+                'finish_reason' => 'content_filter', 'message' => ['content' => $text],
+            ]]]],
+            'OpenAI refusal' => ['openai', ['choices' => [[
+                'finish_reason' => 'stop', 'message' => ['refusal' => 'refused', 'content' => $text],
+            ]]]],
+        ];
+    }
+
+    public function test_chat_does_not_announce_or_promise_submission_while_offering_a_draft(): void
+    {
+        $messages = [
+            'Dạ, em gửi phiếu yêu cầu hỗ trợ, Thầy kiểm tra lại thông tin giúp em nhé.',
+            'Mình sẽ gửi phiếu cho kỹ thuật viên.',
+            'Bạn kiểm tra thông tin rồi bấm Gửi phiếu để xác nhận.',
+        ];
+        foreach ($messages as $reply) {
+            $text = json_encode(['reply' => $reply, 'needs_ticket' => true,
+                'ticket_draft' => ['title' => 'Mất hình', 'description' => 'Máy chiếu không có hình.']]);
+            $this->responses[] = ['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => $text]]]]]];
+        }
+        foreach ($messages as $i => $reply) {
+            $this->start();
+            $answer = $this->send('Máy chiếu không có hình. Nhờ kỹ thuật hỗ trợ.')['assistant'];
+            if ($i < 2) {
+                $this->assertStringContainsString('chưa gửi phiếu', $answer['body']);
+            } else {
+                $this->assertSame($reply, $answer['body']);
+            }
+            $this->assertTrue($answer['metadata']['offer_draft']);
+            $this->assertDatabaseCount('tickets', 0);
+        }
+    }
+
+    public function test_completed_chat_responses_offer_a_draft_and_never_send_it_for_the_user(): void
+    {
+        $text = json_encode([
+            'reply' => 'Mình đã gửi phiếu.', 'needs_ticket' => true,
+            'ticket_draft' => ['title' => 'Mất hình', 'description' => 'Máy chiếu không có hình.'],
+        ]);
+        $this->responses = [
+            ['candidates' => [['finishReason' => 'STOP', 'content' => ['parts' => [['text' => $text]]]]]],
+            ['choices' => [['finish_reason' => 'stop', 'message' => ['refusal' => null, 'content' => $text]]]],
+        ];
+        foreach (['gemini', 'openai'] as $provider) {
+            config(['services.chat_assistant' => $provider]);
+            $this->start();
+            $answer = $this->send('Máy chiếu không có hình. Nhờ kỹ thuật hỗ trợ.')['assistant'];
+            $this->assertStringNotContainsString('đã gửi phiếu', $answer['body']);
+            $this->assertTrue($answer['metadata']['offer_draft']);
+            $this->assertSame('Mất hình', $this->draft()['ai_title']);
+            $this->assertDatabaseCount('tickets', 0);
+        }
+        Notification::assertNothingSent();
     }
 
     public function test_other_accounts_cannot_read_or_modify_conversation_or_voice(): void

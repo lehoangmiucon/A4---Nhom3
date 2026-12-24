@@ -39,17 +39,40 @@ class KnowledgeCatalog
 
     public function search(Equipment $device, string $query, bool $strict = true): Collection
     {
-        $records = $this->eligible($device)->select(['id', 'equipment_id', 'title', 'conditions', 'verification', 'published_at', 'version'])
-            ->withCount([
-                'attempts as successes' => fn ($q) => $q->where('equipment_id', $device->id)->where('room_id', $device->room_id)->where('result', 'success'),
-                'duplicates as repeats' => fn ($q) => $q->where('status', 'merged')->where('room_id', $device->room_id)->where('equipment_id', $device->id),
-            ])->latest('published_at')->get();
+        $hits = GuideLinks::hits($device->room_id, $device->id)->pluck('hits', 'current_id');
+        $records = $this->eligible($device)->select(['id', 'equipment_id', 'title', 'conditions', 'steps', 'compatible', 'verification', 'published_at', 'version'])
+            ->latest('published_at')->get();
         foreach ($records as $row) {
             $row->target = $device;
-            $row->local_count = (int) ($row->equipment_id === $device->id) + $row->successes + $row->repeats;
+            $row->local_count = (int) ($row->equipment_id === $device->id) + $hits->get($row->id, 0);
         }
 
         return $this->rank($records, $query, $strict);
+    }
+
+    /** The same repair can appear under several guide IDs or versions. */
+    private function recentlyTried(Equipment $device): Collection
+    {
+        $tried = KnowledgeAttempt::where('user_id', auth()->id())->where('equipment_id', $device->id)
+            ->whereIn('result', ['failed', 'skip'])->where('updated_at', '>', now()->subHours(2))->select('guide_id');
+
+        return KnowledgeGuide::whereIn('id', $tried)->get(['conditions', 'steps', 'verification'])
+            ->map(GuideMatches::method(...));
+    }
+
+    public function recommendations(Equipment $device, string $query, bool $strict = true): Collection
+    {
+        $methods = $this->recentlyTried($device);
+
+        return $this->search($device, $query, $strict)
+            ->reject(fn ($guide) => $methods->containsStrict(GuideMatches::method($guide)))->values();
+    }
+
+    public function stillRecommended(Equipment $device, int $guideId): bool
+    {
+        $guide = $this->eligible($device)->find($guideId, ['conditions', 'steps', 'verification']);
+
+        return $guide && ! $this->recentlyTried($device)->containsStrict(GuideMatches::method($guide));
     }
 
     /** Aggregate evidence once per room, even for computer labs with many identical devices. */
@@ -57,19 +80,12 @@ class KnowledgeCatalog
     {
         $targets = $devices->keyBy('id');
         $counts = [];
-        $evidence = KnowledgeAttempt::where('room_id', $room->id)->where('result', 'success')
-            ->selectRaw('guide_id, equipment_id, COUNT(*) as hits')->groupBy('guide_id', 'equipment_id')->get();
-        foreach ($evidence as $row) {
-            $counts[$row->guide_id][$row->equipment_id] = $row->hits;
-        }
-        $merged = KnowledgeGuide::where('room_id', $room->id)->where('status', 'merged')
-            ->selectRaw('merged_into, equipment_id, COUNT(*) as hits')->groupBy('merged_into', 'equipment_id')->get();
-        foreach ($merged as $row) {
-            $counts[$row->merged_into][$row->equipment_id] = ($counts[$row->merged_into][$row->equipment_id] ?? 0) + $row->hits;
+        foreach (GuideLinks::hits($room->id) as $row) {
+            $counts[$row->current_id][$row->equipment_id] = $row->hits;
         }
         $guides = KnowledgeGuide::available()->where('campus_id', $room->building->campus_id)
             ->where(fn ($q) => $q->where('room_id', $room->id)->orWhereIn('id', array_keys($counts)))
-            ->latest('published_at')->get(['id', 'room_id', 'category_id', 'equipment_id', 'compatible', 'title', 'conditions']);
+            ->latest('published_at')->get(['id', 'room_id', 'category_id', 'equipment_id', 'compatible', 'title', 'conditions', 'steps', 'verification']);
         $records = collect();
         foreach ($guides as $guide) {
             $hits = $counts[$guide->id] ?? [];
@@ -99,17 +115,40 @@ class KnowledgeCatalog
         $needle = $this->normalize($query);
         $terms = collect(explode(' ', $needle))->filter()->unique()->take(18);
 
-        return $records->map(function ($item) use ($needle, $terms, $strict) {
-            $title = $this->normalize($item->title);
-            $words = explode(' ', $title.' '.$this->normalize($item->conditions));
-            $matches = $terms->intersect($words)->count();
-            if ($strict && $needle !== '' && ! str_contains($title, $needle) && $matches < max(1, ceil($terms->count() * .55))) {
-                return null;
-            }
-            $item->rank = ($item->local_count ? 1000 : 0) + (str_contains($title, $needle) ? 100 : 0) + $matches;
+        // Look up aliases once per result set. Only reviewed titles, never original ticket text.
+        $aliases = $needle === '' ? collect() : KnowledgeGuide::whereIn('merged_into', $records->pluck('id')->unique())
+            ->whereIn('status', ['merged', 'withdrawn'])->whereNotNull('reviewer_id')
+            ->get(['merged_into', 'title'])->groupBy('merged_into');
 
-            return $item;
-        })->filter()->sortByDesc('rank')->values();
+        return $records->groupBy(fn ($row) => json_encode([$row->target->id, GuideMatches::method($row)], JSON_THROW_ON_ERROR))
+            ->map(function ($group) use ($needle, $terms, $strict, $aliases) {
+                // Prefer the exact device over a compatible article with the same instructions.
+                $item = $group->firstWhere('compatible', false) ?? $group->first();
+                $item->local_count = $group->sum('local_count');
+                $best = -1;
+                foreach ($group as $record) {
+                    $titles = $aliases->get($record->id, collect())->pluck('title')->prepend($record->title);
+                    foreach ($titles as $label) {
+                        $title = $this->normalize($label);
+                        $matches = $terms->intersect(explode(' ', $title.' '.$this->normalize($record->conditions)))->count();
+                        $phrase = str_contains($title, $needle);
+                        if ($strict && $needle !== '' && !$phrase && $matches < max(1, ceil($terms->count() * .55))) {
+                            continue;
+                        }
+                        $score = ($phrase ? 100 : 0) + $matches;
+                        if ($score > $best) {
+                            $best = $score;
+                            $item->matched_title = $label;
+                        }
+                    }
+                }
+                if ($best < 0) {
+                    return null;
+                }
+                $item->rank = ($item->local_count ? 1000 : 0) + $best;
+
+                return $item;
+            })->filter()->sortByDesc('rank')->values();
     }
 
     public function page(Request $request, string $section): array
@@ -142,23 +181,38 @@ class KnowledgeCatalog
             $state = $request->input('state') ?: 'in_review';
             $all = KnowledgeGuide::whereIn('campus_id', $sites->modelKeys())->where('status', '!=', 'pending_ticket')
                 ->when($site, fn ($b) => $b->where('campus_id', $site))
-                ->when($room, fn ($b) => $b->where('room_id', $room->id))
-                ->when($q !== '', fn ($b) => $b->where('title', 'like', '%'.$q.'%'));
+                ->when($room, fn ($b) => $b->where('room_id', $room->id));
+            // A saved title may no longer match the list filter retained in the return URL.
+            $review = $request->filled('review') ? (clone $all)->with(['device', 'room.building.campus', 'category'])->findOrFail($request->integer('review')) : null;
+            $all->when($q !== '', fn ($b) => $b->where('title', 'like', '%'.$q.'%'));
             $counts = (clone $all)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
             if (! $request->filled('state') && ! $counts->get('in_review') && $counts->get('needs_details')) {
                 $state = 'needs_details';
             }
-            $review = $request->filled('review') ? (clone $all)->with(['device', 'room.building.campus', 'category'])->findOrFail($request->integer('review')) : null;
+            $suggestions = collect();
+            $input = [];
+            if ($review && in_array($review->status, ['draft', 'in_review'], true)) {
+                $matches = app(GuideMatches::class);
+                if ((int) $request->old('kb_review_id') === $review->id) {
+                    $input = array_filter($request->old(), fn ($value) => is_scalar($value) || is_null($value));
+                }
+                $input += $review->only(['title', 'conditions', 'verification', 'compatible']) + ['steps' => implode("\n", $review->steps)];
+                $preview = $matches->preview($review, $input);
+                $suggestions = $matches->suggestions($preview, $matches->recommendations($request, $preview));
+            }
+            $history = $review?->status === 'published' ? $review->duplicates()
+                ->whereIn('status', ['merged', 'withdrawn'])->latest('id')
+                ->paginate(8, ['id', 'status', 'source', 'source_id', 'title', 'version'], 'history')->withQueryString() : null;
             $reviewDevices = $review?->status === 'needs_details' && $review->room
                 ? $review->room->equipment()->where('status', 'active')->where('category_id', $review->category_id)->orderBy('name')->get()
                 : collect();
-            $guides = $all->where('status', $state)->with(['device', 'room'])->withCount([
-                'attempts as successes' => fn ($b) => $b->where('result', 'success'),
-                'attempts as failures' => fn ($b) => $b->where('result', 'failed'),
-            ])->latest('updated_at')->paginate(12)->withQueryString();
+            $guides = $all->where('status', $state)->with(['device', 'room'])->latest('updated_at')->paginate(12)->withQueryString();
+            if ($state === 'published') {
+                GuideLinks::addReportCounts($guides->getCollection());
+            }
             $categories = Category::orderBy('name')->get();
 
-            return $base + compact('state', 'counts', 'review', 'guides', 'categories', 'reviewDevices');
+            return $base + compact('state', 'counts', 'review', 'guides', 'categories', 'reviewDevices', 'suggestions', 'input', 'history');
         }
 
         $deviceId = $request->integer('equipment_id') ?: ($roomId == $ticket?->room_id ? $ticket?->equipment_id : null);
@@ -188,6 +242,17 @@ class KnowledgeCatalog
             }
         }
         $unavailable = $device && ! $guide && ($request->filled('guide') || $request->filled('attempt'));
+        $handoff = null;
+        $handoffId = $request->integer('handoff') ?: ($request->hasSession() ? $request->session()->get('handoff') : null);
+        if ($handoffId && $device && ! $guide && ! $unavailable && $q === '') {
+            // Reloading a handoff must not reopen a completed attempt or reuse it after a later success.
+            $latest = KnowledgeAttempt::where('user_id', $actor->id)->where('room_id', $room->id)
+                ->where('equipment_id', $device->id)->whereIn('result', ['failed', 'skip', 'success'])
+                ->latest('updated_at')->latest('id')->first();
+            if ($latest && $latest->id == $handoffId && $latest->result !== 'success') {
+                $handoff = $latest;
+            }
+        }
         $personalCases = collect();
         $staffView = $section === 'staff' && $actor->role === 'staff' && $actor->canAccessPermission('work.ticket.view');
         if (! $guide && ! $unavailable && ! $danger) {
@@ -213,13 +278,14 @@ class KnowledgeCatalog
                 });
         }
 
-        return $base + compact('device', 'matches', 'danger', 'guide', 'attempt', 'unavailable', 'personalCases', 'staffView');
+        return $base + compact('device', 'matches', 'danger', 'guide', 'attempt', 'handoff', 'unavailable', 'personalCases', 'staffView');
     }
 
     public function draft(Request $request): ?array
     {
         if ($request->filled('knowledge_attempt')) {
-            $attempt = KnowledgeAttempt::where('user_id', $request->user()->id)->findOrFail($request->integer('knowledge_attempt'));
+            $attempt = KnowledgeAttempt::where('user_id', $request->user()->id)
+                ->whereIn('result', ['ongoing', 'failed', 'skip'])->findOrFail($request->integer('knowledge_attempt'));
             $device = $this->device($attempt->equipment_id);
             abort_unless($device->room_id == $attempt->room_id, 404);
             $title = $attempt->snapshot['title'];

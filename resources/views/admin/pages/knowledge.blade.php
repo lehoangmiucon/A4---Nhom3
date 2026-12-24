@@ -1,13 +1,13 @@
 @extends('admin.layouts.app')
 @section('title', 'Kho tri thức sự cố · Helpdesk')
 @push('styles')
-<link rel="stylesheet" href="{{ url('/shared/css/knowledge.css?v=20261224-published-stats') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/knowledge.css?v=20261224-kb04') }}">
 <link rel="stylesheet" href="{{ url('/shared/fontawesome/css/all.min.css') }}">
 @endpush
 @section('content')
 @php
     $states = ['in_review' => 'Chờ duyệt', 'needs_details' => 'Cần bổ sung', 'draft' => 'Bản nháp', 'published' => 'Đã xuất bản', 'withdrawn' => 'Đã thu hồi', 'merged' => 'Đã gộp'];
-    $back = request()->except(['review', 'page']);
+    $back = request()->except(['review', 'page', 'history']);
     $path = fn ($params) => url()->current().'?'.http_build_query($params + $back);
 @endphp
 <div class="kb kb-review">
@@ -22,6 +22,7 @@
     @if($review)
         @php
             $action = url('/knowledge/guides/'.$review->id);
+            $related = fn ($id) => url('/admin/pages/knowledge').'?'.http_build_query(['review' => $id, 'campus_id' => $review->campus_id]);
             $editable = in_array($review->status, ['draft', 'in_review']);
         @endphp
         <div class="kb-grid compare">
@@ -37,20 +38,52 @@
                 <h3>Thao tác và kết quả đã ghi nhận</h3>
                 <div class="kb-note kb-pre">{{ $review->original }}</div>
                 @if($review->reason)<p>{{ $review->reason }}</p>@endif
-                @if($review->merged_into)<p>Đã liên kết với bài #{{ $review->merged_into }}</p>@endif
+                @if($review->merged_into)
+                    <p>{{ $review->status === 'merged' ? 'Đã gộp vào' : 'Phiên bản đang dùng' }}
+                        <a href="{{ $related($review->merged_into) }}&amp;state=published">bài #{{ $review->merged_into }}</a>
+                    </p>
+                @endif
+                @if($review->status === 'merged')
+                    <form method="post" action="{{ $action }}" class="kb-form kb-section">@csrf
+                        <input type="hidden" name="campus_id" value="{{ $review->campus_id }}">
+                        <label>Lý do tách ca<textarea name="reason" required minlength="5" maxlength="240"></textarea></label>
+                        <button class="kb-btn" name="action" value="unmerge">Tách ca để duyệt lại</button>
+                        <small>Bài chính vẫn được xuất bản. Ca vừa tách trở về Chờ duyệt.</small>
+                    </form>
+                @endif
+                @if($history)
+                    <h3>Lịch sử tích lũy</h3>
+                    <p>{{ $history->total() }} ca liên kết và phiên bản trước có cùng cách sửa.</p>
+                    @foreach($history as $entry)
+                        <a class="kb-line" href="{{ $related($entry->id) }}">
+                            <span>{{ $entry->title }}
+                                <small>{{ $entry->status === 'merged' ? 'Ca đã gộp' : 'Phiên bản trước' }} · {{ $entry->source === 'ticket' ? 'Phiếu' : 'Phiên trợ lý' }} #{{ $entry->source_id }} · Bản {{ $entry->version }}</small>
+                            </span>
+                        </a>
+                    @endforeach
+                    @if($history->hasPages())
+                        <div class="kb-actions">
+                            @if($history->previousPageUrl())<a href="{{ $history->previousPageUrl() }}">← Trang trước</a>@endif
+                            @if($history->nextPageUrl())<a href="{{ $history->nextPageUrl() }}">Trang sau →</a>@endif
+                        </div>
+                    @endif
+                @endif
                 @if($editable)
                     <p>AI chỉ viết lại các bước đã lưu. Hãy kiểm tra thông tin riêng tư trước khi dùng AI. Thay đổi chưa lưu ở biểu mẫu sẽ bị thay thế.</p>
                     <form method="post" action="{{ $action }}">@csrf
+                        <input type="hidden" name="campus_id" value="{{ $review->campus_id }}">
                         <button class="kb-btn" name="action" value="rewrite"><i class="fa-solid fa-robot"></i> Viết lại bằng AI</button>
                     </form>
                 @endif
                 @if($review->status === 'published')
                     <form method="post" action="{{ $action }}">@csrf
+                        <input type="hidden" name="campus_id" value="{{ $review->campus_id }}">
                         <button class="kb-btn" name="action" value="revise">Tạo phiên bản mới</button>
                     </form>
                 @endif
                 @if(in_array($review->status, ['in_review','published']))
                     <form method="post" action="{{ $action }}" class="kb-form kb-section">@csrf
+                        <input type="hidden" name="campus_id" value="{{ $review->campus_id }}">
                         <label>Lý do {{ $editable ? 'trả lại' : 'thu hồi' }}<textarea name="reason" required minlength="5" maxlength="240"></textarea></label>
                         <button class="kb-btn danger" name="action" value="{{ $editable ? 'return' : 'withdraw' }}">{{ $editable ? 'Trả về bản nháp' : 'Thu hồi hướng dẫn' }}</button>
                     </form>
@@ -59,13 +92,18 @@
             <section class="kb-panel">
                 @if($review->status === 'needs_details')
                     <h2>{{ $review->title }}</h2>
-                    <p>Ca đã được lưu nội bộ. Chỉ chuyển sang Chờ duyệt sau khi xác định được thiết bị, bước sửa thực tế và kết quả kiểm tra.</p>
+                    @if($review->source === 'chat')
+                        <p>Chủ phiên đã xác nhận bước hữu ích. Xác nhận đúng thiết bị để chuyển ca sang Chờ duyệt, sau đó kiểm tra lại triệu chứng và kết quả trước khi xuất bản.</p>
+                    @else
+                        <p>Ca đã được lưu nội bộ. Chỉ chuyển sang Chờ duyệt sau khi xác định được thiết bị, bước sửa thực tế và kết quả kiểm tra.</p>
+                    @endif
                     @if($review->source === 'ticket' && (!$review->steps || !$review->verification))
                         <div class="kb-note warn">Kỹ thuật viên phụ trách cần mở phiếu đã đóng và chọn <strong>Bổ sung cách khắc phục</strong> để ghi {{ !$review->steps && !$review->verification ? 'thao tác và kết quả kiểm tra' : (!$review->steps ? 'thao tác' : 'kết quả kiểm tra') }}.</div>
                     @endif
                     @if(!$review->equipment_id)
                         @if($reviewDevices->isNotEmpty())
                             <form class="kb-form kb-section" method="post" action="{{ $action.'/details' }}">@csrf
+                                <input type="hidden" name="campus_id" value="{{ $review->campus_id }}">
                                 <label>Thiết bị thực sự đã được sửa
                                     <select name="equipment_id" required data-native-select>
                                         <option value="">Chọn sau khi đối chiếu với kỹ thuật viên</option>
@@ -83,6 +121,7 @@
                             <details class="kb-section" @if($reviewDevices->isEmpty()) open @endif>
                                 <summary>Đăng ký thiết bị cho phòng {{ $review->room->code }}</summary>
                                 <form class="kb-form kb-section" action="{{ url('/knowledge/devices') }}" method="post">@csrf
+                                    <input type="hidden" name="campus_id" value="{{ $review->campus_id }}">
                                     <input type="hidden" name="room_id" value="{{ $review->room_id }}">
                                     <input type="hidden" name="category_id" value="{{ $review->category_id }}">
                                     <label>Tên phân biệt thiết bị · {{ $review->category?->name }}<input name="name" required maxlength="100"></label>
@@ -92,16 +131,27 @@
                         @endif
                     @endif
                 @elseif($editable)
-                    <h2>Nội dung dành cho người dùng</h2>
+                    <div class="kb-between">
+                        <h2>Nội dung dành cho người dùng</h2>
+                        @if($suggestions->isNotEmpty())
+                            <a href="#kb-compare">Đối chiếu {{ $suggestions->count() }} bài tương tự ↓</a>
+                        @endif
+                    </div>
+                    @if($review->version > 1)
+                        <p>Nếu đổi cách sửa, các ca đã gộp sẽ quay lại chờ duyệt. Các lượt thử cũ vẫn được lưu theo phiên bản.</p>
+                    @endif
                     <form method="post" action="{{ $action }}" class="kb-form kb-section">@csrf
-                        <label>Triệu chứng<input required name="title" maxlength="180" value="{{ old('title', $review->title) }}"></label>
-                        <label>Điều kiện áp dụng<input required name="conditions" maxlength="240" value="{{ old('conditions', $review->conditions) }}" placeholder="Thiết bị, cổng kết nối hoặc cấu hình cần có"></label>
-                        <label>Cách thực hiện · Mỗi dòng một bước<textarea required name="steps" rows="6" maxlength="3000">{{ old('steps', implode("\n", $review->steps)) }}</textarea></label>
-                        <label>Cách kiểm tra kết quả<input required name="verification" maxlength="240" value="{{ old('verification', $review->verification) }}"></label>
-                        <label class="kb-check"><input type="checkbox" name="compatible" value="1" @checked(old('compatible', $review->compatible))> Có thể tham khảo trên mọi thiết bị cùng loại trong cơ sở nếu đủ điều kiện trên.</label>
+                        <input type="hidden" name="campus_id" value="{{ $review->campus_id }}">
+                        <label>Triệu chứng<input required name="title" maxlength="180" value="{{ $input['title'] }}"></label>
+                        <label>Điều kiện áp dụng<input required name="conditions" maxlength="240" value="{{ $input['conditions'] }}" placeholder="Thiết bị, cổng kết nối hoặc cấu hình cần có"></label>
+                        <label>Cách thực hiện · Mỗi dòng một bước<textarea required name="steps" rows="6" maxlength="3000">{{ $input['steps'] }}</textarea></label>
+                        <label>Cách kiểm tra kết quả<input required name="verification" maxlength="240" value="{{ $input['verification'] }}"></label>
+                        <input type="hidden" name="compatible" value="0">
+                        <label class="kb-check"><input type="checkbox" name="compatible" value="1" @checked($input['compatible'])> Có thể tham khảo trên mọi thiết bị cùng loại trong cơ sở nếu đủ điều kiện trên.</label>
+                        @include('knowledge.compare')
                         @if($review->status === 'in_review')
                             <label class="kb-check"><input type="checkbox" required name="safe" value="1"> Tôi đã đối chiếu nguồn, loại dữ liệu riêng tư và xác nhận người dùng có thể tự thực hiện an toàn.</label>
-                            <button class="kb-btn primary" name="action" value="publish">Duyệt và xuất bản</button>
+                            <button class="kb-btn primary" name="action" value="publish">{{ $suggestions->isEmpty() ? 'Duyệt và xuất bản' : 'Xác nhận quyết định duyệt' }}</button>
                         @else
                             <button class="kb-btn primary" name="action" value="submit">Lưu và gửi lại để duyệt</button>
                         @endif
@@ -125,7 +175,7 @@
                 <article class="kb-line kb-published-row">
                     <span class="kb-num"><i class="fa-solid {{ $item->source === 'ticket' ? 'fa-screwdriver-wrench' : 'fa-robot' }}"></i></span>
                     <span><strong>{{ $item->title }}</strong>
-                        <small>{{ $item->source === 'ticket' ? 'Kỹ thuật viên' : 'Trợ lý AI' }} · {{ $item->room?->code }} · {{ $item->device?->name ?? 'Chưa xác định thiết bị' }} · {{ $item->updated_at->format('d/m/Y') }}</small>
+                        <small>{{ $item->source === 'ticket' ? 'Kỹ thuật viên' : 'Trợ lý AI #'.$item->source_id }} · {{ $item->room?->code }} · {{ $item->device?->name ?? 'Chưa xác định thiết bị' }} · {{ $item->updated_at->format('d/m/Y') }}</small>
                     </span>
                     <div class="kb-published-stats" role="group" aria-label="Kết quả người dùng đã báo">
                         <span class="kb-published-stat is-success"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><strong>{{ $item->successes }}</strong> thành công</span>
@@ -137,9 +187,8 @@
                 <a class="kb-line" href="{{ $path(['review' => $item->id]) }}">
                     <span class="kb-num"><i class="fa-solid {{ $item->source === 'ticket' ? 'fa-screwdriver-wrench' : 'fa-robot' }}"></i></span>
                     <span><strong>{{ $item->title }}</strong>
-                        <small>{{ $item->source === 'ticket' ? 'Kỹ thuật viên' : 'Trợ lý AI' }} · {{ $item->room?->code }} · {{ $item->device?->name ?? 'Chưa xác định thiết bị' }} · {{ $item->updated_at->format('d/m/Y') }}</small>
+                        <small>{{ $item->source === 'ticket' ? 'Kỹ thuật viên' : 'Trợ lý AI #'.$item->source_id }} · {{ $item->room?->code }} · {{ $item->device?->name ?? 'Chưa xác định thiết bị' }} · {{ $item->updated_at->format('d/m/Y') }}</small>
                     </span>
-                    @if($state === 'published')<small>{{ $item->successes }} thành công · {{ $item->failures }} chưa được</small>@endif
                     <b>{{ $state === 'in_review' ? 'Kiểm duyệt' : 'Xem chi tiết' }} ›</b>
                 </a>
                 @endif
@@ -159,5 +208,5 @@
 </div>
 @endsection
 @section('scripts')
-<script src="{{ url('/shared/js/knowledge.js') }}" defer></script>
+<script src="{{ url('/shared/js/knowledge.js?v=20261224-kb04') }}" defer></script>
 @endsection

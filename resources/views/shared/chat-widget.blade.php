@@ -1,9 +1,9 @@
-<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261210-chat-badge') }}">
+<link rel="stylesheet" href="{{ url('/shared/css/chat-widget.css?v=20261224-mobile-kb') }}">
 <link rel="stylesheet" href="{{ url('/shared/css/chat-two-tone.css?v=20261128-two-tone1') }}">
 <link rel="stylesheet" href="{{ url('/shared/css/chat-actions.css?v=20261201-remove1') }}">
 <div class="chat-widget" id="helpdesk-chat-widget">
     <button class="chat-widget-launcher" type="button" data-open-chat-widget aria-label="Mở khung tin nhắn">
-        <svg class="chat-widget-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg><span>Tin nhắn</span>
+        <svg class="chat-widget-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v11H9l-5 3v-14Z"/><path d="M8 10h8M8 13h5"/></svg><span class="chat-launcher-label">Tin nhắn</span>
     <span class="chat-launcher-unread" data-chat-unread hidden aria-live="polite"></span></button>
     <section class="chat-widget-window" id="chat-widget-window" hidden aria-label="Khung chat Helpdesk">
         <header class="chat-widget-header">
@@ -79,5 +79,5 @@
 <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
 <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
 <link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=20261222-brief') }}">
-<link rel="stylesheet" href="{{ url('/shared/css/knowledge-dialog.css') }}">
-<script src="{{ url('/shared/js/chat.js?v=20261223-kb02') }}" defer></script>
+<link rel="stylesheet" href="{{ url('/shared/css/knowledge-dialog.css?v=20261224-voice') }}">
+<script src="{{ url('/shared/js/chat.js?v=20261224-kb08') }}" defer></script>

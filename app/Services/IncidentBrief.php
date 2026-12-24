@@ -45,6 +45,10 @@ final class IncidentBrief
     {
         $metadata = $source?->metadata;
         $draft = $metadata['voice_brief'] ?? $metadata['ticket_draft'] ?? [];
+        // A partial Voice note cannot replace the reporter's transcript.
+        if (blank($draft['description'] ?? null)) {
+            return [];
+        }
         $text = implode("\n", [$draft['title'] ?? '', $draft['description'] ?? '', $draft['summary'] ?? '']);
         preg_match_all('/\b(?:phòng|room)\s+([a-z]{1,3}\d{2,5}[a-z]?)\b/iu', $text, $codes);
         // Older Chat drafts predate the location markers. Only reuse their
@@ -96,10 +100,9 @@ final class IncidentBrief
         $draft = self::fromSource($chat, $source, $room);
         $start = $chat->messages()->where('metadata->context_event', 'restart')->latest('id')->value('id');
         $scope = $chat->messages()->where('sender_type', 'user')
-            ->when($start, fn ($q) => $q->where('id', '>=', $start))
-            ->when($draft, fn ($q) => $q->where('id', '>', $source->id));
+            ->when($start, fn ($q) => $q->where('id', '>=', $start));
         $rows = (clone $scope)->latest('id')->limit(16)->get(['id', 'body', 'metadata']);
-        if (! $draft && count($rows) === 16) {
+        if (count($rows) === 16) {
             $rows->push((clone $scope)->oldest('id')->first(['id', 'body', 'metadata']));
         }
         $notes = [];
@@ -110,13 +113,18 @@ final class IncidentBrief
                 || preg_match('/^(?:dạ|vâng|ừ|đúng(?: rồi| phòng)?|ok|alo|hả|xin chào|chào(?: bạn)?|cảm ơn(?: bạn)?|tiếp|đã gửi ảnh đính kèm|vẫn gặp sự cố\. hãy hướng dẫn bước tiếp theo|(?:gửi|tạo|mở) phiếu(?: giúp (?:tôi|mình))?)[.!? ]*$/iu', $line)) {
                 continue;
             }
-            if (($draft || $notes) && ! isset($row->metadata['context_event'])
+            // A generated note can omit a warning from the same or an earlier turn.
+            $warning = self::needsFullReport($line);
+            if ($draft && $row->id <= $source->id && ! $warning) {
+                continue;
+            }
+            if (($draft || $notes) && ! $warning && ! isset($row->metadata['context_event'])
                 && ! preg_match('/\b(?:không|lỗi|bị|hỏng|mất|chập chờn|ảnh hưởng|chỉ có|khét|khói|đèn|dây|màn hình)\b/iu', $line)) {
                 continue;
             }
             if (($room || $state['location'] !== null) && ($row->metadata['context_event'] ?? null) !== 'correction') {
                 // Never present a superseded location as the title of a new report.
-                $line = Str::squish(preg_replace_callback('/\b(?:phòng|room)\s+([a-z]{1,3}\d{2,5}[a-z]?)\b/iu',
+                $line = Str::squish(preg_replace_callback('/\b(?:(?:ở|tại)\s+(?:(?:phòng|room)\s+)?|(?:phòng|room)\s+)([a-z]{1,3}\d{2,5}[a-z]?)\b/iu',
                     fn ($m) => strcasecmp($m[1], $room ?? '') === 0 ? $m[0] : '', $line));
             }
             if ($line !== '' && ! str_contains($draft['description'] ?? '', $line)) {

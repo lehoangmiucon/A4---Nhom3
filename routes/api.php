@@ -68,6 +68,8 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
     Route::get('/chat/assistant/draft', [ChatController::class, 'draft']);
     Route::get('/chat/assistant', [ChatController::class, 'history']);
     Route::post('/chat/conversations/{conversation}/close', [ChatController::class, 'close'])->whereNumber('conversation');
+    Route::get('/chat/conversations/{conversation}/knowledge', [ChatController::class, 'knowledge'])->whereNumber('conversation')->middleware('throttle:30,1');
+    Route::post('/chat/conversations/{conversation}/knowledge', [ChatController::class, 'submitKnowledge'])->whereNumber('conversation')->middleware('throttle:30,1');
     Route::post('/chat/conversations/{conversation}/voice/{session}/end', [VoiceController::class, 'end'])
         ->whereNumber('conversation')->whereUuid('session');
     Route::post('/chat/assistant', [ChatController::class, 'startAssistant'])->middleware('throttle:30,1');

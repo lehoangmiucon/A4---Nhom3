@@ -101,6 +101,16 @@ Người dùng chọn cơ sở, phòng, thiết bị đang dùng và tìm triệ
 
 Giữ lại kết quả đã được xác nhận kể cả khi phòng chưa có danh mục thiết bị hoặc phiếu cũ chỉ có ghi chú. Chủ phiếu và KTV được biết ca đang ở giai đoạn nào. Chỉ được hướng dẫn người khác khi có đúng thiết bị, thao tác thực tế, kết quả kiểm tra và phê duyệt độc lập. Đóng phiếu quá hạn không đủ làm bằng chứng thành công.
 
+Trên web, chủ phiên Chat hoặc Voice chọn bước hữu ích khi đánh dấu Đã giải quyết hoặc gửi bổ sung từ lịch sử khi phiên còn được lưu. Cho phép chọn câu trả lời trước câu chào kết thúc. Mỗi phiên tạo tối đa một nguồn. Chỉ đóng phiên không tạo nguồn. Chủ phiên thấy kết quả gửi và có thể dùng mã phiên để đối chiếu với quản trị.
+
+Trên web, người dùng có thể ghi nhận một loại chưa đăng ký dù trong phòng đã có máy loại khác. Sau khi thử không thành công, nút báo sự cố và nút hỏi trợ lý phải giữ đúng những bước đã thực hiện. Quản trị viên có thể đổi tiêu đề và tiếp tục làm việc với ca đang mở trong cơ sở đã chọn ở Kho tri thức.
+
 ## KB-03 · Ghi cách khắc phục ngay khi hoàn thành
 
 KTV xác nhận lịch, bắt đầu xử lý và có thể ghi tiến độ nhiều lần. Khi sửa xong, KTV nhập cách khắc phục, kết quả kiểm tra và ảnh trong một lần gửi. Hệ thống lưu kết quả vào phiếu và tạo nguồn chờ xác nhận nếu có đủ thông tin vị trí và danh mục. Khi còn thiếu thiết bị, quản trị viên xác nhận đúng máy trước khi kiểm duyệt. Chỉ phiếu cũ thiếu nội dung mới cần KTV bổ sung sau khi đóng.
+
+## KB-04 · Tích lũy kinh nghiệm sửa chữa trên web
+
+Giữ nguồn riêng cho từng ca. Người kiểm duyệt so sánh với bài đã duyệt áp dụng được cho thiết bị trước khi gộp hoặc xuất bản riêng. Có thể mở bài đích để tạo phiên bản mới, tách ca gộp nhầm và xem lịch sử. Gemini chỉ đề xuất khi có yêu cầu.
+
+Tra cứu theo triệu chứng của ca đã gộp phải tìm được hướng dẫn đang dùng. Với mỗi máy, chỉ hiện một kết quả cho cùng điều kiện, thứ tự bước và cách kiểm tra, ưu tiên bài riêng. Không cộng kết quả cũ cho phương pháp sửa khác. Giữ lịch sử theo phiên bản và xét lại các ca không còn phù hợp.

@@ -41,6 +41,7 @@ Route::middleware(['auth', 'account.active'])->group(function () {
         Route::post('devices', [KnowledgeController::class, 'register']);
         Route::post('devices/{id}/retire', [KnowledgeController::class, 'retire'])->whereNumber('id');
         Route::post('guides/{id}', [KnowledgeController::class, 'review'])->whereNumber('id')->middleware('throttle:20,1,kb-review');
+        Route::post('guides/{id}/compare', [KnowledgeController::class, 'compare'])->whereNumber('id')->middleware('throttle:8,1,kb-compare');
         Route::post('guides/{id}/details', [KnowledgeController::class, 'details'])->whereNumber('id');
         Route::post('attempts', [KnowledgeController::class, 'start'])->middleware('throttle:30,1,kb-start');
         Route::post('attempts/{id}', [KnowledgeController::class, 'result'])->whereNumber('id');

@@ -8,20 +8,25 @@ import assert from 'node:assert/strict'
 
 const dir = mkdtempSync(join(tmpdir(), 'helpdesk-kb-'))
 const profile = join(dir, 'chrome')
-execFileSync('php', ['vendor/bin/phpunit', '--filter', 'test_room_picker_and_handoff_render_each_role'], {
+const fixtureTests = ['test_room_picker_and_handoff_render_each_role', 'test_staff_completion_can_clear_a_retired_device_without_a_replacement', 'test_knowledge_report_without_device_preserves_search_symptom']
+execFileSync('php', ['vendor/bin/phpunit', '--filter', fixtureTests.join('|'), '--do-not-cache-result'], {
     windowsHide: true, env: {...process.env, KB_BROWSER_FIXTURES: dir},
 })
 const root = resolve('public')
-const fixtures = ['finish', 'history', 'closed', 'complete', 'incomplete', 'user', 'step', 'staff', 'admin', 'review', 'published-list', 'published-detail', 'portal', 'staff-portal', 'staff-notifications', 'staff-index', 'staff-schedule', 'staff-inbox', 'staff-reports', 'staff-customer-index']
+const fixtures = ['finish', 'retired', 'history', 'closed', 'complete', 'incomplete', 'user', 'step', 'staff', 'admin', 'review', 'published-list', 'published-detail', 'portal', 'portal-room', 'staff-portal', 'staff-notifications', 'staff-index', 'staff-schedule', 'staff-inbox', 'staff-reports', 'staff-customer-index']
+const queries = {finish:'?ticket=1', retired:'?ticket=1', 'portal-room':'?room_id=1&symptom='+encodeURIComponent('Máy chiếu hiện "No Signal"'), 'staff-portal':'?room_code=H302'}
 let closed
+let submitted
+const resolvedVoice = {id:78, type:'assistant', title:'Máy in', status:'RESOLVED', channel:'voice', last_activity_at:'2026-12-24T07:45:47Z'}
+let holdRooms
 const server = createServer((req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname
     const name = path.split('/').pop()
     if (fixtures.includes(name)) {
         const html = readFileSync(join(dir, name+'.html'), 'utf8').replaceAll('http://localhost/', '/')
             .replaceAll('http:\\/\\/localhost',url).replace(/<link[^>]+https:\/\/[^>]+>/g, '')
-            .replaceAll('href="assets/', 'href="/'+(['finish','complete','staff-index','staff-schedule','staff-inbox'].includes(name)?'staff':'customer')+'/assets/')
-            .replaceAll('src="assets/', 'src="/'+(['finish','complete','staff-index','staff-schedule','staff-inbox'].includes(name)?'staff':'customer')+'/assets/')
+            .replaceAll('href="assets/', 'href="/'+(['finish','retired','complete','staff-index','staff-schedule','staff-inbox'].includes(name)?'staff':'customer')+'/assets/')
+            .replaceAll('src="assets/', 'src="/'+(['finish','retired','complete','staff-index','staff-schedule','staff-inbox'].includes(name)?'staff':'customer')+'/assets/')
             .replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'self\' data: blob: \'unsafe-inline\';connect-src \'self\'">')
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         return res.end(html)
@@ -38,15 +43,35 @@ const server = createServer((req, res) => {
                     lines:[0], devices:[{id:1,name:'Epson'}], room_id:1, guide_id:1, equipment_id:1,
                 }}}}))
         }
-        if (req.method === 'POST' && path.endsWith('/77/close')) {
+        if (path.endsWith('/78/messages')) {
+            return res.end(JSON.stringify({session:resolvedVoice, data:[
+                {id:110, sender_type:'assistant', body:'Chọn máy in.\nChọn hàng đợi in.', metadata:{source:'voice'}},
+                {id:111, sender_type:'assistant', body:'Bạn còn câu hỏi nào không?', metadata:{source:'voice'}},
+            ]}))
+        }
+        if (req.method === 'GET' && path.endsWith('/knowledge')) {
+            const voice = path.endsWith('/78/knowledge')
+            return res.end(JSON.stringify({submitted:false, data:{room_id:1,room_label:'Phòng H302',
+                devices:voice ? [] : [{id:1,name:'Epson'}],categories:voice ? [{id:4,name:'Máy in'}] : [],
+                steps:voice ? [{message_id:110,line:0,text:'Chọn máy in.'},{message_id:110,line:1,text:'Chọn hàng đợi in.'}]
+                    : [{message_id:102,line:0,text:'Chọn HDMI 1'}]}}))
+        }
+        if (req.method === 'POST' && (path.endsWith('/77/close') || path.endsWith('/78/knowledge'))) {
             let body = ''
             req.on('data', chunk => body+=chunk)
-            req.on('end',()=>{closed=JSON.parse(body);res.end('{"status":"RESOLVED"}')})
+            req.on('end',()=>{
+                if (path.endsWith('/close')) closed = JSON.parse(body)
+                else submitted = JSON.parse(body)
+                res.end(JSON.stringify({status:'RESOLVED',submitted:true,message:path.endsWith('/close') ? 'Đã gửi · Chờ duyệt' : 'Đã gửi · Cần bổ sung'}))
+            })
             return
         }
+        if (path.endsWith('/chat/assistant') && req.method === 'GET') return res.end(JSON.stringify({data:[resolvedVoice]}))
         const data = path.includes('/rooms') ? [{id:1, code:'H302', name:'H302', building:{id:1,code:'H',name:'Dãy H',campus_id:1,campus:{name:'Cơ sở 1'}}}] :
             path.endsWith('/chat/assistant') && req.method === 'POST' ? {id:77,type:'assistant',status:'ACTIVE',name:'Trợ lý'} : []
-        return res.end(JSON.stringify({data, session: {id:77,type:'assistant',status:'ACTIVE',name:'Trợ lý'}}))
+        const reply = () => res.end(JSON.stringify({data, session: {id:77,type:'assistant',status:'ACTIVE',name:'Trợ lý'}}))
+        if (path.endsWith('/rooms') && holdRooms) return holdRooms.then(reply)
+        return reply()
     }
     const file = resolve(root, '.'+path)
     const mime = {js:'text/javascript',css:'text/css',png:'image/png',woff2:'font/woff2',svg:'image/svg+xml',ico:'image/x-icon'}[path.split('.').pop()]
@@ -74,10 +99,65 @@ try {
     await send('Page.enable')
     await send('Page.addScriptToEvaluateOnNewDocument',{source:
         'window.errors=[];window.addEventListener("error",e=>errors.push(e.message));window.addEventListener("unhandledrejection",e=>errors.push(String(e.reason)))'})
+    // Check the initial tap targets before scrolling brings them to a safer position.
+    const covered = []
+    for (const [width,height,page,selector] of [[360,740,'user','.kb-devices a.chosen'],[320,568,'review','.kb-filters .kb-btn.primary'],[390,844,'portal-room','.report-submit']]) {
+        await resize(width,height)
+        await send('Page.navigate',{url:url+'/test/'+page+(queries[page] || '')})
+        for (let i=0;i<60;i++) {
+            await wait(50)
+            if (await evaluate("location.pathname==='/test/"+page+"' && document.readyState==='complete'")) break
+        }
+        await evaluate('document.fonts.ready.then(()=>true)')
+        const tap = await evaluate(`(() => {
+            const control = document.querySelector('${selector}')
+            if (control.classList.contains('report-submit')) scrollTo({top:document.documentElement.scrollHeight,behavior:'instant'})
+            const launcher = document.querySelector('.chat-widget-launcher')
+            const rect = control.getBoundingClientRect(), button = launcher.getBoundingClientRect()
+            const target = document.elementFromPoint(rect.left + rect.width/2, rect.top + rect.height/2)
+            return {covered:!!target?.closest('.chat-widget'), reachable:control.contains(target),
+                launcher:button.width>=44 && button.height>=44 && !!launcher.getAttribute('aria-label')}
+        })()`)
+        assert(tap.launcher,page+' needs an accessible chat launcher')
+        if (tap.covered) covered.push(page+' '+width)
+        else assert(tap.reachable,page+' needs a reachable control')
+    }
+    assert.deepEqual(covered,[],'Floating Chat intercepts a tap on a control')
     for (const width of [1440,390]) {
         await resize(width, width === 390 ? 844 : 990)
+        // A category edit while /rooms is in flight must not submit the original device.
+        let releaseRooms
+        holdRooms = new Promise(resolve => { releaseRooms = resolve })
+        await send('Page.navigate',{url:url+'/test/portal?knowledge_attempt=1'})
+        for (let i=0;i<60;i++) {
+            await wait(50)
+            if (await evaluate("location.pathname==='/test/portal' && document.readyState==='complete'")) break
+        }
+        assert.equal(await evaluate(`(() => {
+            const category = document.querySelector('#category_id')
+            if (!category.form.dataset.locationLoading) return false
+            const replacement = [...category.options].find(option => option.value && !option.selected)
+            category.value = replacement.value
+            category.dispatchEvent(new Event('change', {bubbles:true}))
+            return true
+        })()`),true)
+        holdRooms = null
+        releaseRooms()
+        const handoff = await evaluate(`(async () => {
+            const category = document.querySelector('#category_id'), form = category.form
+            for (let i=0;i<60 && form.dataset.locationLoading;i++) await new Promise(resolve => setTimeout(resolve,50))
+            const device = form.elements.namedItem('equipment_id')
+            const data = new FormData(form)
+            category.value = device.dataset.knowledgeCategory
+            category.dispatchEvent(new Event('change', {bubbles:true}))
+            const kbLink = document.querySelector('.role-nav a[href*="/knowledge"]')
+            return {room:data.get('room_id'), device:data.get('equipment_id'), restored:new FormData(form).get('equipment_id'),
+                qrClaim:document.querySelector('.report-location').innerText.includes('mã QR'),
+                knowledgeRoom:new URL(kbLink.href).searchParams.get('room_id'), errors:window.errors}
+        })()`)
+        assert.deepEqual(handoff, {room:'1',device:null,restored:'1',qrClaim:false,knowledgeRoom:'1',errors:[]})
         for (const name of fixtures) {
-            await send('Page.navigate',{url:url+'/test/'+name+(name==='finish'?'?ticket=1':'')})
+            await send('Page.navigate',{url:url+'/test/'+name+(queries[name] || '')})
             for (let i=0;i<60;i++) {
                 await wait(50)
                 if (await evaluate("location.pathname==='/test/"+name+"' && document.readyState==='complete'")) break
@@ -91,6 +171,9 @@ try {
             assert(stats.title)
             assert.deepEqual(stats.errors, [])
             assert(stats.width <= width+1)
+            if (name==='retired') {
+                assert.deepEqual(await evaluate("new FormData(document.querySelector('[name=knowledge_steps]').form).getAll('equipment_id')"), [''])
+            }
             if (name==='finish') {
                 const result = await evaluate(`(async () => {
                     const calls = []
@@ -155,6 +238,27 @@ try {
                 assert.equal(row.count,1)
                 assert(row.unchanged,name+' clicking the title must not navigate')
             }
+            if (name === 'review') {
+                const choices = await evaluate(`(() => {
+                    const comparison = document.querySelector('#kb-compare')
+                    const form = comparison.closest('form')
+                    const ai = comparison.querySelector('[value=gemini]')
+                    const merge = comparison.querySelector('[name=decision]')
+                    const separate = comparison.querySelector('[value=separate]')
+                    const confirm = form.querySelector('[name=safe]')
+                    const initiallyBlocked = !form.checkValidity()
+                    merge.click()
+                    confirm.click()
+                    const selected = form.checkValidity() && merge.checked && new FormData(form).get('decision') === merge.value
+                    separate.click()
+                    const isolated = !merge.checked && separate.checked
+                    const details = comparison.querySelector('details')
+                    const visible = details.open && details.querySelector('ol').innerText.includes('Chọn HDMI 1')
+                    return {initiallyBlocked, selected, isolated, visible, independent:ai.formNoValidate && ai.formAction.endsWith('/compare'),
+                        fit:comparison.scrollWidth <= comparison.clientWidth + 1}
+                })()`)
+                assert.deepEqual(choices, {initiallyBlocked:true, selected:true, isolated:true, visible:true, independent:true, fit:true})
+            }
             if (name==='published-list') {
                 const published = await evaluate(`(() => {
                     const card = document.querySelector('.kb-published-row')
@@ -187,23 +291,55 @@ try {
                 assert.match(await evaluate("document.body.innerText"),/Nhấn nút Source/)
             }
             if (name==='user') {
+                await evaluate("document.querySelector('.kb-assist input[name=q]').value='Máy chiếu không nhận HDMI ở cổng 2'")
                 await evaluate("document.querySelector('[data-kb-chat]').click()")
                 await wait(450)
                 assert.match(await evaluate("document.querySelector('#chat-message-input').value"),/H302/)
+                assert.match(await evaluate("document.querySelector('#chat-message-input').value"),/Máy chiếu không nhận HDMI ở cổng 2/)
                 closed = null
                 await evaluate("document.querySelector('#chat-composer').requestSubmit()")
                 await wait(350)
                 assert.match(await evaluate("document.querySelector('.chat-ticket-link')?.href || ''"),/knowledge.*guide=1/)
                 await evaluate("document.querySelector('[data-ai=RESOLVED]').click()")
+                await wait(200)
                 await evaluate("document.querySelector('.kb-solution-dialog select').value='1'; document.querySelector('.kb-solution-dialog input').click(); document.querySelector('.kb-solution-dialog button').click()")
                 await wait(320)
                 assert.equal(closed?.knowledge_message,102)
                 assert.equal(closed?.knowledge_line,'0')
+                assert.equal(closed.knowledge_device,'1')
+                submitted = null
+                await evaluate("document.querySelector('#ai-history .ai-select.voice').click()")
+                await wait(250)
+                assert.equal(await evaluate("!!document.querySelector('[data-ai=knowledge]')?.getClientRects().length"), true, 'Resolved Voice must offer an explicit submission from history')
+                await evaluate("document.querySelector('[data-ai=knowledge]').click()")
+                await wait(180)
+                assert.match(await evaluate("document.querySelector('.kb-solution-dialog').innerText"),/H302/)
+                await evaluate(`(() => {
+                    const dialog = document.querySelector('.kb-solution-dialog')
+                    dialog.querySelector('select').value = '4'
+                    dialog.querySelector('button[value=ok]').click()
+                })()`)
+                assert.equal(submitted,null)
+                await evaluate("document.querySelectorAll('.kb-solution-dialog input')[1].click(); document.querySelector('.kb-solution-dialog button[value=ok]').click()")
+                await wait(250)
+                assert.deepEqual(submitted,{knowledge_message:110,knowledge_category:'4',knowledge_line:'1'})
+                assert.match(await evaluate("document.querySelector('#ai-closed').innerText"), /Cần bổ sung/)
+                assert.equal(await evaluate("document.querySelector('[data-ai=knowledge]').hidden"),true)
                 assert.deepEqual(await evaluate("window.errors"),[])
             }
             if (name==='portal') {
                 assert.equal(await evaluate("document.querySelector('#room-id').value"),'1')
                 assert.match(await evaluate("document.querySelector('#description').value"),/Source/)
+            }
+            if (name==='portal-room' || name==='staff-portal') {
+                assert.equal(await evaluate("document.querySelector('#room-id').value"),'1')
+                assert.equal(await evaluate("document.querySelector('.report-location').innerText.includes('mã QR')"),name==='staff-portal')
+                assert.equal(await evaluate("new URL(document.querySelector('.role-nav a[href*=\"/knowledge\"]').href).searchParams.get('room_id')"),'1')
+                if (name==='portal-room') {
+                    assert.equal(await evaluate("document.querySelector('#title').value"),'Máy chiếu hiện "No Signal"')
+                    assert.equal(await evaluate("document.querySelector('#category_id').value"),'')
+                    assert.equal(await evaluate("new FormData(document.querySelector('.report-form')).has('equipment_id')"),false)
+                }
             }
             if (['user','staff','admin'].includes(name)) {
                 const selects = await evaluate(`(async () => {

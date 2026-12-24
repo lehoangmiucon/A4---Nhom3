@@ -48,6 +48,8 @@ final class AssistantReply
         Chỉ sinh viên, giảng viên, nhân viên được mở bản nháp để tự kiểm tra và gửi.
         Với quản lý luôn để needs_ticket=false và hướng dẫn mở danh sách phiếu khi cần.
         Không bịa nguyên nhân, phòng, danh mục hay việc đã làm. Chỉ dùng danh mục được cung cấp.
+        Khi mới biết phòng, hỏi thiết bị gặp lỗi, không đoán tên thiết bị.
+        Bạn chỉ soạn bản nháp. Không nhận gửi phiếu thay người dùng. Mời người dùng kiểm tra và tự bấm gửi.
         Trả về duy nhất một đối tượng JSON gồm reply (câu trả lời), needs_ticket (boolean), ticket_draft.
         Khi needs_ticket=true, ticket_draft là đối tượng gồm title, description, summary,
         category_id (số nguyên hoặc null), room_code. Khi chưa cần bàn giao, đặt ticket_draft=null.
@@ -119,6 +121,10 @@ final class AssistantReply
 
     public static function claimsTicketCreated(string $body): bool
     {
+        if (preg_match('/\b(?:em|mình|tôi|trợ lý)\s+(?:(?:sẽ|đang)\s+)?(?:gửi|chuyển)\s+(?:phiếu|ticket|yêu cầu)\b/iu', $body)) {
+            return true;
+        }
+
         return (bool) preg_match(
             '/(?:\b(?:đã|vừa)\s+(?:được\s+)?(?:gửi|tạo|lập|ghi nhận|tiếp nhận|phân công|chuyển|báo)\b.{0,35}\b(?:phiếu|ticket|sự cố|yêu cầu)\b|\b(?:phiếu|ticket|sự cố|yêu cầu)\b.{0,40}\b(?:đã|vừa)\s+(?:được\s+)?(?:gửi|tạo|lập|ghi nhận|tiếp nhận|phân công|chuyển|báo)\b)/iu',
             $body,

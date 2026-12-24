@@ -55,6 +55,10 @@ class GeminiChatAssistant implements ChatAssistant
                     ],
                 ]);
             $response->throw();
+            if (! $response->successful() || filled($response->json('promptFeedback.blockReason'))
+                || $response->json('candidates.0.finishReason', 'STOP') !== 'STOP') {
+                return AssistantReply::unavailable($user);
+            }
 
             $parts = $response->json('candidates.0.content.parts', []);
             $text = '';

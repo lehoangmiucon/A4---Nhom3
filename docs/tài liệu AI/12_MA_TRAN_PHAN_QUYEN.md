@@ -77,9 +77,11 @@ CURRENT_CODE đã kiểm chứng session/messages, conversation/command parent-s
 | --- | --- |
 | Tra cứu và thử | Đăng nhập, tài khoản hoạt động, cơ sở đang hoạt động. Áp dụng phạm vi cơ sở hiện có của nhân viên và quản trị. |
 | Xem bản nháp báo lỗi | Chủ lần thử. Hệ thống kiểm tra lại phòng và thiết bị. |
+| Chọn bước từ Chat hoặc Voice | Chủ phiên còn là thành viên, tài khoản đang hoạt động. Xem lựa chọn khi ACTIVE hoặc RESOLVED. Gửi khi đóng RESOLVED hoặc từ phiên RESOLVED chưa có nguồn. Không cho phép người khác gửi thay, kể cả quản trị. |
 | Ghi cách xử lý | KTV phụ trách qua API trạng thái phiếu có quyền cập nhật, lịch xác nhận và ảnh minh chứng. |
 | Duyệt, thu hồi, thay phiên bản | Admin có knowledge.review theo cơ sở. Người tạo nguồn không được tự duyệt. |
 | Thêm, ngừng dùng thiết bị | Admin có location.edit tại cơ sở. Thao tác từ chi tiết phòng hoặc màn kiểm duyệt nếu có cả hai quyền. |
+| Đổi cơ sở trong Kho tri thức | Biểu mẫu áp dụng cơ sở được chọn trong Kho nếu thuộc phạm vi được cấp. Giữ nguyên lựa chọn ở thanh bên. Đổi tiêu đề không thay đổi quyền xem chi tiết. |
 
 Quản trị hệ thống nhận quyền theo cơ chế có sẵn. Quản trị được ủy quyền phải được cấp quyền thông qua vai trò. Không tự cấp quyền cho tất cả quản lý.
 
@@ -89,4 +91,8 @@ Chủ phiếu xem tiêu đề, mã phiếu và trạng thái lưu của mình. K
 
 ## KB-03 · Quyền ghi kết quả khi hoàn tất
 
-KTV được giao và có work.ticket.update mô tả cách khắc phục ngay khi gửi hoàn thành. Nếu chỉ còn thiếu thiết bị, người kiểm duyệt có knowledge.review xác nhận máy. KTV chỉ bổ sung nội dung sau đóng đối với ca cũ thiếu bước hoặc kết quả. Người báo xem trạng thái. API chi tiết và nhật ký chỉ trả ghi chú hoàn thành cho người phụ trách có work.ticket.view hoặc quản trị có ticket.view trong phạm vi.
+KTV được giao và có work.ticket.update mô tả cách khắc phục ngay khi gửi hoàn thành. Nếu chỉ còn thiếu thiết bị, người kiểm duyệt có knowledge.review xác nhận máy. KTV chỉ bổ sung nội dung sau đóng đối với ca cũ thiếu bước hoặc kết quả. Quyền kiểm duyệt không cho phép nhập thay KTV, kể cả khi người duyệt trước đây từng phụ trách phiếu. Người báo xem trạng thái. API chi tiết và nhật ký chỉ trả ghi chú hoàn thành cho người phụ trách có work.ticket.view hoặc quản trị có ticket.view trong phạm vi.
+
+## KB-04 · Đối chiếu, gộp và tách ca
+
+Admin có knowledge.review trong phạm vi cơ sở được đối chiếu, gộp khi duyệt, xem lịch sử và tách ca có lý do. Người tạo nguồn không được tự xuất bản hoặc gộp khi duyệt. Bài đích phải đang xuất bản, cùng cơ sở và loại máy, áp dụng được trên máy nguồn. Quyền xem phiếu gốc vẫn cần ticket.view.

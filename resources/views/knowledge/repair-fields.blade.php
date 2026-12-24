@@ -15,6 +15,9 @@
             @endforeach
         </select>
     @else
+        @if($forCompletion && $ticket->equipment_id)
+            <input type="hidden" name="equipment_id" value="">
+        @endif
         <p class="staff-ticket-help">Phòng chưa đăng ký thiết bị thuộc danh mục này. Bạn vẫn có thể lưu cách sửa. Quản trị viên sẽ xác nhận thiết bị trước khi duyệt.</p>
     @endif
     <label for="kb-steps">Cách khắc phục @if($forCompletion)<span aria-hidden="true">*</span>@endif</label>

@@ -16,6 +16,19 @@
     const roomCode = locationCard.querySelector("#room-code");
     const roomContext = locationCard.querySelector("#room-context");
     const roomInstruction = locationCard.querySelector("#room-instruction");
+    const reportForm = locationCard.closest("form");
+    const fromKnowledge = locationCard.dataset.knowledgeLocation === "1";
+    const knowledgeDevice = reportForm.elements?.namedItem("equipment_id");
+    const knowledgeLink = document.querySelector('.role-nav a[href$="/knowledge"], .role-nav a[href*="/knowledge?"]');
+    const syncKnowledgeDevice = () => {
+        if (!knowledgeDevice) return;
+        knowledgeDevice.disabled = roomId.value !== knowledgeDevice.dataset.knowledgeRoom
+            || reportForm.elements.namedItem("category_id").value !== knowledgeDevice.dataset.knowledgeCategory;
+    };
+    if (knowledgeDevice) {
+        reportForm.elements.namedItem("category_id").addEventListener("change", syncKnowledgeDevice);
+        syncKnowledgeDevice();
+    }
 
     const unknownFloor = "unknown";
     const campusKey = (building) => String(building.campus_id ?? "unassigned");
@@ -55,6 +68,13 @@
         const room = rooms.find((item) => String(item.id) === roomSelect.value);
         roomId.value = room ? String(room.id) : "";
         roomCode.value = room ? room.qr_code || room.code : "";
+        syncKnowledgeDevice();
+        if (knowledgeLink?.href) {
+            const target = new URL(knowledgeLink.href);
+            if (room) target.searchParams.set("room_id", roomId.value);
+            else target.searchParams.delete("room_id");
+            knowledgeLink.href = target.href;
+        }
         refreshPreview?.(room);
         showRoomMessage(room ? `${floorLabel(floorKey(room))} · Mã phòng ${room.code}` : "");
     };
@@ -155,7 +175,7 @@
             [campuses.get(campus), building.name, floorLabel(floor), room.name || room.code].join(" · ");
         locationCard.querySelector("#qr-detected").hidden = false;
         locationCard.classList.add("is-qr");
-        locationCard.querySelector("h3").textContent = "Vị trí nhận diện từ mã QR";
+        locationCard.querySelector("h3").textContent = fromKnowledge ? "Vị trí từ Kho tri thức" : "Vị trí nhận diện từ mã QR";
         locationCard.querySelector(".report-location-heading p").textContent =
             "Cơ sở, tòa nhà, tầng và phòng đã được điền tự động.";
         roomInstruction.hidden = true;
@@ -235,7 +255,6 @@
         return matches.length === 1 ? matches[0] : null;
     };
 
-    const reportForm = locationCard.closest("form");
     const retry = document.getElementById("report-retry");
     // Only retry reads, on demand. Keep the current form, file selection and session.
     const readJson = async (path, label) => {
@@ -337,13 +356,6 @@
                 showRoomMessage("Chưa có phòng để chọn. Vui lòng liên hệ bộ phận hỗ trợ.", true);
                 return;
             }
-            const knowledgeDevice = reportForm.elements?.namedItem("equipment_id");
-            if (knowledgeDevice) {
-                const category = reportForm.elements.namedItem("category_id");
-                category.addEventListener("change", () => {
-                    knowledgeDevice.disabled = category.value !== knowledgeDevice.dataset.knowledgeCategory;
-                });
-            }
             const requestedId = knowledgeDevice?.dataset.knowledgeRoom || params.get("room_id");
             const requestedCode = knowledgeDevice ? null : (params.get("room_code") || params.get("room"));
             if (aiDraft) {
@@ -380,8 +392,9 @@
             if (qrRoom) {
                 lockQrLocation(qrRoom);
             } else if (requestedId || requestedCode) {
-                roomInstruction.textContent =
-                    "Không tìm thấy phòng từ mã QR. Vui lòng chọn vị trí trong danh sách.";
+                roomInstruction.textContent = fromKnowledge
+                    ? "Không tìm thấy phòng từ Kho tri thức. Vui lòng chọn lại vị trí trước khi gửi."
+                    : "Không tìm thấy phòng từ mã QR. Vui lòng chọn vị trí trong danh sách.";
             }
         })
         .then(() => {

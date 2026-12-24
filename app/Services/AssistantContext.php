@@ -48,6 +48,26 @@ final class AssistantContext
         return AssistantLocation::annotate($chat, $line, $metadata);
     }
 
+    /** Only the preceding report for this room can supply symptoms to a confirmation. */
+    public static function confirmedReport(Conversation $chat, ChatMessage $confirmation): string
+    {
+        $report = $chat->messages()->where('sender_type', 'user')->where('id', '<', $confirmation->id)
+            ->latest('id')->first(['body', 'metadata']);
+        $code = $confirmation->metadata['reported_room'] ?? null;
+        if (! $code || ($report?->metadata['reported_room'] ?? null) !== $code) {
+            return '';
+        }
+
+        // Keep the stored turns intact. The web prefill adds location and a
+        // generic request which are not part of the symptom used for ranking.
+        $location = $confirmation->metadata['voice_location'];
+        $prefix = 'Phòng '.$location['room_code'].' tại '.$location['campus'].'. ';
+        $text = Str::chopStart($report->body, $prefix);
+        $text = Str::chopEnd($text, '. Nhờ trợ lý hướng dẫn bước tiếp theo.');
+
+        return Str::squish(preg_replace('/\b(?:(?:ở|tại)\s+)?(?:phòng|room|lớp|vị trí)\s+'.preg_quote($code, '/').'\b/iu', ' ', $text));
+    }
+
     public static function capture(Conversation $chat, ?int $currentId = null): array
     {
         $place = AssistantLocation::place($chat);

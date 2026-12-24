@@ -45,7 +45,7 @@ window.createAiHistory = ({ request, open, back, ticketUrl }) => {
         const voice = chat.channel === 'voice';
         select.classList.toggle('voice', voice);
         select.append(node('strong', chat.title), node('time', format(date, days <= 0)),
-            node('span', status[chat.status]), node('small', voice ? 'Có thoại' : 'Chat'));
+            node('span', status[chat.status]), node('small', (voice ? 'Có thoại' : 'Chat') + ' #' + chat.id));
         select.onclick = () => open(chat);
         const remove = node('button', '×', 'ai-delete');
         remove.title = 'Xóa cuộc trò chuyện';

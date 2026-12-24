@@ -52,7 +52,12 @@
                     </div>
                 </div>
 
-                <section class="report-location" data-auto-dismiss="false" aria-labelledby="location-heading">
+                @php
+                    $fromKnowledge = !empty($knowledgeDraft) || request()->has('symptom');
+                    $symptom = request()->query('symptom');
+                    $reportTitle = $knowledgeDraft['title'] ?? (is_string($symptom) ? mb_substr($symptom, 0, 160) : '');
+                @endphp
+                <section class="report-location" data-auto-dismiss="false" aria-labelledby="location-heading" @if($fromKnowledge) data-knowledge-location="1" @endif>
                     <div class="report-location-heading">
                         <span class="location-mode-icon" aria-hidden="true">⌖</span>
                         <div>
@@ -62,8 +67,8 @@
                     </div>
                     <div class="qr-room-notice" id="qr-detected" role="status" hidden>
                         <span class="qr-notice-icon" aria-hidden="true">⌖</span>
-                        <span><strong>Đã nhận diện phòng từ mã QR</strong><small id="qr-location-name"></small></span>
-                        <span class="qr-verified">Đã xác nhận</span>
+                        <span><strong>{{ $fromKnowledge ? 'Phòng đã chọn trong Kho tri thức' : 'Đã nhận diện phòng từ mã QR' }}</strong><small id="qr-location-name"></small></span>
+                        <span class="qr-verified">{{ $fromKnowledge ? 'Đã điền' : 'Đã xác nhận' }}</span>
                     </div>
                     <p class="room-instruction" id="room-instruction">Quét mã QR tại phòng để tự điền vị trí.</p>
                     <div class="report-fields report-location-fields">
@@ -110,7 +115,7 @@
                     </div>
                     <div class="report-field report-field-wide">
                         <label for="title">Tiêu đề sự cố <b>*</b></label>
-                        <input id="title" name="title" maxlength="180" placeholder="Ví dụ: Máy chiếu không lên hình" value="{{ $knowledgeDraft['title'] ?? '' }}" required>
+                        <input id="title" name="title" maxlength="180" placeholder="Ví dụ: Máy chiếu không lên hình" value="{{ $reportTitle }}" required>
                     </div>
                     <div class="report-field report-field-wide">
                         <label for="description">Mô tả chi tiết <b>*</b></label>
@@ -152,7 +157,7 @@
 
         <footer class="report-footer">Helpdesk trường học <span>·</span> Hỗ trợ thiết bị và cơ sở vật chất</footer>
     </main>
-    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261223-kb') }}"></script>
+    <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261224-kb') }}"></script>
     <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261104-preview1') }}"></script>
     <script src="{{ url('/admin/assets/js/api-client.js?v=20261222-forms') }}"></script>
 </body>

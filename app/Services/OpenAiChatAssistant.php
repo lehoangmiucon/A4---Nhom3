@@ -60,6 +60,10 @@ class OpenAiChatAssistant implements \App\Contracts\ChatAssistant
                     Cache::put($monthKey, (float) Cache::get($monthKey, 0) + $cost, now()->endOfMonth());
                 });
             }
+            if (! $response->successful() || filled($response->json('choices.0.message.refusal'))
+                || $response->json('choices.0.finish_reason', 'stop') !== 'stop') {
+                return AssistantReply::unavailable($user);
+            }
             return $answer->parse($response->json('choices.0.message.content'));
         } catch (ConnectionException $exception) {
             Log::warning('Helpdesk OpenAI connection failed.', ['exception' => $exception::class]);

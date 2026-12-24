@@ -35,7 +35,7 @@
     let conversations = [];
     let current = null;
     let lastId = 0;
-    let knowledgeAnswer = null;
+    let resolving = false;
     let lastMessageDay = null;
     let lastMessageAt = null;
     let pollTimer = null;
@@ -60,7 +60,7 @@
     let sendingMessage = false;
     let startingAssistantConversation = false;
     let voice, retryMessage;
-    const voiceModule = new URL('./voice/index.js?v=20261223-native-report', document.currentScript?.src || location.href);
+    const voiceModule = new URL('./voice/index.js?v=20261224-voice', document.currentScript?.src || location.href);
 
     const clearImagePreview = () => {
         if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -206,7 +206,12 @@
         active.classList.toggle('ai-thread', ai);
         composer.hidden = closed;
         document.getElementById('ai-actions').hidden = !ai;
-        document.getElementById('ai-closed').hidden = !closed;
+        const resolved = closed && current.status === 'RESOLVED';
+        const state = document.getElementById('ai-closed');
+        state.hidden = !closed;
+        state.textContent = !resolved ? 'Phiên đã đóng · Chỉ xem lại' : current.knowledge_submitted
+            ? 'Đã gửi một bước vào Kho tri thức' : 'Đã giải quyết · Chưa gửi vào Kho tri thức';
+        document.querySelector('[data-ai=knowledge]').hidden = !resolved || !!current.knowledge_submitted;
         document.getElementById('ai-options').hidden = closed;
         document.querySelector('[data-ai=report]').hidden = !canReport;
         const banner = document.getElementById('ai-ticket');
@@ -387,9 +392,7 @@
             item.append(imageButton);
         }
         if (current.type === 'assistant') {
-            // Only the newest message can offer the current draft.
             const kb = metadata.knowledge;
-            knowledgeAnswer = kb?.lines?.length && message.sender_type === 'assistant' ? message : null;
             if (kb?.room_id && current.status === 'ACTIVE' && currentUserRole !== 'admin') {
                 const source = document.createElement('a');
                 const context = new URLSearchParams({room_id: kb.room_id});
@@ -687,7 +690,7 @@
             document.getElementById('chat-ai').focus();
         },
     });
-    async function showHistory(afterVoiceSync = false) {
+    async function showHistory(afterVoiceSync = false, result = '') {
         voice?.leave();
         clearInterval(pollTimer);
         current = null;
@@ -695,6 +698,9 @@
         active.hidden = empty.hidden = true;
         frame.classList.add('thread-open');
         showNotice('');
+        const feedback = document.getElementById('ai-knowledge-result');
+        feedback.textContent = result;
+        feedback.hidden = !result;
         // A final Voice refresh already runs inside pending().
         if (!afterVoiceSync) await voice?.pending();
         if (!current && frame.classList.contains('thread-open')) aiHistory.show();
@@ -712,10 +718,16 @@
         } catch (error) {
             if (!document.getElementById('ai-history').hidden) document.getElementById('ai-hint').textContent = error.message;
             else showNotice(error.message);
-        } finally { startingAssistantConversation = false; }
+        } finally {
+            startingAssistantConversation = false;
+            voice?.header();
+        }
     }
     document.querySelector('[data-kb-chat]')?.addEventListener('click', async event => {
-        const text = event.currentTarget.dataset.kbChat;
+        const {kbChat, kbPlace} = event.currentTarget.dataset;
+        const field = event.currentTarget.closest('.kb-assist')?.querySelector('input[name=q]');
+        const symptom = field?.value.trim();
+        const text = symptom && symptom !== field.defaultValue.trim() ? [kbPlace, symptom].filter(Boolean).join('. ') : kbChat;
         await openWidget();
         const id = await newChat();
         if (!id || current?.id !== id) return;
@@ -724,43 +736,59 @@
         input.focus();
     });
 
-    // Only the user can identify which part of the most recent answer actually worked.
-    function confirmSolution(message) {
-        const kb = message.metadata.knowledge;
-        const lines = message.body.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    function confirmSolution({data:kb, message}, fromHistory) {
         const dialog = document.createElement('dialog');
         dialog.className = 'kb-solution-dialog';
+        dialog.setAttribute('aria-labelledby', 'kb-step-heading');
         const form = document.createElement('form');
         form.method = 'dialog';
         const heading = document.createElement('strong');
-        heading.textContent = 'Bước nào đã giúp bạn khắc phục?';
+        heading.id = 'kb-step-heading';
+        heading.textContent = kb ? 'Bước nào đã giúp bạn khắc phục?' : 'Chưa thể gửi vào Kho tri thức';
         const hint = document.createElement('p');
-        hint.textContent = 'Chỉ bước đã chọn và thiết bị sẽ được chuyển cho người kiểm duyệt. Nếu chưa rõ, bạn có thể chỉ đóng phiên.';
+        hint.textContent = message;
+        form.append(heading, hint);
         const device = document.createElement('select');
-        device.setAttribute('data-native-select', '');
-        device.setAttribute('aria-label', 'Thiết bị đã khắc phục');
-        device.required = true;
-        const categoryOnly = !kb.devices.length && kb.categories?.length;
-        device.add(new Option(categoryOnly ? 'Chọn loại thiết bị' : 'Chọn thiết bị', ''));
-        if (categoryOnly) {
-            hint.textContent = 'Phòng chưa có danh mục thiết bị. Chọn loại thiết bị và bước đã giúp bạn để lưu cho người kiểm duyệt. Bạn có thể chỉ đóng phiên.';
-            device.setAttribute('aria-label', 'Loại thiết bị');
-            kb.categories.forEach(c => device.add(new Option(c.name, c.id)));
-        } else {
-            kb.devices.forEach(d => device.add(new Option(d.name + ' · #' + d.id, d.id)));
+        const categoryOnly = kb && !kb.devices.length;
+        const actions = [];
+        if (kb) {
+            const mixed = !categoryOnly && kb.categories?.length;
+            hint.textContent = kb.room_label + (categoryOnly
+                ? ' · Phòng chưa có thiết bị phù hợp. Chọn loại thiết bị và một bước để gửi vào mục Cần bổ sung.'
+                : mixed ? ' · Chọn đúng máy. Nếu phòng chưa đăng ký loại máy đó, chọn loại ở cuối danh sách để gửi vào mục Cần bổ sung.'
+                : ' · Chỉ bước bạn chọn cùng thông tin phòng và thiết bị được gửi cho người duyệt.');
+            device.setAttribute('data-native-select', '');
+            const label = categoryOnly ? 'loại thiết bị' : mixed ? 'thiết bị hoặc loại chưa đăng ký' : 'thiết bị';
+            device.setAttribute('aria-label', 'Chọn ' + label);
+            device.required = true;
+            device.add(new Option('Chọn ' + label, ''));
+            kb.devices.forEach(item => device.add(new Option(item.name + ' · #' + item.id, item.id)));
+            if (kb.categories?.length) {
+                const group = document.createElement('optgroup');
+                group.label = 'Loại chưa đăng ký trong phòng';
+                kb.categories.forEach(item => group.append(new Option(item.name, categoryOnly ? item.id : 'category-' + item.id)));
+                device.append(group);
+            }
+            const list = document.createElement('div');
+            list.className = 'kb-steps';
+            kb.steps.forEach(({text}, i) => {
+                const label = document.createElement('label');
+                const radio = document.createElement('input');
+                radio.type = 'radio';
+                radio.name = 'step';
+                radio.value = i;
+                radio.required = true;
+                label.append(radio, document.createTextNode(text));
+                list.append(label);
+            });
+            // The shared validation script may have set an error on every radio in the group.
+            list.addEventListener('change', () => list.querySelectorAll('input').forEach(r => r.setCustomValidity('')));
+            form.append(device, list);
+            actions.push(['ok', 'Xác nhận và gửi vào Kho tri thức']);
         }
-        form.append(heading, hint, device);
-        kb.lines.forEach(i => {
-            const label = document.createElement('label');
-            const radio = document.createElement('input');
-            radio.type = 'radio';
-            radio.name = 'step';
-            radio.value = i;
-            radio.required = true;
-            label.append(radio, document.createTextNode(lines[i]));
-            form.append(label);
-        });
-        for (const [value, label] of [['ok','Xác nhận bước đã giúp tôi'], ['skip','Chỉ đóng phiên'], ['cancel','Quay lại']]) {
+        if (!fromHistory) actions.push(['skip', 'Chỉ đóng phiên']);
+        actions.push(['cancel', 'Quay lại']);
+        for (const [value, label] of actions) {
             const button = document.createElement('button');
             button.value = value;
             button.formNoValidate = value !== 'ok';
@@ -773,18 +801,33 @@
             dialog.addEventListener('close', () => {
                 const value = dialog.returnValue;
                 dialog.remove();
-                resolve(value === 'ok' ? {knowledge_message:message.id, [categoryOnly ? 'knowledge_category' : 'knowledge_device']:device.value,
-                    knowledge_line:form.elements.step.value} : value === 'skip' ? {} : null);
+                if (value !== 'ok') return resolve(value === 'skip' ? {} : null);
+                const step = kb.steps[form.elements.step.value];
+                const category = categoryOnly || device.value.startsWith('category-');
+                resolve({knowledge_message:step.message_id, knowledge_line:String(step.line),
+                    [category ? 'knowledge_category' : 'knowledge_device']:device.value.replace(/^category-/, '')});
             }, {once:true});
             dialog.showModal();
         });
     }
 
+    function showSubmitted(chat, message) {
+        chat.knowledge_submitted = true;
+        renderSession();
+        document.getElementById('ai-closed').textContent = message;
+    }
+
     async function sessionAction(action) {
+        if (resolving) return;
         if (sendingMessage || startingAssistantConversation) return showNotice('Hãy chờ gửi xong tin nhắn.');
         if (action === 'new') return newChat();
         const chat = current;
-        if (chat?.status !== 'ACTIVE') return;
+        const fromHistory = action === 'knowledge';
+        if (chat?.status !== (fromHistory ? 'RESOLVED' : 'ACTIVE')) return;
+        if (action === 'RESOLVED' && voice?.pending()) {
+            await voice.pending();
+            if (current !== chat || resolving) return;
+        }
         if (voice?.active() || voice?.pending()) return showNotice('Hãy chờ lưu xong cuộc gọi.');
         if (action === 'CANCELLED' && !confirm('Hủy phiên hỗ trợ này? Bạn vẫn có thể xem lại.')) return;
         if (action === 'report') {
@@ -807,20 +850,40 @@
                 }
                 return;
             }
-            const extra = action === 'RESOLVED' && knowledgeAnswer && Number(knowledgeAnswer.id) === lastId
-                ? await confirmSolution(knowledgeAnswer) : {};
-            if (!extra || chat.id !== current?.id) return;
-            await request('/conversations/' + chat.id + '/close', {
-                method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({status:action, ...extra}),
+            resolving = true;
+            showNotice('');
+            const base = '/conversations/' + chat.id;
+            let extra = {};
+            if (action === 'RESOLVED' || fromHistory) {
+                const choices = await request(base + '/knowledge');
+                if (current !== chat) return;
+                if (choices.submitted) return showSubmitted(chat, choices.message);
+                if (choices.submitted !== false || (!choices.data && !choices.message)) {
+                    throw new Error('Chưa tải được các bước. Hãy thử lại.');
+                }
+                extra = await confirmSolution(choices, fromHistory);
+                if (!extra || current !== chat) return;
+            }
+            const result = await request(base + (fromHistory ? '/knowledge' : '/close'), {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify(fromHistory ? extra : {status:action, ...extra}),
             });
-            if (chat.id === current?.id) await showHistory();
+            if (current !== chat) return;
+            if (extra.knowledge_message && result.submitted !== true) {
+                throw new Error('Chưa xác nhận được việc gửi vào Kho tri thức. Hãy kiểm tra lại lịch sử.');
+            }
+            if (fromHistory) return showSubmitted(chat, result.message);
+            await showHistory(false, action === 'RESOLVED' ? result.message : '');
         } catch (error) {
             if (chat.id !== current?.id) return;
             showNotice(error.message);
             if (action === 'confirm-room' && error.status === 409) {
                 await refreshMessages(false, null, true).catch(() => {});
             }
-        } finally { if (followup) sendingMessage = false; }
+        } finally {
+            if (followup) sendingMessage = false;
+            else resolving = false;
+        }
     }
     document.getElementById('chat-ai').onclick = () => showHistory();
     document.getElementById('ai-new').onclick = newChat;
@@ -937,6 +1000,7 @@
             showNotice(error.message);
         } finally {
             startingAssistantConversation = false;
+            voice?.header();
             emptySend.disabled = false;
             if (emptySendLabel) emptySendLabel.textContent = 'Gửi';
         }
@@ -944,7 +1008,7 @@
 
     composer.addEventListener('submit', async (event) => {
         event.preventDefault();
-        if (sendingMessage || startingAssistantConversation || voice?.active()) return;
+        if (sendingMessage || startingAssistantConversation || resolving || voice?.active()) return;
         const target = current?.id;
         const body = input.value.trim();
         const image = imageInput?.files?.[0] || null;
@@ -1004,7 +1068,8 @@
         voice = mountVoice({
             request, root: appRoot, notice: showNotice, progress: showProgress, canReport,
             startSlot: document.getElementById('voice-start-slot'),
-            busy: () => sendingMessage || startingAssistantConversation,
+            busy: () => sendingMessage || startingAssistantConversation || resolving,
+            starting: () => startingAssistantConversation,
             sessionAction, openReport,
             isAssistant: () => current?.type === 'assistant' && current.status === 'ACTIVE',
             prepare(fromEmpty) {

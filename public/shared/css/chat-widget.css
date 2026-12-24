@@ -153,3 +153,11 @@
     line-height: 1;
 }
 .chat-nav-unread[hidden] { display: none; }
+@media (max-width: 420px) {
+    body:is(.report-portal, .kb-page, :has(.kb-review)) .chat-widget-launcher {
+        width: 50px;
+        padding: 0;
+        justify-content: center;
+    }
+    body:is(.report-portal, .kb-page, :has(.kb-review)) .chat-launcher-label { display: none; }
+}

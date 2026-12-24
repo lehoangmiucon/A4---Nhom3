@@ -129,3 +129,25 @@
     .kb-actions input:not([type=hidden]),.kb-actions label { flex-basis:100% }
     .kb-tabs a { font-size:13px; padding:8px }
 }
+.kb-matches { min-width:0; margin:0; border:1px solid var(--line); border-radius:12px; padding:16px; background:#f6faff; overflow-wrap:anywhere }
+.kb-matches legend { color:var(--ink); font-size:16px; font-weight:700; padding:0 6px }
+.kb-matches .kb-actions { margin:12px 0; gap:8px }
+.kb-matches .kb-btn { flex:1 1 185px; background:white }
+.kb-matches .kb-match-warning { color:#804009; font-weight:600; margin-top:16px }
+.kb-match { border:1px solid #cfddf1; border-radius:10px; padding:14px; background:white; margin:10px 0 }
+.kb-match summary { cursor:pointer; font-weight:700; color:var(--ink); line-height:1.5 }
+.kb-match summary:focus-visible { outline:3px solid #4998f5; outline-offset:2px }
+.kb-match summary small { display:block; color:#7a4006; font-weight:500 }
+.kb-match ol { padding-left:22px; margin:12px 0; line-height:1.6 }
+.kb-match h3 { font-size:13px; margin:12px 0 0 }
+.kb-match details[open] { padding-bottom:12px }
+.kb-match .kb-choice { border-top:1px solid var(--line); margin-top:10px }
+.kb .kb-choice { display:flex; align-items:center; min-height:44px; gap:10px; cursor:pointer; padding-top:6px }
+.kb .kb-choice input[type=radio] { width:18px; height:18px; min-height:18px; flex:none; padding:0; margin:0; accent-color:var(--blue); appearance:auto }
+.kb .kb-choice:has(input:checked) { color:var(--blue) }
+.kb-review .kb-grid.compare { grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) }
+.kb-review .kb-form { grid-template-columns:minmax(0,1fr) }
+@media (max-width:900px) {
+    .kb-review .kb-grid.compare { grid-template-columns:minmax(0,1fr) }
+    .kb-matches,.kb-match { padding:12px }
+}

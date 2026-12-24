@@ -28,6 +28,6 @@
 @endif
 @if(session('notice'))
     <div class="kb-note" role="status">{{ session('notice') }}
-        @if(session('handoff')) <a href="{{ url('/customer/portal').'?knowledge_attempt='.session('handoff') }}">Mở phiếu kèm các bước đã thử →</a> @endif
+        @if(!empty($handoff)) <a href="{{ url('/customer/portal').'?knowledge_attempt='.$handoff->id }}">Mở phiếu kèm các bước đã thử →</a> @endif
     </div>
 @endif

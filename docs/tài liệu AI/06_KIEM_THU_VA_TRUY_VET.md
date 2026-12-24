@@ -216,3 +216,19 @@ Bổ sung các ca lưu nguồn từ phiếu, bổ sung sau khi đóng, hiển th
 Kiểm tra ghi tiến độ không ảnh, hoàn thành có ảnh qua cả hai giá trị trạng thái, chặn nội dung trống và một số ghi chú chung chung, bảo toàn phiếu khi lỗi 422, chờ thiết bị, quyền xem kết quả, phiếu cũ, kiểm duyệt và mở lại. Kiểm tra giữ nội dung ở web và Flutter. Xem [kết quả KB-03](../../tasks/verification-kb03.md).
 
 Bổ sung ca liên tục từ một phiếu máy in, bấm gửi hai lần, quản lý đóng, xác nhận thiết bị, duyệt, tra cứu đúng phòng, thực hiện từng bước, truy xuất qua chat và mở lại phiếu. Kiểm tra phòng có máy chiếu và máy in, hai máy chiếu trùng loại, tên chung, số máy có tiền tố giống nhau và câu hỏi không dấu.
+
+## KB-04 · Bổ sung cho TC-008/009/023/024
+
+KnowledgeTest dùng thêm KnowledgeAccumulation để kiểm tra gộp, tách, quyền, điểm khác biệt nội dung, thiết bị và vòng đời bằng chứng. knowledge-smoke.mjs kiểm tra lựa chọn và validation khi so sánh ở 1440 và 390 px. Xem [bằng chứng KB-04](../../tasks/verification-kb04.md).
+
+## KB-AI-06 · Kiểm thử liên thông
+
+TC-003/005/008/009/012/021/023/024. KnowledgeAssistantSessionTest theo một phiên web từ đăng nhập, CSRF, tra cứu, thử không thành công, chuyển qua Chat, mở nháp, gửi, chống trùng đến đăng xuất. KnowledgeTest kiểm tra dữ liệu thay đổi trong lúc chờ AI, phiên bản, quyền, gợi ý và nội dung viết lại. AssistantContinuityTest kiểm tra đổi phòng, ghi chú Voice thiếu nội dung, cảnh báo và trạng thái nhà cung cấp. [Kết quả và giới hạn](../../tasks/verification-kb-ai-06.md) tách riêng kiểm thử tự động, trình duyệt, dữ liệu local và mô hình thật.
+
+## KB-AI-07 · Voice đã giải quyết đến quản trị
+
+TC-024. VoiceKnowledgeSessionTest kiểm tra đóng phiên, gửi bổ sung, phòng và máy thay đổi, quyền, trùng nguồn, dòng không hợp lệ và trang quản trị. voice-knowledge-web.mjs chạy Chrome với Laravel và hai tài khoản thử, dùng phụ đề mẫu, xác nhận mã phiên và nội dung ở màn hình quản trị sau khi tải lại lịch sử. Xem [bằng chứng và giới hạn](../../tasks/verification-kb-ai-07.md).
+
+## KB-AI-08 · Kiểm tra các điểm chuyển giữa Kho và AI trên web
+
+TC-008/009/010/012/018/021/022. KnowledgeRoomConfirmationTest kiểm tra thứ tự báo triệu chứng và xác nhận phòng. KnowledgeHandoffTest theo liên kết từ kết quả từng bước tới nháp. KnowledgeReviewFilterTest đọc các biểu mẫu và liên kết quản trị sau đổi tiêu đề, đổi cơ sở. KnowledgeTest và VoiceKnowledgeSessionTest kiểm tra thiết bị, nội dung và kết quả AI. Xem [các lỗi đã tái hiện và phần chưa kiểm chứng](../../tasks/verification-kb-ai-08.md).

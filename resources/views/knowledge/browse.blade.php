@@ -20,9 +20,11 @@
     @php
         $context = ['room_id' => $room?->id, 'ticket' => $ticket?->id];
         $link = fn ($params = []) => url()->current().'?'.http_build_query($params + $context);
-        $report = url('/customer/portal').'?'.http_build_query($attempt ? ['knowledge_attempt' => $attempt->id] : ['room_id' => $room?->id, 'knowledge_device' => $device?->id, 'symptom' => $q ?: $guide?->title]);
-        $assistantContext = implode('. ', array_filter([$room ? 'Phòng '.$room->code.' tại '.$room->building->campus->name : null, $device?->name, $q ?: $guide?->title,
-            $attempt?->tried ? 'Đã thử nhưng chưa được: '.implode(', ', $attempt->triedSteps()) : null]));
+        $progress = $attempt ?? $handoff;
+        $report = url('/customer/portal').'?'.http_build_query($progress ? ['knowledge_attempt' => $progress->id] : ['room_id' => $room?->id, 'knowledge_device' => $device?->id, 'symptom' => $q ?: ($guide?->title ?? '')]);
+        $assistantPlace = implode('. ', array_filter([$room ? 'Phòng '.$room->code.' tại '.$room->building->campus->name : null, $device?->name]));
+        $assistantContext = implode('. ', array_filter([$assistantPlace, $q ?: ($guide?->title ?? $handoff?->snapshot['title'] ?? null),
+            $progress?->tried ? 'Đã thử nhưng chưa được: '.implode(', ', $progress->triedSteps()) : null]));
     @endphp
     <main class="kb">
         <header class="kb-hero">
@@ -129,7 +131,7 @@
                         </form>
                     @endif
                 </div>
-                <button class="kb-btn" type="button" data-kb-chat="{{ $assistantContext }}">Hỏi trợ lý AI</button>
+                <button class="kb-btn" type="button" data-kb-chat="{{ $assistantContext }}" data-kb-place="{{ $progress ? $assistantContext : $assistantPlace }}">Hỏi trợ lý AI</button>
             </section>
         @endif
     </main>

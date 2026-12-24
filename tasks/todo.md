@@ -1,5 +1,9 @@
 # Công việc AI Agent
 
+- [x] KB-AI-08 (24/12/2026) · Rà soát điểm yếu nghiệp vụ và hồi quy trên web theo luồng tra cứu, gợi ý, thử bước, bàn giao, Chat, Voice, duyệt và tích lũy. AI-FR-004/005/006/013/014, UC-03/04/10, BR-37–39/44–45, TC-008/009/010/012/018/021/022. DONE_CODE trong workspace. [10 nhóm lỗi, ảnh, giới hạn](verification-kb-ai-08.md). PHP 465 ca ở hai thứ tự, JS 82 ca. Chưa kiểm chứng Gemini Live với mic thật, đồng thời MySQL, UAT hoặc triển khai.
+- [x] KB-AI-07 (24/12/2026) · Voice web đến Kho tri thức. Chủ phiên xác nhận bước khi đóng hoặc gửi bổ sung từ lịch sử. AI-FR-013/014, UC-10, BR-44–45, TC-024. DONE_CODE trong workspace. PHP 438 ca ở hai thứ tự, JS 82 ca, Chrome với Laravel và hai tài khoản mẫu. [Bằng chứng, ảnh và giới hạn](verification-kb-ai-07.md). Chưa nghiệm thu mic thật hoặc triển khai.
+- [x] KB-AI-06 (24/12/2026) · Rà lại trên web các luồng Kho tri thức, Trợ lý AI và bàn giao phiếu. AI-FR-002/003/004/005/006/008/013/014, AI-NFR-002/005, UC-03/04/10, BR-37–39/44–45, TC-003/005/008/009/012/021/023/024. [Bằng chứng và chi phí](verification-kb-ai-06.md). DONE_CODE trong workspace. PHP 431 ca, 5.240 xác nhận ở hai thứ tự, JS 82 ca. Đã thử Chrome, phiên web có CSRF, Gemini thật với dữ liệu mẫu và Ollama cục bộ. Chưa kiểm tra đồng thời MySQL, mic thật, UAT hay triển khai.
+
 - [x] KB-GEMINI-SEARCH-01 (24/12/2026) — Theo yêu cầu, nối riêng Tìm bằng AI vào Gemini dùng cấu hình/key của trợ lý chat; giữ bộ lọc, quyền và kiểm tra ID ở backend, không đổi provider các luồng khác. RED: test fake không trả lựa chọn; GREEN: `php vendor/bin/phpunit --filter KnowledgeTest --colors=never` 19 tests / 346 assertions, SQLite :memory:, HTTP giả gồm ID không hợp lệ, lỗi 503 và JSON sai. Theo yêu cầu người dùng, gọi Gemini thật bằng triệu chứng và metadata mẫu: model gemini-3.5-flash-lite chọn guide_id 1 đúng; trước đó CLI Windows lỗi cURL 60, đã dùng kho chứng chỉ Windows theo mẫu OpenAI sẵn có rồi thử lại thành công. Chưa kiểm tra phiên web thật, trường hợp bất kỳ hoặc triển khai.
 
 - [x] WEB-KB-GUIDE-LINK-01 (24/12/2026) — Chỉ liên kết Xem hướng dẫn trong danh sách Kho tri thức user/KTV chuyển tới chi tiết trong cùng tab; giữ giao diện và logic nghiệp vụ hiện tại. `node tests/browser/knowledge-smoke.mjs` đạt với dữ liệu SQLite :memory: tại 1440/390 px, kiểm tra liên kết, đích và bấm tên không chuyển trang; `php vendor/bin/phpunit --filter KnowledgeTest` đạt 18 tests / 338 assertions. Chưa triển khai.
@@ -261,8 +265,23 @@ Baseline tài liệu 1.1: đọc [use case](<../docs/tài liệu AI/10_USE_CASE_
 - Sửa Android RECORD_AUDIO/MODIFY_AUDIO_SETTINGS theo log WebView trên máy thật. Màn gọi dùng quả cầu, phụ đề và điều khiển chung của web; màu Sáng/Tối lấy từ thiết lập Flutter. Kiểm thử kích thước quả cầu, vùng phụ đề, đổi chế độ và chuyển tin nhắn bằng mic giả lập.
 - Android: chuyển phiếu nháp sang form Flutter, xem tóm tắt/dụng cụ qua API dùng chung với web và lịch sử AI có tìm kiếm. Kiểm thử API, luồng trình duyệt và 6 kiểm thử Flutter đạt; build ARM64 đã xác nhận trên điện thoại.
 
+### KB-05 · Rà soát thao tác cáp ngoài khi biên tập
+
+- [x] Nhận biết cắm lại dây mạng và HDMI, báo cụm từ rủi ro cho Admin và giữ kiểm tra trước khi xuất bản.
+- DONE_CODE trên workspace e91af34 có KB-04. RED 4 test mới tái hiện lỗi chặn cáp, ca ghi chú có “swith” và cảnh báo thiếu cụm từ. Bổ sung RED “đầu dây” bị coi là “đấu dây”. GREEN `php -d extension=gd vendor/bin/phpunit --filter KnowledgeTest --do-not-cache-result` đạt 36 test / 564 assertions. `php -d extension=gd vendor/bin/phpunit --do-not-cache-result` đạt 398 test / 4.896 assertions trên SQLite :memory: với HTTP fake. Không đổi schema hay dữ liệu MySQL. Chưa thử Gemini thật, trình duyệt hoặc triển khai trong đợt KB-05.
+
+### KB-04 · Tích lũy kinh nghiệm và kiểm soát trùng (24/12/2026)
+
+- [x] KB-04a · Bảo toàn liên kết, tìm theo triệu chứng đã gộp, xử lý thay phiên bản và thu hồi.
+- [x] KB-04b · Cảnh báo, đối chiếu, gộp hoặc xuất bản riêng có xác nhận theo quyền và phạm vi thiết bị.
+- [x] KB-04c · Gemini gợi ý theo yêu cầu, kiểm thử lỗi và kiểm tra giao diện web.
+  - [ ] KB-04d · Đã thử Gemini thật với dữ liệu mẫu theo [KB-AI-06](verification-kb-ai-06.md). Còn đo tải đồng thời MySQL và UAT trước phát hành.
+
+DONE_CODE KB-04a–c trên web. [Bằng chứng và giới hạn KB-04](verification-kb04.md). Không đổi schema, chưa triển khai.
+
 ### KB-01 — Kho tri thức sự cố theo phòng và thiết bị
 
+- [x] KB-GEMINI-REWRITE-01 (24/12/2026) · Chuyển viết lại sang Gemini, giữ quy trình duyệt. RED trên e91af34 với test_ai_selects_only_eligible_ids_and_edits_never_auto_publish do gọi Ollama ngoài fake. GREEN bằng `php -d extension=gd vendor/bin/phpunit --filter KnowledgeTest` (19 tests, 354 assertions, SQLite :memory:, HTTP fake). Giữ bước cũ khi sai số bước hoặc HTTP 503. Không đổi migration, chưa thử UI, Gemini thật hay triển khai.
 - [x] KB-01a · Dữ liệu và vòng đời nguồn KTV, AI. Chỉ thu nhận ca có bằng chứng, chống trùng, thu hồi theo nguồn.
 - [x] KB-01b · Phân quyền duyệt, biên tập có AI hỗ trợ, quản lý thiết bị và truy xuất theo phạm vi.
 - [x] KB-01c · Web User, Staff, Admin, trợ lý và chuyển bước đã thử sang phiếu. Kiểm thử SQLite, HTTP giả và trình duyệt.

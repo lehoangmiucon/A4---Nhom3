@@ -24,6 +24,13 @@
             if (!confirm('Ngừng sử dụng thiết bị này và thu hồi hướng dẫn gắn với nó?')) event.preventDefault();
         });
     });
+    // Native validation marks every radio in a missing group invalid.
+    const comparison = document.querySelector('#kb-compare');
+    comparison?.addEventListener('change', event => {
+        if (event.target.name === 'decision') {
+            comparison.querySelectorAll('[name="decision"]').forEach(option => option.setCustomValidity(''));
+        }
+    });
     document.querySelectorAll('.kb form[method="post"]').forEach(form => {
         form.addEventListener('submit', event => {
             if (event.defaultPrevented) return;

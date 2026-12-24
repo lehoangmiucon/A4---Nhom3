@@ -265,6 +265,7 @@ export function mountVoice(chat) {
     window.addEventListener('pagehide', leave);
     function header() {
         start.hidden = !chat.isAssistant();
+        start.disabled = chat.starting();
         get('chat-messages').classList.toggle('voice-intro', !start.hidden);
         if (call) get('chat-subtitle').textContent = 'Cuộc gọi thoại với AI';
     }

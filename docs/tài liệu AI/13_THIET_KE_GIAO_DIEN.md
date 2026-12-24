@@ -174,3 +174,21 @@ flowchart TD
 ```
 
 Sơ đồ áp dụng cho phiếu có đủ cơ sở, phòng và danh mục.
+
+## KB-04 · Đối chiếu trong màn hình duyệt
+
+Khu vực Đối chiếu hướng dẫn hiển thị thông tin máy, phạm vi, phiên bản, điều kiện, thao tác và kiểm tra. Kiểm tra lại dùng nội dung đang nhập. So sánh bằng Gemini là tùy chọn. Admin có thể gộp, xuất bản riêng nếu khác, hoặc mở bài hiện có trong tab mới để tạo phiên bản. Chỉ nút xác nhận quyết định kèm xác nhận an toàn mới duyệt. Bài chính có lịch sử phân trang. Ca đã gộp có nút tách để duyệt lại.
+
+## KB-AI-06 · Chuyển từ Kho tri thức sang báo sự cố
+
+Biểu mẫu hiển thị nguồn vị trí từ Kho tri thức, giữ triệu chứng cả khi chưa chọn máy và chỉ gửi máy khi phòng, danh mục còn khớp. Đổi danh mục lúc phòng đang tải cũng phải kiểm tra lại. Ở chiều rộng tối đa 420 px, nút Tin nhắn thu gọn thành biểu tượng trên trang Kho và biểu mẫu, giữ tên truy cập và số chưa đọc.
+
+## KB-AI-08 · Giữ nội dung khi chuyển màn hình
+
+Nút **Hỏi trợ lý AI** đọc triệu chứng vừa nhập trong ô **Tìm bằng AI**. Sau khi thử chưa khắc phục được hoặc không thể thực hiện, mở **Báo sự cố** hoặc **Hỏi trợ lý AI** sẽ mang theo các bước đã thử, kể cả khi tải lại đường dẫn bàn giao. Khi gửi bước thành công, máy có sẵn nằm trước nhóm **Loại chưa đăng ký trong phòng**. Nếu chỉ có loại chưa đăng ký thì người dùng chọn loại. Trong quản trị, sau đổi tiêu đề vẫn hiện chi tiết ca đang mở. Quay về danh sách giữ từ khóa tìm kiếm ban đầu.
+
+## KB-AI-07 · Gửi một bước đã giúp khắc phục trên web
+
+Sau cuộc gọi hoặc trong Chat, chọn **Đã giải quyết**. Kiểm tra phòng, chọn máy hoặc loại máy, chọn một dòng rồi bấm **Xác nhận và gửi vào Kho tri thức**. **Quay lại** giữ nguyên phiên. **Chỉ đóng phiên** lưu trạng thái đã giải quyết. Nếu thiếu phòng hoặc dòng phù hợp, giao diện giải thích lý do.
+
+Trong **Tin nhắn → Hỏi Trợ lý Helpdesk**, lịch sử có mã phiên. Có thể mở phiên **Đã giải quyết** và chọn **Gửi vào Kho tri thức** khi chưa gửi. Quản trị có quyền kiểm duyệt đối chiếu dòng **Trợ lý AI #mã phiên** trong **Kho tri thức → Cần bổ sung** khi còn thiếu máy hoặc **Chờ duyệt** khi có máy. Chọn **Xem chi tiết** để kiểm tra bước người dùng đã xác nhận.

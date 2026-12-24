@@ -118,6 +118,7 @@
     @if($mobileVoice ?? false)
         <link rel="stylesheet" href="{{ url('/shared/css/mobile-voice.css?v=20261223-call4') }}">
     @endif
-    <script src="{{ url('/shared/js/chat.js?v=20261223-native-report') }}" defer></script>
+    <link rel="stylesheet" href="{{ url('/shared/css/knowledge-dialog.css?v=20261224-voice') }}">
+    <script src="{{ url('/shared/js/chat.js?v=20261224-kb08') }}" defer></script>
 </body>
 </html>
