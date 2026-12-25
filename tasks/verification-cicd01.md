@@ -23,8 +23,22 @@ Không đổi nghiệp vụ AI/phiếu/quyền, không migrate local/live, khôn
 
 ## Truy cập GitHub
 
-Git Credential Manager hiện có xác thực; `git push --dry-run origin HEAD:refs/heads/codex/helpdesk-ci-cd` thành công (không tạo branch trong dry-run). Có thể chuẩn bị branch CI/CD riêng từ main, không add/reset các thay đổi nghiệp vụ chưa commit của người dùng.
+Git Credential Manager hiện có xác thực; dry-run thành công. Đã tạo worktree riêng từ main `2e968ea` tại storage/app/private/cicd-worktree, commit riêng 16 file CI/CD và push nhánh `codex/helpdesk-ci-cd`. [Draft PR #1](https://github.com/lehoangmiucon/A4---Nhom3/pull/1), không merge main. Workspace chính vẫn ở main `2e968ea`, các thay đổi nghiệp vụ trước đó giữ nguyên.
+
+GitHub API xác nhận credential có push=true nhưng admin=false, maintain=false. Không cấu hình environment/secret/variable production. Truy vấn environment production và DEPLOY_ENABLED trả 404; không coi 404 là bằng chứng chắc chắn chúng không tồn tại khi quyền hạn chế. Đọc log Actions qua kết nối xác thực, loại bỏ Authorization khi chuyển hướng tải log; không in credential.
+
+## GREEN trên GitHub Ubuntu
+
+[Run 51727333199](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51727333199), commit `71a2640aaedd907f11a27212a1f9b7bde466f46b`:
+
+- Job PHP and JavaScript tests: success. **381 PHP tests / 4678 assertions**, **69 JS tests**, **12 deploy safety tests đạt**, không skip. Job test ID 159907962967.
+- Job Build production release: success, job ID 159908224218. Cài vendor production và tạo helpdesk.tar.gz thật từ checkout sạch của PR; PR không upload artifact hoặc deploy.
+- Job Deploy production over SSH: skipped đúng điều kiện (PR và chưa bật production).
+- Run đầu compact PHP báo 381 warnings dù exit 0; thêm `.env` từ `.env.example` vào runner và bật `--display-warnings --fail-on-warning`. Lần trên đạt 381 passed sạch warning PHP, không sửa expectation hoặc nghiệp vụ. Action setup-node vẫn có cảnh báo deprecation của dependency nội bộ, không phải test PHP.
+- Các ca Linux trước đó skip local đã thực sự chạy: giữ shared env/ảnh, backup trước migrate, preflight lỗi chưa maintenance, backup lỗi không migrate và mở lại bản cũ, migration/HTTP lỗi giữ maintenance + backup. PHP/MySQL/HTTP trong các ca này là fake; không gọi server thật.
+- Số PHP test trên PR là baseline main + CI, khác workspace 403 vì các thay đổi tài khoản/kho tri thức/retention chưa commit từ task trước không đưa vào nhánh CI/CD. Không suy rằng các thay đổi đó đã được push.
+- Hai helper PHP còn được gọi ở môi trường local để xác minh từ chối production task trước thao tác database; không tạo SQL mới.
 
 ## DEPLOYED / giới hạn
 
-Chưa cấu hình SSH/secret/marker/layout production, chưa upload code lên hosting, chưa backup/migrate/restore database production, chưa chạy provider thật. DEPLOY_ENABLED chưa được bật bởi task này. Không đánh dấu RELEASED hoặc khẳng định tự deploy đã hoạt động trước khi có bằng chứng runner và hosting thực tế.
+Chưa cấu hình SSH/secret/marker/layout production, chưa upload code lên hosting, chưa backup/migrate/restore database production, chưa chạy provider thật. DEPLOY_ENABLED chưa được bật bởi task này. CI và build đã có bằng chứng GitHub; chưa khẳng định tự deploy server hoạt động và chưa RELEASED cho đến khi cấu hình/kiểm chứng hosting thực tế.

@@ -6,7 +6,7 @@ Phạm vi CICD-01: Laravel web và API trên nhánh `main`. Flutter vẫn build/
 
 CURRENT_CODE: `.github/workflows/helpdesk.yml` có ba job `test` → `build` → `deploy`. PR vào main kiểm thử và thử đóng gói production, không upload artifact hoặc deploy. Push/merge main kiểm thử rồi lưu artifact production. Job deploy chỉ chạy khi repository variable `DEPLOY_ENABLED` bằng chuỗi `true` và có cấu hình hosting SSH trong environment `production`.
 
-DEPLOYED: chưa kích hoạt trên GitHub hoặc server. Chưa biết hosting có SSH/Terminal, đường dẫn Laravel/document root hay tài khoản triển khai. Thông tin FTP trong ảnh không chứng minh có SSH. Nếu hosting chỉ có FTP/FTPS, cần chọn phương án khác sau khi xác nhận khả năng chạy Artisan/cron; workflow SSH hiện tại không thể dùng tài khoản FTP thay thế.
+GitHub: đã push nhánh `codex/helpdesk-ci-cd` và tạo [draft PR #1](https://github.com/lehoangmiucon/A4---Nhom3/pull/1); kiểm thử và đóng gói trên Ubuntu đạt, chưa merge main. DEPLOYED: chưa triển khai server. Chưa biết hosting có SSH/Terminal, đường dẫn Laravel/document root hay tài khoản triển khai. Thông tin FTP trong ảnh không chứng minh có SSH. Nếu hosting chỉ có FTP/FTPS, cần chọn phương án khác sau khi xác nhận khả năng chạy Artisan/cron; workflow SSH hiện tại không thể dùng tài khoản FTP thay thế.
 
 ## Công việc tự động
 
@@ -47,6 +47,8 @@ Thêm public key deploy vào authorized_keys của user chuyên triển khai. Pr
 ## Cấu hình trên GitHub
 
 Trong repository → Settings → Environments → tạo `production`. Thêm environment secrets:
+
+Credential GitHub hiện dùng trong task có quyền push nhưng không có quyền admin/maintain của repository; phần tạo/quản lý environment cần chủ repo hoặc người quản trị thực hiện. Không coi việc push nhánh thành công là đã có quyền cấu hình production.
 
 | Secret | Giá trị |
 | --- | --- |
@@ -91,4 +93,4 @@ Queue restart chỉ phát tín hiệu cho worker đã được process manager q
 
 ## Kiểm chứng local
 
-Xem [bằng chứng CICD-01](../tasks/verification-cicd01.md). Chưa có kết quả runner GitHub, SSH/backup/restore production hoặc UAT hosting thật. Không đánh dấu RELEASED từ các test local.
+Xem [bằng chứng CICD-01](../tasks/verification-cicd01.md). [Runner GitHub](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51727333199) đã đạt 381 PHP tests / 4678 assertions, 69 JS tests, 12 deploy safety tests và build production. Chưa có kết quả SSH/backup/restore production hoặc UAT hosting thật. Không đánh dấu RELEASED từ test hoặc build.
