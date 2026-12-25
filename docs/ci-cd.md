@@ -10,7 +10,7 @@ GitHub: đã push nhánh `codex/helpdesk-ci-cd` và tạo [draft PR #1](https://
 
 ## Công việc tự động
 
-1. Ubuntu 24.04, PHP 8.2 và Node 22; Composer cài đúng lock file. Chạy `php artisan test --compact`, `node --test tests/js/*.test.mjs`, kiểm thử đóng gói và cấu hình triển khai. TestCase hiện có khóa SQLite `:memory:` và ngăn HTTP ngoài fake; CI không nhận credential production.
+1. Ubuntu 24.04, ma trận PHP 8.2/8.3 và Node 22; Composer cài đúng lock file. Chạy `php artisan test --compact --display-warnings --fail-on-warning`, `node --test tests/js/*.test.mjs`, kiểm thử đóng gói và cấu hình triển khai. TestCase hiện có khóa SQLite `:memory:` và ngăn HTTP ngoài fake; CI không nhận credential production. Artifact build trên PHP 8.2 để giữ mức yêu cầu tối thiểu của dự án.
 2. Job build cài dependency `--no-dev --no-scripts --optimize-autoloader` rồi tạo `helpdesk.tar.gz`. Không chạy key:generate hoặc migrate trên database thật trong job build.
 3. Chỉ đóng gói runtime theo danh sách cho phép: app/config/lang/public/resources/routes/vendor, migration/factory/seeder PHP, artisan/composer/bootstrap và helper PHP triển khai. Không đóng gói `.env*`, storage, database dump/SQLite, tài liệu, test, Git, cache máy hoặc thư mục upload phổ biến. Upload phải nằm trong `storage/app` theo cấu hình dự án, không lưu lẫn vào mã giao diện public. File symlink không thuộc thư mục dữ liệu bị từ chối.
 4. SSH kiểm tra host key đã xác minh, tải artifact và script vào thư mục private, xác thực SHA-256, tạo release riêng, nối `.env`/storage dùng chung, kiểm tra production/PDO, tạo package/config/view cache.
@@ -69,7 +69,13 @@ Thêm environment variables trong `production`:
 
 Sau khi hoàn tất chuẩn bị/staging, tại Settings → Secrets and variables → Actions → **Variables cấp repository**, thêm `DEPLOY_ENABLED=true`. Biến này cần ở cấp repository vì điều kiện job được đánh giá trước khi lấy environment variables. Để trống/false thì CI và artifact vẫn chạy, production không thay đổi.
 
-Environment có thể giới hạn deployment branch chỉ main. Nếu muốn hoàn toàn tự động sau merge, không bật required reviewer cho environment; thay vào đó bảo vệ main bằng PR/review và require status check `PHP and JavaScript tests` trước khi merge. Nhóm tự quyết định người được duyệt main.
+Environment có thể giới hạn deployment branch chỉ main. Nếu muốn hoàn toàn tự động sau merge, không bật required reviewer cho environment; thay vào đó bảo vệ main bằng PR/review và require status checks `PHP 8.2 and JavaScript tests`, `PHP 8.3 and JavaScript tests` và `Build production release` trước khi merge. Nhóm tự quyết định người được duyệt main.
+
+### Kết quả kiểm tra cPanel do người dùng cung cấp
+
+Terminal đã mở được; PHP CLI 8.3.38 tại `/usr/local/bin/php`. Có `/bin/mysqldump`, `/bin/mariadb-dump`, `/bin/flock`, `/bin/tar`, `/bin/curl` và Git của cPanel. Tìm thấy `artisan` trực tiếp trong `$HOME/public_html`; `public_html` hiện là thư mục thật. Chưa xác nhận document root tên miền, đường dẫn web index/storage, quyền SSH từ GitHub, fingerprint/port SSH, extensions PHP hoặc quyền proc_open.
+
+Không đặt DEPLOY_ROOT thành public_html: đây đang là website thật và không phải layout releases/shared/current mà script yêu cầu. Cần xác nhận document root trước khi chọn cách nối website vào release; không tự đổi document root/di chuyển storage từ một ảnh Terminal. Thông tin Terminal không chứng minh kết nối SSH ngoài hosting đã được cho phép.
 
 ## Lần chạy đầu và những lần sau
 

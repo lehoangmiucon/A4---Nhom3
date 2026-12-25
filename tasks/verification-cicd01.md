@@ -41,4 +41,6 @@ GitHub API xác nhận credential có push=true nhưng admin=false, maintain=fal
 
 ## DEPLOYED / giới hạn
 
+Cập nhật sau ảnh Terminal cPanel: người dùng xác nhận PHP CLI 8.3.38, đường dẫn php/dump/flock/tar/curl/git và `artisan` trong `$HOME/public_html`. Bổ sung matrix PHP 8.2/8.3; concurrency group có phiên bản PHP để hai job không hủy nhau. Cần runner mới xác minh PHP 8.3. Đã có shell web cPanel nhưng chưa xác nhận SSH ngoài, document root hay triển khai layout releases/shared; không dùng public_html làm DEPLOY_ROOT.
+
 Chưa cấu hình SSH/secret/marker/layout production, chưa upload code lên hosting, chưa backup/migrate/restore database production, chưa chạy provider thật. DEPLOY_ENABLED chưa được bật bởi task này. CI và build đã có bằng chứng GitHub; chưa khẳng định tự deploy server hoạt động và chưa RELEASED cho đến khi cấu hình/kiểm chứng hosting thực tế.
