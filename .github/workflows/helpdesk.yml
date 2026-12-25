@@ -43,10 +43,11 @@ jobs:
           node-version: '22'
       - name: Validate Composer and install locked dependencies
         run: |
+          cp .env.example .env
           composer validate --no-check-publish
           composer install --prefer-dist --no-interaction --no-progress
       - name: Laravel tests (in-memory database and fake providers)
-        run: php artisan test --compact
+        run: php artisan test --compact --display-warnings --fail-on-warning
       - name: JavaScript tests
         run: node --test tests/js/*.test.mjs
       - name: Deployment safety tests
