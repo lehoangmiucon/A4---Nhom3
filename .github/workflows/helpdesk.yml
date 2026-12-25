@@ -59,7 +59,6 @@ jobs:
   build:
     name: Build production release
     needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -79,6 +78,7 @@ jobs:
           RELEASE_REVISION: ${{ github.sha }}
         run: python3 scripts/deploy/build-release.py --output dist/helpdesk.tar.gz --revision "$RELEASE_REVISION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           name: helpdesk-${{ github.sha }}
           path: dist/helpdesk.tar.gz

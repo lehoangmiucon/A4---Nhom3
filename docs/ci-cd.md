@@ -4,7 +4,7 @@ Phạm vi CICD-01: Laravel web và API trên nhánh `main`. Flutter vẫn build/
 
 ## Trạng thái
 
-CURRENT_CODE: `.github/workflows/helpdesk.yml` có ba job `test` → `build` → `deploy`. PR vào main chỉ kiểm thử. Push/merge main kiểm thử rồi tạo artifact production. Job deploy chỉ chạy khi repository variable `DEPLOY_ENABLED` bằng chuỗi `true` và có cấu hình hosting SSH trong environment `production`.
+CURRENT_CODE: `.github/workflows/helpdesk.yml` có ba job `test` → `build` → `deploy`. PR vào main kiểm thử và thử đóng gói production, không upload artifact hoặc deploy. Push/merge main kiểm thử rồi lưu artifact production. Job deploy chỉ chạy khi repository variable `DEPLOY_ENABLED` bằng chuỗi `true` và có cấu hình hosting SSH trong environment `production`.
 
 DEPLOYED: chưa kích hoạt trên GitHub hoặc server. Chưa biết hosting có SSH/Terminal, đường dẫn Laravel/document root hay tài khoản triển khai. Thông tin FTP trong ảnh không chứng minh có SSH. Nếu hosting chỉ có FTP/FTPS, cần chọn phương án khác sau khi xác nhận khả năng chạy Artisan/cron; workflow SSH hiện tại không thể dùng tài khoản FTP thay thế.
 
