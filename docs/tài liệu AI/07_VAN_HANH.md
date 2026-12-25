@@ -108,6 +108,8 @@ Backup/restore đề xuất RPO 24 giờ, RTO 4 giờ. Trường xác nhận m�
 
 ## 10. Runbook và release
 
+CICD-01 bổ sung workflow kiểm thử/đóng gói và phương án triển khai SSH cho web/API. Cách cấp secret, layout shared storage, backup/migration và xử lý lỗi ở [runbook CI/CD](../ci-cd.md); trạng thái và bằng chứng ở [todo](../../tasks/todo.md). Chưa suy ra production đã được cấu hình hoặc RELEASED từ workflow local.
+
 | Tình huống | Hành động tối thiểu |
 | --- | --- |
 | Model lỗi/quota | Tắt/ngắt gọi AI; giữ đường báo trực tiếp; kiểm tra usage/key an toàn |

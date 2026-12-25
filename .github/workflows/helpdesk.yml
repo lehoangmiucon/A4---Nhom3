@@ -1,0 +1,140 @@
+name: Helpdesk CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: PHP and JavaScript tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: helpdesk-tests-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ':memory:'
+      DB_URL: ''
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26 # v2
+        with:
+          php-version: '8.2'
+          extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, pdo_mysql, pdo_sqlite, sqlite3, xml, zip
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Validate Composer and install locked dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction --no-progress
+      - name: Laravel tests (in-memory database and fake providers)
+        run: php artisan test --compact
+      - name: JavaScript tests
+        run: node --test tests/js/*.test.mjs
+      - name: Deployment safety tests
+        run: |
+          python3 -m unittest discover -s tests/deploy -p 'test_*.py' -v
+          bash -n scripts/deploy/remote.sh
+          php -l scripts/deploy/backup-database.php
+          php -l scripts/deploy/preflight.php
+
+  build:
+    name: Build production release
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@5f1304b0609e3fa262f44beac993bd4bafd5ce26 # v2
+        with:
+          php-version: '8.2'
+          extensions: bcmath, curl, dom, fileinfo, gd, intl, mbstring, xml, zip
+          coverage: none
+          tools: composer:v2
+      - name: Install production dependencies without machine-specific caches
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress --no-scripts --optimize-autoloader
+      - name: Package application (no environment file, SQL, uploads or cache)
+        env:
+          RELEASE_REVISION: ${{ github.sha }}
+        run: python3 scripts/deploy/build-release.py --output dist/helpdesk.tar.gz --revision "$RELEASE_REVISION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: helpdesk-${{ github.sha }}
+          path: dist/helpdesk.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy production over SSH
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    concurrency:
+      group: helpdesk-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: helpdesk-${{ github.sha }}
+          path: dist
+      - name: Skip a build superseded on main
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_API: ${{ github.api_url }}
+          GH_REPOSITORY: ${{ github.repository }}
+          RELEASE_REVISION: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          request = urllib.request.Request(
+              os.environ['GH_API'] + '/repos/' + os.environ['GH_REPOSITORY'] + '/git/ref/heads/main',
+              headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'},
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              current = json.load(response)['object']['sha'] == os.environ['RELEASE_REVISION']
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('current=' + str(current).lower() + '\n')
+          print('Commit is current on main.' if current else 'Skipped: main has a newer commit; no upload performed.')
+          PY
+      - name: Upload and activate verified release
+        if: steps.latest.outputs.current == 'true'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
+          DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT }}
+          DEPLOY_URL: ${{ vars.DEPLOY_URL }}
+          DEPLOY_PHP: ${{ vars.DEPLOY_PHP || 'php' }}
+          DEPLOY_MYSQLDUMP: ${{ vars.DEPLOY_MYSQLDUMP || 'mysqldump' }}
+          DEPLOY_REVISION: ${{ github.sha }}
+          DEPLOY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: python3 scripts/deploy/upload-and-deploy.py
