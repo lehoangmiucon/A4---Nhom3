@@ -26,3 +26,6 @@ Homestead.yaml
 Thumbs.db
 /.codegraph
 /tài liệu cá nhân
+
+/dist
+__pycache__/

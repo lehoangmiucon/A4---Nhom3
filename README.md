@@ -23,6 +23,8 @@ php artisan key:generate
 
 Repository chứa mã nguồn và migration; `.env`, `vendor`, cache, database cục bộ và ảnh do người dùng tải lên không được đưa lên Git. GitHub Pages chỉ phục vụ trang tĩnh, không chạy được backend Laravel/PHP của dự án.
 
+CI/CD qua GitHub Actions và cPanel Cron: xem [cách cấu hình và triển khai hosting](docs/ci-cd.md). Workflow kiểm thử PR/main và đóng gói production; hosting chủ động tải bản phát hành đã qua CI bằng HTTPS. Cần cấu hình layout/backup/Cron trước khi bật deploy, không dùng SSH ngoài.
+
 Khi `MAIL_MAILER=log`, mã OTP được ghi vào log Laravel để phát triển trên máy. Muốn gửi email thật, cấu hình SMTP trong `.env`.
 
 ## Luồng API hiện có
