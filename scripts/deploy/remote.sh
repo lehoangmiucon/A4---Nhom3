@@ -55,7 +55,13 @@ on_error() {
 trap on_error ERR
 
 mkdir -- "$release"
-tar -xzf "$archive" --directory "$release" --no-same-owner --no-same-permissions
+# Runtime source contains no secrets. Apache can serve static files as a
+# different user than PHP-FPM; only code uses normal 755/644 permissions.
+chmod 755 "$release"
+(
+  umask 022
+  tar -xzf "$archive" --directory "$release" --no-same-owner --no-same-permissions
+)
 [[ -f "$release/artisan" && -f "$release/vendor/autoload.php" && ! -e "$release/.env" && ! -e "$release/storage" ]] \
   || fail 'Invalid runtime archive.'
 ln -s -- "$root/shared/.env" "$release/.env"

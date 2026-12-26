@@ -6,7 +6,7 @@ Phạm vi: website và API Laravel ở nhánh main. Flutter build/phát hành ri
 
 - CURRENT_CODE: PR/main kiểm thử PHP 8.2/8.3, JavaScript và đóng gói runtime. Push main có thể xuất GitHub prerelease sau CI; Cron cPanel chủ động tải và kích hoạt bản đó. GitHub job chỉ báo deploy đạt khi `/deployment.json` và `/up` xác nhận đúng commit/run.
 - GitHub: [draft PR #1](https://github.com/lehoangmiucon/A4---Nhom3/pull/1), chưa merge main. Repository variable `DEPLOY_ENABLED=false` giữ CD tắt. Bằng chứng cũ SSH ở [CICD-01](../tasks/verification-cicd01.md); thay đổi theo hosting ở [CICD-02](../tasks/verification-cicd02.md), trạng thái ở [todo](../tasks/todo.md).
-- HOSTING: doctor người dùng chạy đã xác nhận PHP CLI 8.3.38 tại `/opt/alt/php83/usr/bin/php`, proc_open, toàn bộ extensions cần dùng và GitHub HTTPS status 200. Laravel trong `/home/mnqemhxm/public_html`, không có index.php ở root, có public/index.php, public/storage nối storage/app/public. document_root vẫn unknown; chờ xem cột Document Root ở cPanel Domains. Chưa cài Cron, chuyển layout hoặc deploy dữ liệu thật.
+- HOSTING: doctor xác nhận PHP CLI 8.3.38 tại `/opt/alt/php83/usr/bin/php`, proc_open, các extensions cần dùng và GitHub HTTPS 200. Laravel trong `/home/mnqemhxm/public_html`, không có index.php ở root, có public/index.php, public/storage nối storage/app/public. Ảnh cPanel Domains xác nhận Document Root chính là `/home/mnqemhxm/public_html`; cần xem quy tắc rewrite chuyển vào public trước khi chọn cách nối release. Chưa cài Cron, chuyển layout hoặc deploy dữ liệu thật.
 - Secret DEPLOY_SSH_KEY đã lưu sau khi người dùng đồng ý ở task cũ. Workflow mới **không đọc hoặc dùng** secret đó; không cần thêm FTP password/SSH key để triển khai theo cách này. Chưa xóa hoặc thu hồi khóa cũ trong task mới.
 
 ## Luồng tự động
@@ -56,6 +56,8 @@ Ví dụ cấu trúc, thay ACCOUNT bằng tài khoản hosting thật:
 ```
 
 Tạo marker và PAUSED bằng tay khi chuẩn bị. File deploy.json dựa trên [mẫu không có secret](../scripts/deploy/cpanel-config.example.json); root là đường dẫn thật private, public_root là thư mục website thật. Worker từ chối root nằm trong public_root, tránh backup/log bị tải qua web. Config và bin không lấy từ release manifest. Giới hạn quyền SSH/cPanel owner; .env/backup chỉ owner đọc, private dirs không cho public; không chmod 777.
+
+Code runtime dùng quyền thư mục 755/file 644 để Apache phục vụ static khi khác user PHP-FPM; không áp dụng quyền đó cho .env/SQL/config/log private. Các thư mục cha đi tới public cần quyền traverse phù hợp (ví dụ deployment root/releases/shared 711 với từng nhánh private 700), phải chốt theo layout trước lúc nối public. Không chmod đệ quy storage hoặc nới quyền private evidence. Test Linux kiểm tra code public đọc được và .env vẫn 600.
 
 Sao lưu database và toàn bộ storage trước lần chuyển layout. Chuyển tài nguyên persistent trong cửa sổ bảo trì đã thống nhất, giữ nguyên APP_KEY và cài đúng đường dẫn hiện có; không bỏ sót ảnh mới tải lên. Không có script tự rename/xóa public_html hiện tại khi chưa kiểm tra layout. Cấu hình web root tới current/public chỉ sau khi có release hợp lệ và kế hoạch phục hồi. Kiểm tra cả URL ảnh public và quyền private evidence.
 

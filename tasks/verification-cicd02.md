@@ -21,6 +21,10 @@ Ngày 26/12/2026, LANIT phản hồi không có SSH từ bên ngoài, chỉ dùn
 
 ## GitHub / hosting
 
+Ảnh cPanel Domains sau doctor xác nhận `helpdesk.io.vn` là Main Domain, Document Root `/public_html` (tức /home/mnqemhxm/public_html). Doctor unknown không có nghĩa website chưa cấu hình; giữ nguyên đường dẫn tên miền, chưa đổi symlink hoặc thư mục nào. Cần xem rewrite public trước khi nối release.
+
+Rà soát quyền static: bổ sung test Linux cho public/index.php/parent dirs và .env. RED thật trên [run 51906097050](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51906097050), cả PHP 8.2/8.3 fail đúng assertion `288 != 292` (file có read owner/group nhưng thiếu read other) do umask 027 khi giải nén code. Triển khai tối thiểu: chỉ runtime code mới tạo dùng 755/umask022 trong subshell; giữ umask027 cho phần private và không chmod env/storage. Không đổi assertion, dữ liệu hoặc private permissions. Chờ GREEN runner cho bản sửa.
+
 Doctor do người dùng chạy trong Terminal đã đạt checksum và gửi kết quả thật: PHP 8.3.38, PHP_BINARY=/opt/alt/php83/usr/bin/php, HOME=/home/mnqemhxm, proc_open=yes, curl/json/Phar/pdo_mysql/gd/mbstring/fileinfo/openssl=true, GitHub HTTPS=200. artisan/.env/storage trong public_html, không có index.php ở root, có public/index.php và public/storage -> storage/app/public. document_root=unknown, nên chưa chốt cách nối website vào release. free_disk_bytes là dung lượng filesystem, không coi đó là quota còn trống của tài khoản hosting. Chưa sửa website/database/cron theo xác nhận doctor.
 
 GitHub run [51905030091](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51905030091), commit `3db72e68572c190c4005e3426d40a2fa42d18216`: success. PHP 8.2 job 160477048496, PHP 8.3 job 160477048783 và production build 160477257852 đều success; Publish build and confirm cPanel deployment skipped đúng điều kiện PR. Đây là test/build thật trên runner, không phải publication hoặc deploy hosting.
