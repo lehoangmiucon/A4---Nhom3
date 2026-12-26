@@ -199,6 +199,23 @@
     }
   }));
 
+  document.querySelectorAll('[data-delete-manager]').forEach((button) => button.addEventListener('click', async () => {
+    if (!window.confirm(`Xóa tài khoản quản lý ${button.dataset.userName}? Tài khoản sẽ mất quyền đăng nhập; lịch sử phiếu vẫn được giữ.`)) return;
+    button.disabled = true;
+    try {
+      const response = await fetch(api(`/admin/team/${encodeURIComponent(button.dataset.userId)}`), {
+        method: 'DELETE', credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || 'Không thể xóa tài khoản quản lý.');
+      window.location.reload();
+    } catch (error) {
+      showFeedback(document.querySelector('#team-feedback'), error.message);
+      button.disabled = false;
+    }
+  }));
+
   const permissionsModal = document.querySelector('#manager-permissions-modal');
   const managerRoleForm = document.querySelector('#manager-role-form');
   const managerRoleFeedback = managerRoleForm?.querySelector('[data-permissions-feedback]');

@@ -73,6 +73,8 @@ CURRENT_CODE đã kiểm chứng session/messages, conversation/command parent-s
 
 ## KB-01 · Quyền kho tri thức trên web
 
+KB-MOBILE-01 dùng cùng quyền tra cứu, thử và sở hữu draft cho `/api/knowledge`. Nhân viên/quản trị tiếp tục chịu phạm vi cơ sở; không đưa nội dung nguồn riêng tư hoặc quyền kiểm duyệt vào DTO mobile. Giao diện app có thêm lối vào không cấp thêm quyền cho tài khoản.
+
 | Hành động | Điều kiện bắt buộc |
 | --- | --- |
 | Tra cứu và thử | Đăng nhập, tài khoản hoạt động, cơ sở đang hoạt động. Áp dụng phạm vi cơ sở hiện có của nhân viên và quản trị. |

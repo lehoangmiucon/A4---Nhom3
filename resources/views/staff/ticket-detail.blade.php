@@ -32,6 +32,7 @@
 <div class="role-shell">
     @include('staff.partials.topbar')
     <main class="role-main staff-ticket-detail">
+        @include('shared.partials.evidence-retention')
         <section class="staff-ticket-hero">
             <div class="staff-ticket-hero-copy">
                 <a class="staff-ticket-back" href="index">← Danh sách công việc</a>

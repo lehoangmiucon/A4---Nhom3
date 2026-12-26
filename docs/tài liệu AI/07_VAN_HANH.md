@@ -132,6 +132,23 @@ Checklist release:
 
 Migration ví dụ của M1a chỉ được áp dụng theo môi trường/backup đã kiểm tra. Không chạy migrate:fresh hoặc xóa dữ liệu để giải quyết một lỗi tích hợp.
 
+## ATTACHMENT-RETENTION-01 · Ảnh minh chứng phiếu (180 ngày)
+
+Người dùng chốt ngày 25/12/2026: xóa file ảnh report/repair thật sau **180 ngày kể từ closed_at** của phiếu đang closed. Phiếu mở lại/chưa đóng không được xóa theo tác vụ này; đóng lại sẽ có closed_at mới. Ảnh mới tải lên chưa đủ 180 ngày cũng được giữ. Phiếu, mô tả, cách sửa, kho tri thức và lịch sử không bị xóa. Không áp dụng cho avatar, ảnh chat hoặc ảnh bảo trì.
+
+```dotenv
+TICKET_EVIDENCE_RETENTION_DAYS=180
+TICKET_EVIDENCE_HOLD_IDS=
+```
+
+`TICKET_EVIDENCE_HOLD_IDS` là danh sách ID phiếu phân cách bằng dấu phẩy để vận hành tạm giữ khi có khiếu nại/đối chiếu. Hệ thống hiện chưa có trạng thái khiếu nại riêng; người vận hành phải thêm ID trước hạn và làm mới config cache theo môi trường, bỏ ID khi hết nhu cầu giữ. Không tự suy ra khiếu nại từ nội dung chat.
+
+Sau migration `2026_12_25_120000_add_evidence_purged_at_to_tickets`, dùng `php artisan tickets:purge-evidence --dry-run` để đếm. Bỏ `--dry-run` mới xóa file. Command xóa report trên public, repair trên private và bản legacy public cùng đường dẫn; chỉ xóa bản ghi ảnh sau khi file được xác nhận không còn. Đường dẫn ngoài vùng upload, được phiếu khác dùng hoặc lỗi filesystem được giữ để kiểm tra/retry. Có khóa phiếu khi kiểm tra lại trạng thái; chạy `--isolated` để tránh hai tác vụ trùng nhau.
+
+Laravel Scheduler đã có lịch 02:15 Asia/Ho_Chi_Minh; production cần cron `schedule:run` mỗi phút theo quy trình deploy, không tự suy ra từ cấu hình local. Máy Windows local đã đăng ký task `Helpdesk-TicketEvidenceRetention`, chạy script `scripts/run-ticket-evidence-retention.ps1` lúc 02:15 với cửa sổ ẩn, StartWhenAvailable. Task dùng phiên Windows đăng nhập hiện tại; máy cần bật, người dùng đăng nhập và MySQL sẵn sàng. Chỉ chạy command xóa ảnh này, không tự bật các job Laravel khác. Log: `storage/logs/ticket-evidence-retention.log`; xem LastTaskResult/NextRunTime trong Task Scheduler. Khi chuyển máy cần đăng ký lại task hoặc cron phù hợp.
+
+Web/API dùng `tickets.evidence_purged_at` để thông báo ảnh đã hết thời hạn; app nhận cùng trường và không dựng liên kết tới các bản ghi ảnh đã xóa. Bản sao lưu/replica/CDN bên ngoài có vòng đời riêng, command không xóa các bản backup bên ngoài workspace và không bảo đảm thu hồi bản mà người dùng đã tải về. [Bằng chứng local](../../tasks/verification-attachment-retention01.md).
+
 ## KB-02 · Đồng bộ phiếu cũ
 
 Sau migration 2026_12_23_180000, chạy `php artisan knowledge:sync-closed --dry-run` để đếm. Có thể giới hạn bằng `--ticket=MÃ_PHIẾU`. Bỏ --dry-run để ghi nguồn. Chỉ xét phiếu closed có cơ sở, phòng, danh mục còn khớp, dấu thời gian hoàn tất và đóng, lịch sử resolved trước chuyển resolved sang closed, ảnh sửa chữa và chưa có phiên bản nào trong kho. Không nhập phiếu đóng quá hạn, phiếu đã có nguồn hoặc tự xuất bản. Kiểm tra Cần bổ sung sau khi chạy. Khi còn bản ghi chưa có thiết bị, migration từ chối khôi phục ràng buộc bắt buộc thiết bị để tránh mất dữ liệu.

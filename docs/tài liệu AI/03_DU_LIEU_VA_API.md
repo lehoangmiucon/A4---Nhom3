@@ -356,7 +356,22 @@ GET /customer/knowledge và /staff/knowledge lọc theo campus_id, room_id, equi
 - KB-GEMINI-SEARCH-01: `/knowledge/assist` dùng cấu hình Gemini của chat để chọn ID trong tập ứng viên; không đổi payload hay các kiểm tra backend của endpoint. Viết lại bản nháp dùng provider riêng như trước.
 - GET `/customer/portal?knowledge_attempt={id}` tạo biểu mẫu xem trước từ các bước đã thử. POST `/api/tickets` nhận thêm equipment_id hợp lệ với phòng và loại đã chọn. Giữ quy tắc kiểm tra phiếu trùng hiện có.
 
+### KB-MOBILE-01 · API native Flutter (25/12/2026)
+
+Các endpoint dưới `/api/knowledge` dùng Sanctum, tài khoản hoạt động và vai trò admin/staff/teacher/student. Dùng cùng `KnowledgeCatalog`, bảng và nghiệp vụ lần thử với web; không yêu cầu migration mới.
+
+| Endpoint | Dữ liệu | Kết quả |
+| --- | --- | --- |
+| GET `/api/knowledge` | campus_id, room_id, equipment_id, q tối đa 160 ký tự; guide hoặc attempt tùy chọn | `data`: campuses, campus_id, rooms, room_id, devices, equipment_id, danger, guides, guide, attempt. Chỉ hướng dẫn đã duyệt/đang khả dụng; không trả original, source_id hoặc thông tin người báo. |
+| POST `/api/knowledge/attempts` | equipment_id, guide_id, confirmed=true | `data`: id, guide_id, equipment_id, tried, result, snapshot. Tái sử dụng lần thử ongoing cùng người/thiết bị/hướng dẫn. |
+| POST `/api/knowledge/attempts/{id}` | step từ 1 bằng tried+1; result=next/success/failed/skip | Cùng DTO lần thử. Kiểm tra lại hướng dẫn còn hiệu lực; skip không tăng tried, thoát màn hình không tự ghi success. |
+| GET `/api/knowledge/draft` | knowledge_attempt của chủ lần thử đã failed/skip, hoặc knowledge_device và symptom | `data`: room_id, equipment_id, category_id, title, description chứa các bước đã thử. Không tự tạo phiếu; Flutter mở form cho người dùng kiểm tra và gửi. |
+
+Nhân viên/quản trị chỉ đọc và thử trong phạm vi cơ sở được cấp. Lần thử/draft của tài khoản khác trả 404; kết quả cũ trả 409; validation trả 422. GET catalog/draft trả `Cache-Control: private, no-store`. Hướng dẫn thu hồi không được bắt đầu hoặc ghi kết quả mới. App bỏ equipment_id khỏi phiếu khi người dùng đổi phòng hoặc danh mục; API phiếu tiếp tục kiểm tra thiết bị ở backend. Không có API biên tập/duyệt mới cho mobile trong phạm vi này.
+
 ### KB-02 · Lưu kết quả thiếu dữ liệu, cập nhật KB-01
+
+ATTACHMENT-RETENTION-01: sau 180 ngày từ closed_at của phiếu đang closed, ảnh report/repair đủ hạn bị xóa vật lý và bản ghi attachment tương ứng bị bỏ. Phiếu API có `evidence_purged_at` nullable để web/app hiển thị thông báo ảnh hết hạn; nội dung và lịch sử phiếu giữ nguyên. ID đang tạm giữ hoặc phiếu không closed không được xử lý. Tác vụ và giới hạn backup ở [vận hành](07_VAN_HANH.md#attachment-retention-01--ảnh-minh-chứng-phiếu-180-ngày).
 
 - `knowledge_guides.equipment_id` cho phép null khi chưa xác định được thiết bị. Không suy ra thiết bị từ phòng hoặc tên danh mục. Hướng dẫn đã xuất bản luôn cần thiết bị còn hoạt động.
 - Với phiếu cũ đã gửi kết quả trước KB-03, quản lý xác nhận từ resolved sang closed vẫn giữ nguồn kể cả khi chỉ có ghi chú. Đủ dữ liệu thì sang in_review, còn thiếu sang needs_details. Đóng quá hạn không tạo nguồn thành công. Phiếu mở lại thu hồi các nguồn liên quan.

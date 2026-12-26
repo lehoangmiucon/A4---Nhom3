@@ -54,7 +54,10 @@ class RepairEvidenceTest extends TestCase
         $this->get($url)->assertUnauthorized();
         $this->withToken('invalid')->get($url)->assertUnauthorized();
         $otherStaff = $this->assignCampusRole(User::factory()->create(['role' => 'staff']));
-        foreach ([$attachment->ticket->reporter, User::factory()->create(['role' => 'teacher']), $otherStaff, User::factory()->create(['role' => 'admin'])] as $user) {
+        // Same-campus manager without evidence permission: test authorization, not hidden campus scope.
+        $unprivilegedManager = User::factory()->create(['role' => 'admin']);
+        $unprivilegedManager->campuses()->sync([$attachment->ticket->campus_id]);
+        foreach ([$attachment->ticket->reporter, User::factory()->create(['role' => 'teacher']), $otherStaff, $unprivilegedManager] as $user) {
             Auth::forgetGuards();
             $this->withToken($user->createToken('test')->plainTextToken)->get($url)->assertForbidden();
         }

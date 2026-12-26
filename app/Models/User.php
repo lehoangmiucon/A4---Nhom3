@@ -13,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use App\Models\Conversation;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Auth\Access\AuthorizationException;
 
 class User extends Authenticatable
 {
@@ -27,7 +29,16 @@ class User extends Authenticatable
     }
 
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::deleting(function (self $user): void {
+            if ($user->isProtectedSystemAccount()) {
+                throw new AuthorizationException('Không thể xóa tài khoản hệ thống ID 1.');
+            }
+        });
+    }
 
     public function activityNotifications(): MorphMany
     {
@@ -120,11 +131,10 @@ class User extends Authenticatable
 
     public function accessibleCampusIds(): \Illuminate\Support\Collection
     {
-        $ids = $this->campuses()->where('is_active', true)->pluck('campuses.id');
-        if ($this->campuses()->exists() || $this->role !== 'admin') return $ids;
-
-        // Preserve access for legacy administrators without explicit assignments.
-        return Campus::where('is_active', true)->pluck('id');
+        if ($this->role === 'admin' && $this->is_system_admin) {
+            return Campus::where('is_active', true)->pluck('id');
+        }
+        return $this->campuses()->where('is_active', true)->pluck('campuses.id');
     }
 
     public function accessRoles(): BelongsToMany
@@ -161,7 +171,7 @@ class User extends Authenticatable
         $slugs = $this->accessRoles()->where('audience', $this->role)->with('permissions:id,slug')->get()
             ->flatMap(fn ($role) => $role->permissions->pluck('slug'))->unique();
         foreach (['campus.' => 'can_manage_campuses', 'location.' => 'can_manage_locations', 'manager.' => 'can_manage_manager_accounts'] as $prefix => $flag) {
-            if ($this->role === 'admin' && $this->getAttribute($flag)) $slugs = $slugs->merge(AccessPermission::where('slug', 'like', $prefix.'%')->pluck('slug'));
+            if ($this->role === 'admin' && $this->getAttribute($flag)) $slugs = $slugs->merge(AccessPermission::where('slug', 'like', $prefix.'%')->where('slug', '!=', 'manager.delete')->pluck('slug'));
         }
         $implies = [
             'dashboard.view' => [],
@@ -169,7 +179,7 @@ class User extends Authenticatable
             'schedule.view' => ['schedule.cancel', 'ticket.assign'],
             'location.view' => ['location.add', 'location.edit', 'location.delete'],
             'campus.view' => ['campus.add', 'campus.edit', 'campus.status', 'campus.delete'],
-            'team.view' => ['staff.add', 'staff.edit', 'staff.status', 'manager.edit', 'manager.status', 'access.assign', 'ticket.assign'],
+            'team.view' => ['staff.add', 'staff.edit', 'staff.status', 'manager.edit', 'manager.status', 'manager.delete', 'access.assign', 'ticket.assign'],
             'user.view' => ['user.edit', 'user.status'],
             'category.view' => ['category.add', 'category.edit', 'category.delete', 'staff.add', 'staff.edit'],
         ];
@@ -186,8 +196,17 @@ class User extends Authenticatable
 
     public function canManageCampusMember(self $member): bool
     {
+        if ($this->role === 'admin' && $this->is_system_admin) return true;
         $memberCampusIds = $member->campuses()->pluck('campuses.id')->map(fn ($id) => (int) $id);
         return $memberCampusIds->isNotEmpty() && $memberCampusIds->diff($this->accessibleCampusIds())->isEmpty();
+    }
+
+    public function canDeleteManager(self $member): bool
+    {
+        return $this->role === 'admin' && $member->role === 'admin'
+            && ! $member->isProtectedSystemAccount() && ! $member->is($this)
+            && $this->canAccessPermission('manager.delete') && $this->canManageCampusMember($member)
+            && (! $member->is_system_admin || $this->is_system_admin);
     }
 
     public function conversations(): BelongsToMany

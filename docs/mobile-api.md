@@ -1,9 +1,17 @@
 # API dùng chung cho web và mobile
 
+Quản trị tài khoản: `/api/admin/team/{user}/access-roles` cho quản trị hệ thống gán vai trò hệ thống ngang cấp; `DELETE /api/admin/team/{user}` cần `manager.delete`, chặn ID 1/chính mình và giữ hồ sơ bằng xóa mềm. DTO đội ngũ có `can_delete_manager`. [Quy tắc đầy đủ](manager-account-permissions.md).
+
 API gốc: {APP_URL}/api. Ví dụ XAMPP:
-http://<IP-máy-chủ>:8888/Laravelpro/helpdesk/public/api.
+http://<IP-máy-chủ>:8888/Laravelpro/helpdesk/api.
 Điện thoại phải truy cập được máy chủ; localhost trên điện thoại là chính điện thoại.
 Đặt APP_URL thành địa chỉ thiết bị truy cập được để URL ảnh và QR đúng. Khi triển khai dùng HTTPS.
+
+## Kho tri thức native (KB-MOBILE-01)
+
+App dùng `GET /api/knowledge`, `POST /api/knowledge/attempts`, `POST /api/knowledge/attempts/{id}` và `GET /api/knowledge/draft`. Các route yêu cầu Bearer token Sanctum và tài khoản hoạt động; cùng cơ sở, hướng dẫn đã duyệt, lần thử và quyền sở hữu như web. [Payload, DTO và lỗi](<tài liệu AI/03_DU_LIEU_VA_API.md#kb-mobile-01--api-native-flutter-25122026>).
+
+Flutter mở Kho tri thức từ biểu tượng sách trên thanh trên. Quét QR/chọn phòng, thiết bị, tìm triệu chứng, xác nhận từng bước và kết quả. Nếu còn lỗi, form phiếu nhận nháp kèm các bước đã thử và thiết bị. Thay phòng/danh mục sẽ bỏ thiết bị cũ khỏi payload. Bản debug dùng `http://localhost:8888/Laravelpro/helpdesk/api` với `adb reverse tcp:8888 tcp:8888` trên Android Emulator.
 
 ## Xác thực và định dạng
 

@@ -49,7 +49,8 @@ class BuildingCampusCodeTest extends TestCase
         $first = Campus::firstOrFail();
         $second = Campus::create(['code' => 'CS2', 'name' => 'Cơ sở 2', 'is_active' => true]);
         $third = Campus::create(['code' => 'CS3', 'name' => 'Cơ sở 3', 'is_active' => true]);
-        $admin = User::factory()->create(['role' => 'admin', 'is_system_admin' => true]);
+        // A campus-scoped location manager, not the now-global system administrator.
+        $admin = User::factory()->create(['role' => 'admin', 'is_system_admin' => false, 'can_manage_locations' => true]);
         $admin->campuses()->sync([$first->id, $second->id]);
         $source = Building::create(['campus_id' => $first->id, 'code' => 'A', 'name' => 'Khu A']);
         Building::create(['campus_id' => $second->id, 'code' => 'B', 'name' => 'Khu B']);

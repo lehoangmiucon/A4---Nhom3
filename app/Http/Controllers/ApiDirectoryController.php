@@ -59,9 +59,10 @@ class ApiDirectoryController extends Controller
             );
             $member->setAttribute('can_assign_roles', $canAssign && $member->role === 'admin'
                 && ! $member->isProtectedSystemAccount() && ! $member->is($actor)
-                && ($actor->is_system_admin || (! $targetHasHighRole
+                && ($actor->is_system_admin || (! $member->is_system_admin && ! $targetHasHighRole
                     && ! $member->can_manage_campuses && ! $member->can_manage_locations
                     && ! $member->can_manage_manager_accounts)));
+            $member->setAttribute('can_delete_manager', $actor->canDeleteManager($member));
         });
         return response()->json($page);
     }

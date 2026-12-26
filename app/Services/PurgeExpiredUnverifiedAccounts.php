@@ -46,7 +46,7 @@ class PurgeExpiredUnverifiedAccounts
                 ->where('tokenable_type', User::class)
                 ->whereIn('tokenable_id', $ids)
                 ->delete();
-            User::whereIn('id', $ids)->delete();
+            User::whereIn('id', $ids)->forceDelete();
 
             return count($ids);
         });

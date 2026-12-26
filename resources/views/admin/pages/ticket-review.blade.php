@@ -3,6 +3,7 @@
 @section('title', 'Duyệt kết quả sửa chữa · Helpdesk')
 
 @section('content')
+@include('shared.partials.evidence-retention')
 <section class="page-title-row">
     <div>
         <p class="eyebrow">KIỂM TRA KẾT QUẢ KỸ THUẬT</p>
@@ -30,7 +31,7 @@
             @forelse($ticket->reportAttachments as $attachment)
             <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh sinh viên gửi: {{ $attachment->original_name }}" loading="lazy"></a>
             @empty
-            <p>Phiếu này không có ảnh ban đầu.</p>
+            <p>{{ $ticket->evidence_purged_at ? 'Ảnh cũ đã hết thời hạn lưu trữ và được xóa.' : 'Phiếu này không có ảnh ban đầu.' }}</p>
             @endforelse
         </div>
     </article>
@@ -43,7 +44,7 @@
             @forelse($ticket->repairAttachments as $attachment)
             <a class="js-image-preview" href="{{ $attachment->url }}" title="{{ $attachment->original_name }}"><img src="{{ $attachment->url }}" alt="Ảnh nhân viên sửa chữa: {{ $attachment->original_name }}" loading="lazy"></a>
             @empty
-            <p>Chưa có ảnh minh chứng sửa chữa.</p>
+            <p>{{ $ticket->evidence_purged_at ? 'Ảnh cũ đã hết thời hạn lưu trữ và được xóa.' : 'Chưa có ảnh minh chứng sửa chữa.' }}</p>
             @endforelse
         </div>
     </article>
