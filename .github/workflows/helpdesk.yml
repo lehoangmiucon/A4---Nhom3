@@ -60,6 +60,8 @@ jobs:
           bash -n scripts/deploy/remote.sh
           php -l scripts/deploy/backup-database.php
           php -l scripts/deploy/preflight.php
+          php -l scripts/deploy/cpanel-pull.php
+          php -l scripts/deploy/inspect-cpanel.php
 
   build:
     name: Build production release
@@ -81,7 +83,8 @@ jobs:
       - name: Package application (no environment file, SQL, uploads or cache)
         env:
           RELEASE_REVISION: ${{ github.sha }}
-        run: python3 scripts/deploy/build-release.py --output dist/helpdesk.tar.gz --revision "$RELEASE_REVISION"
+          RELEASE_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+        run: python3 scripts/deploy/build-release.py --output dist/helpdesk.tar.gz --revision "$RELEASE_REVISION" --release "$RELEASE_ID"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
@@ -91,12 +94,14 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy production over SSH
+    name: Publish build and confirm cPanel deployment
     needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: production
+    permissions:
+      contents: write
     concurrency:
       group: helpdesk-production
       cancel-in-progress: false
@@ -128,18 +133,14 @@ jobs:
               output.write('current=' + str(current).lower() + '\n')
           print('Commit is current on main.' if current else 'Skipped: main has a newer commit; no upload performed.')
           PY
-      - name: Upload and activate verified release
+      - name: Publish complete production build for cPanel Cron
         if: steps.latest.outputs.current == 'true'
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_PORT: ${{ vars.DEPLOY_PORT || '22' }}
-          DEPLOY_ROOT: ${{ vars.DEPLOY_ROOT }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/deploy/publish-release.py
+      - name: Wait for cPanel Cron activation and healthy matching release
+        if: steps.latest.outputs.current == 'true'
+        env:
           DEPLOY_URL: ${{ vars.DEPLOY_URL }}
-          DEPLOY_PHP: ${{ vars.DEPLOY_PHP || 'php' }}
-          DEPLOY_MYSQLDUMP: ${{ vars.DEPLOY_MYSQLDUMP || 'mysqldump' }}
-          DEPLOY_REVISION: ${{ github.sha }}
-          DEPLOY_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
-        run: python3 scripts/deploy/upload-and-deploy.py
+          DEPLOY_WAIT_SECONDS: ${{ vars.DEPLOY_WAIT_SECONDS || '900' }}
+        run: python3 scripts/deploy/publish-release.py --wait

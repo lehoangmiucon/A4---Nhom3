@@ -39,7 +39,8 @@ import json, os, pathlib, sys
 root = pathlib.Path(os.environ['TEST_DEPLOY_ROOT'])
 args = sys.argv[1:]
 if args[0] == '-r':
-    sys.exit(0 if json.load(sys.stdin).get('revision') == args[-1] else 1)
+    metadata = json.load(sys.stdin)
+    sys.exit(0 if metadata.get('revision') == args[-2] and metadata.get('release') == args[-1] else 1)
 if args[0].endswith('/artisan') or args[0] == 'artisan':
     stage = args[1]
 elif args[0].endswith('preflight.php'):
@@ -65,7 +66,7 @@ import json, os, sys
 if os.environ.get('FAIL_STAGE') == 'health':
     sys.exit(22)
 if 'deployment.json' in sys.argv[-1]:
-    print(json.dumps({'revision': os.environ['TEST_REVISION']}))
+    print(json.dumps({'revision': os.environ['TEST_REVISION'], 'release': os.environ['TEST_RELEASE']}))
 ''')
         archive = self.root / "incoming" / (RELEASE_ID + ".tar.gz")
         with tarfile.open(archive, "w:gz") as tar:
@@ -85,7 +86,8 @@ if 'deployment.json' in sys.argv[-1]:
 
     def deploy(self, failure=""):
         environment = dict(os.environ, PATH=str(self.root / "bin") + os.pathsep + os.environ["PATH"],
-                           TEST_DEPLOY_ROOT=str(self.root), FAIL_STAGE=failure, TEST_REVISION=REVISION)
+                           TEST_DEPLOY_ROOT=str(self.root), FAIL_STAGE=failure, TEST_REVISION=REVISION,
+                           TEST_RELEASE=RELEASE_ID)
         process = subprocess.run(
             ["bash", str(SCRIPT), str(self.root), RELEASE_ID, self.checksum,
              "https://fixture.invalid", str(self.root / "bin/php"), "mysqldump", REVISION],

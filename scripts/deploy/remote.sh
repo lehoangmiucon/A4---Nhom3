@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Linux SSH hosting only. Provision shared state first; never run against an inferred FTP path.
+# Linux activation, called locally by cPanel Cron. Provision shared state first.
 set -Eeuo pipefail
 umask 027
 
@@ -87,6 +87,6 @@ fi
 "$php_bin" artisan up --no-interaction
 curl --fail --silent --show-error --retry 3 --retry-delay 2 --max-time 20 "$url/up" >/dev/null
 actual=$(curl --fail --silent --show-error --max-time 20 "$url/deployment.json?revision=$revision")
-printf '%s' "$actual" | "$php_bin" -r '$json=json_decode(stream_get_contents(STDIN),true); exit(($json["revision"]??null)===$argv[1]?0:1);' "$revision"
+printf '%s' "$actual" | "$php_bin" -r '$json=json_decode(stream_get_contents(STDIN),true); exit(($json["revision"]??null)===$argv[1] && ($json["release"]??null)===$argv[2]?0:1);' "$revision" "$release_id"
 trap - ERR
 printf 'Deployment succeeded: %s\n' "$revision"

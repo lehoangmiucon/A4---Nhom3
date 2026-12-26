@@ -28,10 +28,12 @@ def allowed(path):
     return True
 
 
-def build(source, output, revision):
+def build(source, output, revision, release=None):
     source = source.resolve(strict=True)
     if not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError("Revision must be a full Git commit SHA.")
+    if release is not None and not re.fullmatch(revision + r"-[0-9]{1,17}-[0-9]{1,6}", release):
+        raise ValueError("Release must match the commit and GitHub run/attempt.")
     for required in ("artisan", "composer.json", "composer.lock", "vendor/autoload.php",
                      "bootstrap/app.php", "public/index.php"):
         if not (source / required).is_file():
@@ -78,7 +80,10 @@ def build(source, output, revision):
         with tarfile.open(temporary, "w:gz") as archive:
             for path in sorted(paths):
                 archive.add(path, arcname=path.relative_to(source).as_posix(), recursive=False)
-            metadata = json.dumps({"revision": revision}, sort_keys=True).encode() + b"\n"
+            metadata = {"revision": revision}
+            if release is not None:
+                metadata["release"] = release
+            metadata = json.dumps(metadata, sort_keys=True).encode() + b"\n"
             info = tarfile.TarInfo("public/deployment.json")
             info.size = len(metadata)
             info.mode = 0o644
@@ -95,9 +100,10 @@ if __name__ == "__main__":
     parser.add_argument("--source", type=Path, default=Path.cwd())
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--revision", required=True)
+    parser.add_argument("--release")
     arguments = parser.parse_args()
     try:
-        build(arguments.source, arguments.output, arguments.revision)
+        build(arguments.source, arguments.output, arguments.revision, arguments.release)
     except (OSError, ValueError) as error:
         parser.exit(1, str(error) + "\n")
     print("Production release built: " + str(arguments.output))

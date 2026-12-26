@@ -1,0 +1,8 @@
+{
+  "root": "/home/ACCOUNT/helpdesk-deploy",
+  "public_root": "/home/ACCOUNT/public_html",
+  "repository": "lehoangmiucon/A4---Nhom3",
+  "url": "https://helpdesk.io.vn",
+  "php": "/usr/local/bin/php",
+  "mysqldump": "/bin/mysqldump"
+}

@@ -1,5 +1,7 @@
 # Công việc AI Agent
 
+- [ ] CICD-02 (26/12/2026) — Đang làm theo phản hồi LANIT: không có SSH ngoài. Chuyển CD sang GitHub release sau CI + Cron cPanel kéo HTTPS, giữ deploy tắt trong lúc triển khai. Tái sử dụng backup/migration/health check; không cần thêm FTP password. Chờ xác nhận Cron và document root/layout bằng kiểm tra chỉ đọc. Chưa cài Cron, chuyển thư mục hoặc deploy hosting; không coi Terminal là SSH ngoài.
+
 - [ ] CICD-01 (25/12/2026) — DONE_CODE / WAITING_HOSTING: đã push nhánh codex/helpdesk-ci-cd và tạo [draft PR #1](https://github.com/lehoangmiucon/A4---Nhom3/pull/1). [CI Ubuntu](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51727333199) đạt 381 PHP / 4678 assertions, 69 JS, 12 deploy safety và build production; workspace local 403 PHP (có thay đổi nghiệp vụ chưa commit, không đưa vào PR). Deploy SSH có backup/migration/HTTP/revision check, giữ env/uploads; chờ SSH/FTPS, đường dẫn hosting, Secrets/environment production của chủ repo (credential hiện có push, không admin). Chưa merge main, bật DEPLOY_ENABLED hoặc deploy server. [Runbook](../docs/ci-cd.md), [bằng chứng](verification-cicd01.md).
   - Hosting đã mở được Terminal cPanel, PHP CLI 8.3.38; có dump/flock/tar/curl/git; Laravel ở `$HOME/public_html`. PR đã bổ sung PHP 8.3 bên cạnh 8.2, chờ runner mới. Còn chờ document root/index/storage, quyền SSH ngoài và cấu hình production; chưa di chuyển/xóa thư mục hosting.
 

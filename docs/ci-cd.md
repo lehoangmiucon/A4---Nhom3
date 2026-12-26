@@ -1,102 +1,90 @@
-# CI/CD Helpdesk
+# CI/CD Laravel qua cPanel Cron
 
-Phạm vi CICD-01: Laravel web và API trên nhánh `main`. Flutter vẫn build/phát hành riêng; cập nhật backend không tự cài APK lên điện thoại.
+Phạm vi: website và API Laravel ở nhánh main. Flutter build/phát hành riêng. LANIT xác nhận ngày 26/12/2026 **không hỗ trợ SSH từ bên ngoài**, chỉ có Terminal trong cPanel; phương án hiện tại dùng HTTPS và Cron trên hosting.
 
-## Trạng thái
+## Hiện trạng
 
-CURRENT_CODE: `.github/workflows/helpdesk.yml` có ba job `test` → `build` → `deploy`. PR vào main kiểm thử và thử đóng gói production, không upload artifact hoặc deploy. Push/merge main kiểm thử rồi lưu artifact production. Job deploy chỉ chạy khi repository variable `DEPLOY_ENABLED` bằng chuỗi `true` và có cấu hình hosting SSH trong environment `production`.
+- CURRENT_CODE: PR/main kiểm thử PHP 8.2/8.3, JavaScript và đóng gói runtime. Push main có thể xuất GitHub prerelease sau CI; Cron cPanel chủ động tải và kích hoạt bản đó. GitHub job chỉ báo deploy đạt khi `/deployment.json` và `/up` xác nhận đúng commit/run.
+- GitHub: [draft PR #1](https://github.com/lehoangmiucon/A4---Nhom3/pull/1), chưa merge main. Repository variable `DEPLOY_ENABLED=false` giữ CD tắt. Bằng chứng cũ SSH ở [CICD-01](../tasks/verification-cicd01.md); thay đổi theo hosting ở [CICD-02](../tasks/verification-cicd02.md), trạng thái ở [todo](../tasks/todo.md).
+- HOSTING: biết PHP CLI 8.3.38, có php/dump/flock/tar/curl/git và artisan trong `$HOME/public_html`. Chưa có kết quả doctor, chưa biết document root/index/storage, chưa cài Cron, chưa chuyển layout hoặc deploy dữ liệu thật.
+- Secret DEPLOY_SSH_KEY đã lưu sau khi người dùng đồng ý ở task cũ. Workflow mới **không đọc hoặc dùng** secret đó; không cần thêm FTP password/SSH key để triển khai theo cách này. Chưa xóa hoặc thu hồi khóa cũ trong task mới.
 
-GitHub: đã push nhánh `codex/helpdesk-ci-cd` và tạo [draft PR #1](https://github.com/lehoangmiucon/A4---Nhom3/pull/1); kiểm thử và đóng gói trên Ubuntu đạt, chưa merge main. DEPLOYED: chưa triển khai server. Chưa biết hosting có SSH/Terminal, đường dẫn Laravel/document root hay tài khoản triển khai. Thông tin FTP trong ảnh không chứng minh có SSH. Nếu hosting chỉ có FTP/FTPS, cần chọn phương án khác sau khi xác nhận khả năng chạy Artisan/cron; workflow SSH hiện tại không thể dùng tài khoản FTP thay thế.
+## Luồng tự động
 
-## Công việc tự động
+1. PR/main: cài theo composer.lock, test với SQLite :memory:/HTTP giả, JavaScript và test deploy. PR còn thử build production nhưng không xuất bản hoặc deploy.
+2. Build tạo helpdesk.tar.gz theo allowlist, vendor không dev. Không chứa .env, storage, SQL/SQLite, ảnh upload, Git hoặc cache trên máy. public/deployment.json có revision và release = SHA-run_id-run_attempt.
+3. Khi main đã qua test và DEPLOY_ENABLED=true: job có contents:write dùng GITHUB_TOKEN tạm của job tạo draft prerelease, upload archive + manifest SHA-256, chỉ publish khi hai asset hoàn chỉnh. Tag có dạng `helpdesk-deploy-<SHA>-<run_id>-<attempt>`. Đây là build sẵn sàng triển khai, chưa phải xác nhận server đã deploy.
+4. Cron trong cPanel chạy worker PHP private. Worker chọn release đúng prefix và số run mới nhất, bỏ qua draft/tag khác, khóa chống chạy trùng, tải qua HTTPS xác thực TLS, kiểm tra manifest/checksum/nội dung archive/commit/run rồi gọi activation script đã cài sẵn bên ngoài public.
+5. Activation giữ shared env/storage, kiểm tra production/PDO, cache config/view, maintenance, backup MySQL private trước migrate --force, đổi current, queue restart, mở web và smoke HTTP. Không route:cache vì có closure routes.
+6. GitHub chờ tối đa 900 giây (cấu hình được) để website trả đúng revision **và release** rồi /up đạt. Upload/publish đơn thuần không được xem là CD thành công. Timeout không hủy một Cron đang chạy; cần xem log hosting trước khi thao tác lại.
 
-1. Ubuntu 24.04, ma trận PHP 8.2/8.3 và Node 22; Composer cài đúng lock file. Chạy `php artisan test --compact --display-warnings --fail-on-warning`, `node --test tests/js/*.test.mjs`, kiểm thử đóng gói và cấu hình triển khai. TestCase hiện có khóa SQLite `:memory:` và ngăn HTTP ngoài fake; CI không nhận credential production. Artifact build trên PHP 8.2 để giữ mức yêu cầu tối thiểu của dự án.
-2. Job build cài dependency `--no-dev --no-scripts --optimize-autoloader` rồi tạo `helpdesk.tar.gz`. Không chạy key:generate hoặc migrate trên database thật trong job build.
-3. Chỉ đóng gói runtime theo danh sách cho phép: app/config/lang/public/resources/routes/vendor, migration/factory/seeder PHP, artisan/composer/bootstrap và helper PHP triển khai. Không đóng gói `.env*`, storage, database dump/SQLite, tài liệu, test, Git, cache máy hoặc thư mục upload phổ biến. Upload phải nằm trong `storage/app` theo cấu hình dự án, không lưu lẫn vào mã giao diện public. File symlink không thuộc thư mục dữ liệu bị từ chối.
-4. SSH kiểm tra host key đã xác minh, tải artifact và script vào thư mục private, xác thực SHA-256, tạo release riêng, nối `.env`/storage dùng chung, kiểm tra production/PDO, tạo package/config/view cache.
-5. Bật maintenance, sao lưu MySQL/MariaDB vào thư mục private, chạy `migrate --force`, đổi symlink `current`, báo queue restart, mở website. `/up` phải thành công và `/deployment.json` phải trả đúng SHA commit. Không gọi provider AI/mic/gửi tin thật để smoke.
+Không có endpoint HTTP chạy Artisan/exec, không gọi AI thật để kiểm tra deploy. Hosting không cần lưu token GitHub khi repo/build công khai. Nếu repo chuyển private, worker này chưa hỗ trợ: phải thiết kế credential đọc riêng trước, không tự đưa PAT có quyền ghi lên server.
 
-Tự deploy dùng credential phía server để chạy migration và tạo backup production: chỉ bật sau khi nhóm đã review quyền SSH và migration. Các action ngoài đã khóa bằng SHA; Dependabot đề xuất cập nhật hàng tuần.
+## Điều kiện hosting
 
-## Chuẩn bị hosting SSH một lần
+PHP CLI >=8.2 với curl/json/Phar/zlib/pdo_mysql/gd/mbstring/fileinfo/openssl, proc_open, Bash, tar, sha256sum, flock, curl và mysqldump/mariadb-dump. Cần quyền tạo symlink, ghi private storage/cache và backup/migrate database. GitHub HTTPS outbound phải truy cập được.
 
-Cần Linux hosting có Bash, PHP CLI >= 8.2 cùng extensions Laravel (gồm pdo_mysql và gd), tar, sha256sum, curl, flock, ln/mv hỗ trợ đổi symlink. Cần mysqldump hoặc mariadb-dump, proc_open của PHP, quyền tạo file/symlink và quyền backup/migrate database. Tài khoản FTP dạng email không nhất thiết là tài khoản SSH. Không cần Composer/Git trên server vì vendor được build ở CI.
+Cron Jobs phải được hosting cho phép. Dùng khoảng **5 phút** nếu gói cho phép; worker gọi public GitHub API một lần mỗi lượt. Rate limit API không đăng nhập tính theo IP chung hosting; khi bị chặn tải/API, worker dừng trước thay đổi website và thử kiểm tra ở lịch tiếp theo. Không tự dùng token ghi để né giới hạn. Có thể cần nhà cung cấp hỗ trợ outbound/rate limit nếu IP dùng chung đã hết hạn mức.
 
-Tạo thư mục ứng dụng riêng **ngoài document root**, ví dụ (đây là đường dẫn minh họa, không dùng nguyên tên ACCOUNT):
+## Kiểm tra chỉ đọc đầu tiên
+
+Tải `scripts/deploy/inspect-cpanel.php` đúng commit PR đã review vào HOME (ngoài public_html), kiểm tra SHA-256, chạy bằng PHP CLI trong Terminal. Script chỉ in version, extensions, callable proc_open, các đường dẫn, document root qua uapi và HTTP status kết nối GitHub; không đọc nội dung .env, không sửa cron/database/website. Người dùng gửi kết quả ngắn dạng key=value để xác định layout thật.
+
+Không đặt DEPLOY_ROOT thành public_html đang chạy. Với Laravel đầy đủ nằm trong public_html, phải kiểm tra cơ chế index/rewrite và document root trước khi chuyển sang current/public. Primary domain cPanel có thể cần nhà cung cấp đổi document root hoặc một phương án nối public đã được review; không tự đổi từ một ảnh Terminal.
+
+## Cài một lần sau khi xác nhận layout
+
+Ví dụ cấu trúc, thay ACCOUNT bằng tài khoản hosting thật:
 
 ```text
 /home/ACCOUNT/helpdesk-deploy/
   .helpdesk-deploy-root
+  PAUSED
+  deploy.json
+  bin/
+    cpanel-pull.php          # bản standalone đã kiểm tra hash
+    activate.sh             # scripts/deploy/remote.sh đã review, không tải lại từ manifest
   shared/
-    .env                    # .env production hiện có, quyền 600
-    storage/                # toàn bộ ảnh, private evidence, logs, sessions, keys hiện có
-  releases/
+    .env                    # cấu hình production cũ, giữ APP_KEY
+    storage/                # toàn bộ upload/private evidence/session/key hiện có
   incoming/
-  backups/                  # SQL private, quyền 700; file 600
-  current -> releases/<release-id>
+  releases/
+  backups/
+  logs/
+  state.json
+  current -> releases/<id>
 ```
 
-Tên miền phải trỏ vào `/home/ACCOUNT/helpdesk-deploy/current/public`. PHP/web user và SSH user phải có quyền đọc runtime và ghi đúng shared/storage, bootstrap/cache; không chmod 777. Bảo đảm cron và process manager dùng đường dẫn current, không ghim đường dẫn release cũ.
+Tạo marker và PAUSED bằng tay khi chuẩn bị. File deploy.json dựa trên [mẫu không có secret](../scripts/deploy/cpanel-config.example.json); root là đường dẫn thật private, public_root là thư mục website thật. Worker từ chối root nằm trong public_root, tránh backup/log bị tải qua web. Config và bin không lấy từ release manifest. Giới hạn quyền SSH/cPanel owner; .env/backup chỉ owner đọc, private dirs không cho public; không chmod 777.
 
-Với website đang chạy ở public_html: backup cả database và storage, lên kế hoạch chuyển document root/nhập storage vào shared trong cửa sổ bảo trì. Không lấy thư mục FTP `/` trong ảnh làm DEPLOY_ROOT; đó có thể là đường dẫn ảo. Chưa có script tự di chuyển/xóa hosting hiện tại vì chưa xác định layout. Cần xác nhận với quản trị hosting trước lần chuyển đầu để không bỏ sót ảnh mới tải lên hoặc cấu hình index.php tùy biến.
+Sao lưu database và toàn bộ storage trước lần chuyển layout. Chuyển tài nguyên persistent trong cửa sổ bảo trì đã thống nhất, giữ nguyên APP_KEY và cài đúng đường dẫn hiện có; không bỏ sót ảnh mới tải lên. Không có script tự rename/xóa public_html hiện tại khi chưa kiểm tra layout. Cấu hình web root tới current/public chỉ sau khi có release hợp lệ và kế hoạch phục hồi. Kiểm tra cả URL ảnh public và quyền private evidence.
 
-Giữ APP_KEY và credential production hiện có; đặt APP_ENV=production, APP_DEBUG=false, APP_URL bằng URL HTTPS thật. Dùng storage private cho chứng chỉ/service-account, không đặt trong một release hoặc public. SQL backup thuộc toàn bộ database ứng dụng, bảng hiện tại và trigger mặc định của dump client; stored routines/events hay dữ liệu ngoài database cần cơ chế backup riêng nếu nhóm có sử dụng.
+Trong cPanel → Cron Jobs, chọn mỗi 5 phút nếu gói cho phép. Command ví dụ, chỉ dùng sau khi root/config/bin đúng:
 
-Thêm public key deploy vào authorized_keys của user chuyên triển khai. Private key chỉ lưu GitHub Secrets. Lấy SSH host key/fingerprint từ bảng điều khiển hoặc nhà cung cấp để xác minh trước khi tạo known_hosts. Không tắt StrictHostKeyChecking, không tự tin host key chỉ từ ssh-keyscan chưa đối chiếu.
+```bash
+/usr/local/bin/php /home/ACCOUNT/helpdesk-deploy/bin/cpanel-pull.php /home/ACCOUNT/helpdesk-deploy/deploy.json >> /home/ACCOUNT/helpdesk-deploy/logs/cron.log 2>&1
+```
 
-## Cấu hình trên GitHub
+PAUSED làm worker thoát trước truy cập mạng/triển khai, để giữ lịch Cron trong lúc hoàn tất setup. Cần thử từ Terminal trước khi bỏ PAUSED. Đây là Cron deploy, không thay Cron `artisan schedule:run` của nghiệp vụ (gồm dọn ảnh 180 ngày); thiết lập scheduler và process manager queue riêng.
 
-Trong repository → Settings → Environments → tạo `production`. Thêm environment secrets:
+## Bật trên GitHub
 
-Credential GitHub hiện dùng trong task có quyền push nhưng không có quyền admin/maintain của repository; phần tạo/quản lý environment cần chủ repo hoặc người quản trị thực hiện. Không coi việc push nhánh thành công là đã có quyền cấu hình production.
+Chỉ cần repository variables DEPLOY_URL=https://helpdesk.io.vn, DEPLOY_WAIT_SECONDS=900 (tùy chọn) và DEPLOY_ENABLED=true **sau** khi hosting đã sẵn sàng. Biến bật phải ở cấp repository vì điều kiện job được xét trước môi trường. Workflow dùng environment production, có thể tạo tự động khi chạy nếu chưa có; chủ repo cần quản lý quy tắc bảo vệ environment/nhánh nếu nhóm muốn áp dụng.
 
-| Secret | Giá trị |
-| --- | --- |
-| DEPLOY_HOST | Host/IP SSH do hosting cấp |
-| DEPLOY_USER | Username SSH, không tự lấy username FTP |
-| DEPLOY_SSH_KEY | Private key deploy (không passphrase cho job không tương tác) |
-| DEPLOY_KNOWN_HOSTS | Dòng known_hosts với host key đã xác minh; port khác 22 dùng `[host]:port` |
+Job mặc định chỉ có contents:read; chỉ job publish có contents:write để tạo release. Không cấp PAT hoặc private SSH key. Repo hiện công khai, nên **production archive + vendor cũng công khai** trong prerelease. Bộ đóng gói loại dữ liệu/credential; nhóm cần giữ repo/build công khai hoặc thay thiết kế trước khi dùng với nội dung riêng tư.
 
-Thêm environment variables trong `production`:
+Chủ repo có thể yêu cầu status checks `PHP 8.2 and JavaScript tests`, `PHP 8.3 and JavaScript tests`, `Build production release` và review trước merge main. Muốn tự động sau merge thì không thêm bước reviewer thủ công cho environment; nhóm quyết định chính sách merge.
 
-| Variable | Giá trị |
-| --- | --- |
-| DEPLOY_ROOT | Đường dẫn tuyệt đối đến thư mục có marker/shared/releases ở trên |
-| DEPLOY_URL | URL gốc ứng dụng HTTPS, ví dụ `https://helpdesk.io.vn` |
-| DEPLOY_PORT | Port SSH, mặc định 22 |
-| DEPLOY_PHP | `php` hoặc đường dẫn PHP 8.2+ đúng của hosting |
-| DEPLOY_MYSQLDUMP | `mysqldump`, `mariadb-dump` hoặc đường dẫn tuyệt đối |
+DEPLOY_ENABLED=false ngăn xuất release mới, không ngăn server xử lý một release đã publish trước đó. Để dừng server, tạo PAUSED và kiểm tra có activation đang chạy không; không xóa file lock để ép chạy song song. Chưa bật true trong task này.
 
-Sau khi hoàn tất chuẩn bị/staging, tại Settings → Secrets and variables → Actions → **Variables cấp repository**, thêm `DEPLOY_ENABLED=true`. Biến này cần ở cấp repository vì điều kiện job được đánh giá trước khi lấy environment variables. Để trống/false thì CI và artifact vẫn chạy, production không thay đổi.
+## Lỗi, phục hồi và dung lượng
 
-Environment có thể giới hạn deployment branch chỉ main. Nếu muốn hoàn toàn tự động sau merge, không bật required reviewer cho environment; thay vào đó bảo vệ main bằng PR/review và require status checks `PHP 8.2 and JavaScript tests`, `PHP 8.3 and JavaScript tests` và `Build production release` trước khi merge. Nhóm tự quyết định người được duyệt main.
+- Không có release mới, đang PAUSED/busy: worker không thay website. API/manifest/checksum/archive sai dừng trước activation. Chỉ tải đúng repo/prefix/HTTPS, không nhận đường dẫn/lệnh từ manifest.
+- Có state running/failed/succeeded với run/attempt bằng hoặc mới hơn: không tự chạy lại cùng build hoặc lùi về build cũ. State ghi trước kích hoạt; nếu bị ngắt, phải kiểm tra migration/maintenance/log trước khi reset state hoặc phát hành lần thử mới.
+- Backup thất bại trước migration: mở lại bản cũ nếu job đã bật maintenance. Từ lúc migration bắt đầu: giữ maintenance nếu lỗi, giữ code và backup; không tự rollback database, không migrate:fresh. MySQL DDL có thể đã chạy một phần.
+- Logs ở root/logs và state.json chỉ private. Xem chúng qua Terminal/File Manager; không tạo route công khai đọc log hoặc kích hoạt deploy.
+- Restore SQL là quy trình riêng; đổi lại previous-release chỉ khi code cũ tương thích schema mới. Chưa có diễn tập restore production.
+- Chưa tự xóa release/backup trên hosting hoặc prerelease GitHub: người vận hành cần chính sách retention/dung lượng riêng trước khi dùng lâu dài. Đây không phải cam kết xóa ảnh khỏi mọi backup sau 180 ngày.
+- Queue restart chỉ gửi tín hiệu cho worker do process manager quản lý. Kiểm tra reload tiến trình/opcache trên hosting ở lần chuyển đầu. Không cam kết zero downtime.
 
-### Kết quả kiểm tra cPanel do người dùng cung cấp
-
-Terminal đã mở được; PHP CLI 8.3.38 tại `/usr/local/bin/php`. Có `/bin/mysqldump`, `/bin/mariadb-dump`, `/bin/flock`, `/bin/tar`, `/bin/curl` và Git của cPanel. Tìm thấy `artisan` trực tiếp trong `$HOME/public_html`; `public_html` hiện là thư mục thật. Chưa xác nhận document root tên miền, đường dẫn web index/storage, quyền SSH từ GitHub, fingerprint/port SSH, extensions PHP hoặc quyền proc_open.
-
-Không đặt DEPLOY_ROOT thành public_html: đây đang là website thật và không phải layout releases/shared/current mà script yêu cầu. Cần xác nhận document root trước khi chọn cách nối website vào release; không tự đổi document root/di chuyển storage từ một ảnh Terminal. Thông tin Terminal không chứng minh kết nối SSH ngoài hosting đã được cho phép.
-
-## Lần chạy đầu và những lần sau
-
-Đưa các file CI/CD vào GitHub cùng các thay đổi nghiệp vụ mà nhóm muốn phát hành, giữ nguyên các thay đổi local khác. Chỉ file đã commit/push mới chạy trên GitHub; artifact không lấy từ máy XAMPP. Hiện có nhiều thay đổi local chưa commit từ các task trước, nên không tự add tất cả hoặc push main để thử.
-
-Khi workflow có trên main, có thể chạy Actions → Helpdesk CI/CD → Run workflow trên main. Xem ba job và SHA trong `/deployment.json`; kiểm tra đăng nhập, phân quyền, đọc ảnh, tạo phiếu trên staging theo kế hoạch. Lần đầu cần người vận hành kiểm tra log server/migration và đường dẫn ảnh, không chỉ xem test xanh.
-
-Sau khi đã bật: merge/push main sẽ tự chạy test → artifact → deploy. Hai deploy không chạy đồng thời; script còn khóa flock trên server. Nếu có build cũ, workflow kiểm tra SHA main trước bước upload; không nên rerun workflow commit cũ để rollback.
-
-## Lỗi và phục hồi
-
-- Thiếu cấu hình/host key/marker hoặc preflight không đạt: dừng, chưa migration hoặc đổi current.
-- Backup thất bại: dừng trước migration, mở lại bản cũ nếu chính job vừa bật maintenance. Không nhận backup rỗng/không hoàn chỉnh; credential dump chỉ ở file tạm private và được dọn.
-- Từ lúc migration bắt đầu: nếu lỗi, giữ maintenance, bản code cũ và backup; người vận hành kiểm tra schema trước khi phục hồi. MySQL DDL có thể đã chạy một phần. Không tự rollback database, không migrate:fresh.
-- `/up` hoặc SHA không đúng: job thất bại và đưa website về maintenance để kiểm tra. Đây không phải cơ chế bảo đảm không downtime.
-- `previous-release` ghi đường dẫn bản trước sau khi đổi current. Chỉ đổi lại symlink khi đã xác nhận code cũ tương thích schema mới; SQL restore là tác vụ riêng có kế hoạch, không tự làm từ GitHub.
-
-Các release, archive và backup được giữ lại trên hosting để phục hồi, chưa có job tự xóa; người vận hành cần chính sách dung lượng/retention cho backup riêng. Artifact trên GitHub giữ 7 ngày. Không xem backup deploy là chính sách lưu ảnh 180 ngày hoặc cam kết đã diễn tập restore.
-
-Queue restart chỉ phát tín hiệu cho worker đã được process manager quản lý; workflow không cài Supervisor. Cron scheduler cần cấu hình riêng theo môi trường. Các tiến trình thường trú/opcache của hosting cần cơ chế reload phù hợp, phải kiểm tra ở lần triển khai đầu.
-
-## Kiểm chứng local
-
-Xem [bằng chứng CICD-01](../tasks/verification-cicd01.md). [Runner GitHub](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51727333199) đã đạt 381 PHP tests / 4678 assertions, 69 JS tests, 12 deploy safety tests và build production. Chưa có kết quả SSH/backup/restore production hoặc UAT hosting thật. Không đánh dấu RELEASED từ test hoặc build.
+Xem [bằng chứng CICD-02](../tasks/verification-cicd02.md). CI xanh hoặc publish thành công không đồng nghĩa đã cài Cron/đã triển khai production; chỉ đánh dấu RELEASED khi có bằng chứng môi trường thật.
