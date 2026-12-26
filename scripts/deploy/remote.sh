@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 027
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
-[[ $# -eq 7 ]] || fail 'Expected deploy root, release ID, checksum, URL, PHP, dump client and revision.'
+[[ $# -eq 7 || $# -eq 8 ]] || fail 'Expected deploy root, release ID, checksum, URL, PHP, dump client, revision and optional public path.'
 root=$(realpath -e -- "$1")
 release_id=$2
 checksum=$3
@@ -12,12 +12,22 @@ url=${4%/}
 php_bin=$5
 dump_bin=$6
 revision=$7
+web_public=${8:-}
+web_public=${web_public%/}
 [[ "$root" != / && -f "$root/.helpdesk-deploy-root" ]] || fail 'Dedicated deployment marker missing.'
 [[ "$release_id" =~ ^[a-f0-9]{40}-[0-9]+-[0-9]+$ ]] || fail 'Invalid release ID.'
 [[ "$checksum" =~ ^[a-f0-9]{64}$ && "$revision" =~ ^[a-f0-9]{40}$ ]] || fail 'Invalid checksum/revision.'
 [[ "$release_id" == "$revision"-* ]] || fail 'Release and revision differ.'
 [[ "$url" == https://* ]] || fail 'HTTPS application URL required.'
 [[ -f "$root/shared/.env" && -d "$root/shared/storage" ]] || fail 'Shared production environment/storage missing.'
+if [[ -n "$web_public" ]]; then
+  [[ "$web_public" == /*/public && -d "$web_public" && "$web_public" != "$root/"* ]] || fail 'Invalid existing cPanel public path.'
+  if [[ -L "$web_public" ]]; then
+    [[ "$(readlink -- "$web_public")" == "$root/current/public" ]] || fail 'Public path has an unexpected symlink target.'
+  else
+    [[ ! -e "$root/backups/public-before-$release_id" ]] || fail 'Public baseline backup already exists.'
+  fi
+fi
 for tool in flock tar sha256sum curl "$php_bin" "$dump_bin"; do
   command -v "$tool" >/dev/null || fail 'A required server executable is unavailable.'
 done
@@ -86,13 +96,30 @@ migration_started=true
 # Switch only complete releases. Neither .env, uploads nor APP_KEY are generated/replaced.
 ln -s -- "$release" "$root/.current-$release_id"
 mv -Tf -- "$root/.current-$release_id" "$root/current"
+if [[ -n "$web_public" && ! -L "$web_public" ]]; then
+  # The original .htaccess/.env/storage stay in place. Preserve the old public
+  # directory outside web root before linking the first versioned public tree.
+  mv -- "$web_public" "$root/backups/public-before-$release_id"
+  if ! ln -s -- "$root/current/public" "$web_public"; then
+    mv -- "$root/backups/public-before-$release_id" "$web_public" || true
+    false
+  fi
+fi
 if [[ -n "$previous" ]]; then
   printf '%s\n' "$previous" > "$root/previous-release"
 fi
 "$php_bin" artisan queue:restart --no-interaction
 "$php_bin" artisan up --no-interaction
 curl --fail --silent --show-error --retry 3 --retry-delay 2 --max-time 20 "$url/up" >/dev/null
-actual=$(curl --fail --silent --show-error --max-time 20 "$url/deployment.json?revision=$revision")
-printf '%s' "$actual" | "$php_bin" -r '$json=json_decode(stream_get_contents(STDIN),true); exit(($json["revision"]??null)===$argv[1] && ($json["release"]??null)===$argv[2]?0:1);' "$revision" "$release_id"
+verified=false
+for attempt in {1..30}; do
+  actual=$(curl --fail --silent --show-error --max-time 5 "$url/up/deployment?release=$release_id" 2>/dev/null || true)
+  if printf '%s' "$actual" | "$php_bin" -r '$json=json_decode(stream_get_contents(STDIN),true); exit(($json["revision"]??null)===$argv[1] && ($json["release"]??null)===$argv[2]?0:1);' "$revision" "$release_id"; then
+    verified=true
+    break
+  fi
+  sleep 5
+done
+[[ "$verified" == true ]]
 trap - ERR
 printf 'Deployment succeeded: %s\n' "$revision"

@@ -47,7 +47,7 @@ class ReleaseTests(unittest.TestCase):
                      "storage/app/public/photo.jpg", "public/storage/photo.jpg",
                      "database/database.sqlite", "database/dump.sql", "database/backup.sql.gz",
                      "bootstrap/cache/config.php", "bootstrap/cache/routes-v7.php",
-                     "public/hot", "public/.env", "public/uploads/student.jpg",
+                     "public/hot", "public/error_log", "public/.env", "public/uploads/student.jpg",
                      "public/upload/old.jpg", "public/avatars/person.jpg",
                      "public/attachments/evidence.jpg", "tests/secret.txt",
                      "docs/private.txt", ".git/config"]:

@@ -88,7 +88,7 @@ def wait_for_deployment(environment, get=read_https, sleep=time.sleep, monotonic
     deadline = monotonic() + timeout
     while monotonic() < deadline:
         try:
-            metadata = json.loads(get(url + "/deployment.json?release=" + release))
+            metadata = json.loads(get(url + "/up/deployment?release=" + release))
             if metadata.get("revision") == revision and metadata.get("release") == release:
                 get(url + "/up?release=" + release)
                 print("Confirmed healthy deployment: " + release)

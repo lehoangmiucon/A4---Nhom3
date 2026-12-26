@@ -80,9 +80,9 @@ class PublishTests(unittest.TestCase):
             tick[0] += seconds
 
         def get(url):
-            if "/up" in url:
-                return b"ok"
-            return json.dumps({"revision": self.revision, "release": self.revision + "-122-1"}).encode()
+            if "/up/deployment" in url:
+                return json.dumps({"revision": self.revision, "release": self.revision + "-122-1"}).encode()
+            return b"ok"
 
         with self.assertRaises(TimeoutError):
             publish.wait_for_deployment(self.environment, get, sleep, lambda: tick[0])
@@ -90,7 +90,7 @@ class PublishTests(unittest.TestCase):
     def test_matching_run_and_health_confirms_deployment(self):
         def get(url):
             return (json.dumps({"revision": self.revision, "release": self.release}).encode()
-                    if "deployment.json" in url else b"ok")
+                    if "/up/deployment" in url else b"ok")
 
         publish.wait_for_deployment(self.environment, get, lambda *args: self.fail("No wait needed"))
 

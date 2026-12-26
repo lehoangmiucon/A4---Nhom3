@@ -180,7 +180,8 @@ final class HelpdeskCpanelPull
         }
         $log = fopen($this->root.'/logs/'.$manifest['release'].'.log', 'ab');
         $command = ['/bin/bash', $script, $this->root, $manifest['release'], $manifest['sha256'],
-            $this->config['url'], $this->config['php'] ?? PHP_BINARY, $this->config['mysqldump'] ?? 'mysqldump', $manifest['revision']];
+            $this->config['url'], $this->config['php'] ?? PHP_BINARY, $this->config['mysqldump'] ?? 'mysqldump', $manifest['revision'],
+            rtrim($this->config['public_root'], '/').'/public'];
         $process = proc_open($command, [0 => ['pipe', 'r'], 1 => $log, 2 => $log], $pipes);
         if (! is_resource($process)) {
             fclose($log);

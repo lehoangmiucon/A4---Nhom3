@@ -18,6 +18,8 @@ PUBLIC_DATA = {"storage", "uploads", "upload", "avatars", "attachments"}
 
 
 def allowed(path):
+    if path.name == 'error_log' or path.suffix == '.log':
+        return False
     if any(part == ".git" or part == "auth.json" or part.startswith(".env") for part in path.parts):
         return False
     if path.parts[0] == "public":

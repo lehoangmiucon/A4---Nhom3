@@ -21,6 +21,12 @@ Ngày 26/12/2026, LANIT phản hồi không có SSH từ bên ngoài, chỉ dùn
 
 ## GitHub / hosting
 
+Người dùng gửi root rewrite thật: canonical helpdesk.io.vn HTTPS, deny dotfile/ACME exceptions, static map public và fallback public/index.php; PHP handler ea-php83. public/vendor/swagger-ui có trong Git nên được build đầy đủ. vendor 92M, public 3.4M; chưa coi đây là bằng chứng quota đủ cho release/backup. public/error_log có trên host, không đọc nội dung; thêm guard đóng gói bỏ error_log/*.log (RED local do file lọt vào archive, GREEN sau khi sửa).
+
+Lỗi quyền runtime đã GREEN trên run [51906446431](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51906446431) cho fda1f5d sau RED run 51906097050. Bổ sung runtime health /up/deployment: RED 3 test 404; GREEN 3 test/7 assertions, app chưa đóng gói phải 503, chỉ trả revision/release của public_path thực chạy và no-store. Publisher/activation đổi sang PHP health thay static JSON, chờ realpath cache và kiểm tra run. Bổ sung giả lập PHP cũ dù static mới phải thất bại.
+
+Chuẩn bị first activation phù hợp root cPanel: tham số public path trusted từ config, giữ root rewrite/env/storage, chỉ sau backup/migration mới giữ public cũ trong private backups và nối public sang current/public. Thêm test Linux giữ legacy.css và evidence, không thay expectation cũ. Chưa thực hiện rename/link nào trên hosting.
+
 Ảnh cPanel Domains sau doctor xác nhận `helpdesk.io.vn` là Main Domain, Document Root `/public_html` (tức /home/mnqemhxm/public_html). Doctor unknown không có nghĩa website chưa cấu hình; giữ nguyên đường dẫn tên miền, chưa đổi symlink hoặc thư mục nào. Cần xem rewrite public trước khi nối release.
 
 Rà soát quyền static: bổ sung test Linux cho public/index.php/parent dirs và .env. RED thật trên [run 51906097050](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51906097050), cả PHP 8.2/8.3 fail đúng assertion `288 != 292` (file có read owner/group nhưng thiếu read other) do umask 027 khi giải nén code. Triển khai tối thiểu: chỉ runtime code mới tạo dùng 755/umask022 trong subshell; giữ umask027 cho phần private và không chmod env/storage. Không đổi assertion, dữ liệu hoặc private permissions. Chờ GREEN runner cho bản sửa.

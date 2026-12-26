@@ -40,7 +40,10 @@ import json, os, pathlib, sys
 root = pathlib.Path(os.environ['TEST_DEPLOY_ROOT'])
 args = sys.argv[1:]
 if args[0] == '-r':
-    metadata = json.load(sys.stdin)
+    try:
+        metadata = json.load(sys.stdin)
+    except ValueError:
+        sys.exit(1)
     sys.exit(0 if metadata.get('revision') == args[-2] and metadata.get('release') == args[-1] else 1)
 if args[0].endswith('/artisan') or args[0] == 'artisan':
     stage = args[1]
@@ -62,12 +65,16 @@ elif stage == 'up':
     (root/'shared/storage/framework/down').unlink(missing_ok=True)
 ''')
         self.program("mysqldump", "pass\n")
+        self.program("sleep", "pass\n")
         self.program("curl", '''
 import json, os, sys
 if os.environ.get('FAIL_STAGE') == 'health':
     sys.exit(22)
-if 'deployment.json' in sys.argv[-1]:
-    print(json.dumps({'revision': os.environ['TEST_REVISION'], 'release': os.environ['TEST_RELEASE']}))
+if '/up/deployment' in sys.argv[-1]:
+    release = os.environ['TEST_RELEASE']
+    if os.environ.get('FAIL_STAGE') == 'stale-runtime':
+        release = 'old-running-app'
+    print(json.dumps({'revision': os.environ['TEST_REVISION'], 'release': release}))
 ''')
         archive = self.root / "incoming" / (RELEASE_ID + ".tar.gz")
         with tarfile.open(archive, "w:gz") as tar:
@@ -85,13 +92,15 @@ if 'deployment.json' in sys.argv[-1]:
         target.write_text("#!/usr/bin/env python3\n" + source)
         target.chmod(0o755)
 
-    def deploy(self, failure=""):
+    def deploy(self, failure="", public_path=None):
         environment = dict(os.environ, PATH=str(self.root / "bin") + os.pathsep + os.environ["PATH"],
                            TEST_DEPLOY_ROOT=str(self.root), FAIL_STAGE=failure, TEST_REVISION=REVISION,
                            TEST_RELEASE=RELEASE_ID)
-        process = subprocess.run(
-            ["bash", str(SCRIPT), str(self.root), RELEASE_ID, self.checksum,
-             "https://fixture.invalid", str(self.root / "bin/php"), "mysqldump", REVISION],
+        command = ["bash", str(SCRIPT), str(self.root), RELEASE_ID, self.checksum,
+                   "https://fixture.invalid", str(self.root / "bin/php"), "mysqldump", REVISION]
+        if public_path is not None:
+            command.append(str(public_path))
+        process = subprocess.run(command,
             capture_output=True, text=True, env=environment, timeout=20,
         )
         operations = self.log.read_text().splitlines() if self.log.exists() else []
@@ -106,6 +115,25 @@ if 'deployment.json' in sys.argv[-1]:
         self.assertEqual((self.root / "current/storage/app/public/evidence.jpg").read_text(), "keep-evidence")
         self.assertFalse((self.root / "shared/storage/framework/down").exists())
         self.assertTrue((self.root / "backups" / (RELEASE_ID + ".sql")).exists())
+
+    def test_cpanel_first_activation_preserves_public_baseline_and_live_storage(self):
+        live = self.root.parent / (self.root.name + "-site")
+        live.mkdir()
+        self.addCleanup(lambda: live.rmdir())
+        public = live / "public"
+        public.mkdir()
+        (public / "legacy.css").write_text('legacy')
+        process, operations = self.deploy(public_path=public)
+        self.addCleanup(lambda: public.unlink() if public.is_symlink() else None)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertTrue(public.is_symlink())
+        self.assertEqual((self.root / "backups" / ("public-before-" + RELEASE_ID) / "legacy.css").read_text(), 'legacy')
+        self.assertEqual((self.root / "shared/storage/app/public/evidence.jpg").read_text(), 'keep-evidence')
+
+    def test_stale_php_runtime_cannot_pass_using_new_static_assets(self):
+        process, operations = self.deploy('stale-runtime')
+        self.assertNotEqual(process.returncode, 0)
+        self.assertEqual(operations[-1], 'down')
 
     def test_preflight_failure_does_not_enter_maintenance_or_change_current(self):
         process, operations = self.deploy("preflight")
