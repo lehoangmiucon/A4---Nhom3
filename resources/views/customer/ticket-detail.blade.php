@@ -29,6 +29,7 @@
 <div class="role-shell">
     @include('customer.partials.topbar')
     <main class="role-main ticket-detail-main">
+        @include('shared.partials.evidence-retention')
         <section class="ticket-detail-heading">
             <div class="ticket-heading-copy">
                 <span class="role-kicker">CHI TIẾT PHIẾU</span>

@@ -151,23 +151,26 @@
             <tbody>
                 @forelse($managementUsers as $teamUser)
                 <tr data-team-row data-team-role="admin" data-team-status="{{ $teamUser->is_deleted ? 'locked' : ($teamUser->email_verified_at ? 'active' : 'unverified') }}" data-team-categories="" data-team-phone="{{ $teamUser->phone }}" data-team-search="{{ $teamUser->name }} {{ $teamUser->email }} {{ $teamUser->phone }}">
-                    <td><b>{{ $teamUser->name }}</b><br><small>{{ $teamUser->email }}</small><br><small>{{ $teamUser->phone ?: 'Chưa có số điện thoại' }}</small><br><small>Cơ sở được cấp: {{ $teamUser->campuses->pluck('name')->join(', ') }}</small></td>
+                    <td><b>{{ $teamUser->name }}</b><br><small>{{ $teamUser->email }}</small><br><small>{{ $teamUser->phone ?: 'Chưa có số điện thoại' }}</small><br><small>{{ $teamUser->is_system_admin ? 'Tất cả cơ sở, kể cả cơ sở mới' : 'Cơ sở được cấp: '.$teamUser->campuses->pluck('name')->join(', ') }}</small></td>
                     <td>{{ $teamUser->accessRoles->pluck("name")->join(", ") ?: "Quản lý" }} @if($teamUser->is_system_admin)<br><small>Quản trị hệ thống</small>@else<br><small>{{ collect(['Cơ sở' => $teamUser->can_manage_campuses, 'Tòa/phòng' => $teamUser->can_manage_locations, 'Tài khoản quản lý' => $teamUser->can_manage_manager_accounts])->filter()->keys()->join(' · ') ?: 'Quyền theo vai trò' }}</small>@endif</td>
                     <td>{{ $teamUser->assigned_tickets_count }}</td>
                     <td><span class="status-badge {{ $teamUser->is_deleted ? 'status-locked' : 'status-done' }}">{{ $teamUser->is_deleted ? 'Đã khóa' : ($teamUser->email_verified_at ? 'Đang hoạt động' : 'Chưa xác thực') }}</span></td>
                     <td>
                         <div class="staff-row-actions">
                             <a class="button button-secondary team-detail-button" href="{{ url('/admin/pages/team-detail?user='.$teamUser->id) }}"><i class="fa-solid fa-eye" aria-hidden="true"></i> Chi tiết</a>
-                            @if(!$teamUser->is($currentUser) && $currentUser->canAccessPermission('manager.edit') && $teamUser->campuses->pluck('id')->diff($accessibleCampusIds)->isEmpty())
+                            @if(!$teamUser->is($currentUser) && !$teamUser->isProtectedSystemAccount() && (!$teamUser->is_system_admin || $currentUser->is_system_admin) && $currentUser->canAccessPermission('manager.edit') && $currentUser->canManageCampusMember($teamUser))
                             <button class="button button-secondary" type="button" data-edit-team data-user-id="{{ $teamUser->id }}" data-user-role="admin" data-user-name="{{ $teamUser->name }}" data-user-email="{{ $teamUser->email }}" data-user-phone="{{ $teamUser->phone }}" data-user-campus-ids='@json($teamUser->campuses->pluck("id"))'><i class="fa-solid fa-pen" aria-hidden="true"></i> Sửa cơ sở</button>
                             @endif
-                            @if(($currentUser->is_system_admin || $currentUser->canAccessPermission('access.assign')) && ! $teamUser->isProtectedSystemAccount() && ($currentUser->is_system_admin || (! $teamUser->is($currentUser) && ! $teamUser->can_manage_campuses && ! $teamUser->can_manage_locations && ! $teamUser->can_manage_manager_accounts && ! $teamUser->accessRoles->contains(fn ($role) => $role->permissions()->whereIn('slug', ['access.manage', 'access.assign'])->exists()))) && $currentUser->canManageCampusMember($teamUser))
+                            @if(($currentUser->is_system_admin || $currentUser->canAccessPermission('access.assign')) && ! $teamUser->is($currentUser) && ! $teamUser->isProtectedSystemAccount() && ($currentUser->is_system_admin || (! $teamUser->is_system_admin && ! $teamUser->can_manage_campuses && ! $teamUser->can_manage_locations && ! $teamUser->can_manage_manager_accounts && ! $teamUser->accessRoles->contains(fn ($role) => $role->permissions()->whereIn('slug', ['access.manage', 'access.assign'])->exists()))) && $currentUser->canManageCampusMember($teamUser))
                             <button class="button button-secondary" type="button" data-edit-permissions data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-user-type="admin" data-user-role-ids="{{ $teamUser->accessRoles->pluck('id')->implode(',') }}"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Cấp quyền</button>
                             @endif
                             @if($teamUser->is($currentUser))
                             <button class="button button-secondary management-lock-button" type="button" disabled title="Không thể khóa tài khoản đang đăng nhập"><i class="fa-solid fa-lock" aria-hidden="true"></i> Tài khoản của bạn</button>
-                            @elseif($currentUser->canAccessPermission('manager.status') && !$teamUser->isProtectedSystemAccount() && $currentUser->canManageCampusMember($teamUser))
+                            @elseif($currentUser->canAccessPermission('manager.status') && (!$teamUser->is_system_admin || $currentUser->is_system_admin) && !$teamUser->isProtectedSystemAccount() && $currentUser->canManageCampusMember($teamUser))
                             <button class="button {{ $teamUser->is_deleted ? 'button-secondary' : 'button-danger' }} management-lock-button" type="button" data-toggle-account data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}" data-locked="{{ (int) $teamUser->is_deleted }}"><i class="fa-solid {{ $teamUser->is_deleted ? 'fa-lock-open' : 'fa-lock' }}" aria-hidden="true"></i> {{ $teamUser->is_deleted ? 'Mở khóa' : 'Khóa tài khoản' }}</button>
+                            @endif
+                            @if($currentUser->canDeleteManager($teamUser))
+                            <button class="button button-danger" type="button" data-delete-manager data-user-id="{{ $teamUser->id }}" data-user-name="{{ $teamUser->name }}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Xóa quản lý</button>
                             @endif
                         </div>
                     </td>
@@ -273,7 +276,7 @@
     <p id="manager-permissions-name"></p>
     <form id="manager-role-form" class="role-form">
         <fieldset class="staff-category-picker"><legend>Vai trò được gán</legend>
-            <p>Chọn một hoặc nhiều vai trò. Quyền của các vai trò được cộng lại trong phạm vi cơ sở đã cấp.</p>
+            <p>Chọn một hoặc nhiều vai trò. Vai trò thông thường dùng phạm vi cơ sở đã cấp; Quản trị hệ thống có toàn quyền trên mọi cơ sở, kể cả cơ sở mới. Khi cấp hoặc thu hồi quyền hệ thống, tài khoản cần đăng nhập lại.</p>
             <div class="staff-category-options" id="manager-role-picker">
                 @foreach($accessRoles as $role)
                     <label><input type="checkbox" value="{{ $role->id }}" name="access_role_ids"><span>{{ $role->name }}</span></label>
@@ -288,5 +291,5 @@
 @endsection
 
 @section('scripts')
-<script src="../assets/js/team.js?v=20261222-fix"></script>
+<script src="../assets/js/team.js?v=20261225-system-managers"></script>
 @endsection

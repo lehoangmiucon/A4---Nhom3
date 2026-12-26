@@ -13,6 +13,9 @@ Schedule::command('tickets:review-emergency')->everyMinute()->withoutOverlapping
 
 Schedule::command('schedules:warn-delay')->everyFiveMinutes()->withoutOverlapping(5);
 
+Schedule::command('tickets:purge-evidence --isolated')->timezone('Asia/Ho_Chi_Minh')
+    ->dailyAt('02:15')->withoutOverlapping(120);
+
 Schedule::call([App\Services\AiChatSessions::class, 'expire'])->name('ai-chat-expire')
     ->everyFiveMinutes()->withoutOverlapping(10);
 Schedule::call([App\Services\AiChatSessions::class, 'purge'])->name('ai-chat-purge')

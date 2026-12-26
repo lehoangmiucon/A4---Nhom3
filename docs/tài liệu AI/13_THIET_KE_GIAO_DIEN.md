@@ -148,6 +148,9 @@ TC-004/018/019/020/025 cần bằng chứng trình duyệt/thiết bị thật. 
 
 ## KB-01 · Kho tri thức sự cố
 
+- KB-MOBILE-01 (25/12/2026), CURRENT_CODE: biểu tượng sách ở thanh trên của Flutter mở Kho tri thức native. Chọn cơ sở/phòng/thiết bị, quét QR phòng bằng bộ quét hiện có, nhập triệu chứng để tra cứu. Chi tiết yêu cầu xác nhận điều kiện trước khi bắt đầu, hiển thị từng bước và chỉ ghi đã làm khi người dùng xác nhận. Có trạng thái tải/lỗi/thử lại, thông báo hướng dẫn chưa có hoặc đã thu hồi.
+- Kết quả còn lỗi/bỏ qua mở phiếu bằng draft server kèm phòng, thiết bị, danh mục và bước đã thử; người dùng vẫn kiểm tra và gửi form. Phòng chưa khai báo thiết bị vẫn có đường báo sự cố. Nút Hỏi trợ lý AI mở hội thoại AI mới mang thông tin phòng/thiết bị và bước đã thử. Duyệt/biên tập vẫn ở web. QR camera, provider thật và UAT hoàn chỉnh trên điện thoại chưa được nghiệm thu.
+
 - User vào Kho tri thức từ thanh điều hướng hoặc từ trang báo sự cố đã nhận mã phòng qua QR. Chọn cơ sở và phòng, chọn thiết bị nếu cần, tra triệu chứng, kiểm tra điều kiện và thử từng bước. Hỏi trợ lý mở tin nhắn nháp. Báo sự cố mở phiếu nháp. Người dùng kiểm tra nội dung trước khi gửi.
 - KTV có lối tra cứu từ chi tiết phiếu được giao. Ghi bước thực tế và kết quả kiểm tra trong cùng biểu mẫu hoàn tất có ảnh minh chứng. Thiếu thiết bị vẫn hoàn tất phiếu theo cách cũ.
 - Quản trị quản lý thiết bị tại chi tiết phòng. Màn kiểm duyệt có danh sách theo trạng thái, đối chiếu nguồn với bản dành cho người dùng, viết lại bằng AI theo yêu cầu, trả về nháp, duyệt, tạo phiên bản mới và thu hồi. Không hiện bản chưa duyệt cho người tra cứu.

@@ -37,6 +37,12 @@ Route::get('/categories', [CategoryController::class, 'options']);
 Route::post('/tickets', [TicketController::class, 'store'])->middleware(['auth:sanctum', 'account.active']);
 
 Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
+    Route::middleware('role:admin,staff,teacher,student')->prefix('knowledge')->name('api.knowledge.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\ApiKnowledgeController::class, 'index'])->name('index');
+        Route::get('/draft', [\App\Http\Controllers\ApiKnowledgeController::class, 'draft'])->name('draft');
+        Route::post('/attempts', [\App\Http\Controllers\KnowledgeController::class, 'start'])->middleware('throttle:30,1,kb-start')->name('start');
+        Route::post('/attempts/{id}', [\App\Http\Controllers\KnowledgeController::class, 'result'])->whereNumber('id')->name('result');
+    });
     // Existing clients use the versioned support-session workflow. The Chat/Voice
     // widget keeps its own conversation IDs and never posts to these routes.
     Route::middleware('role:student,teacher')->group(function () {
@@ -120,6 +126,7 @@ Route::middleware(['auth:sanctum', 'account.active'])->group(function () {
         Route::get('/users', [UserController::class, 'index'])->middleware('access:user.view');
         Route::post('/team', [UserController::class, 'createTeamAccount']);
         Route::put('/team/{user}', [UserController::class, 'updateTeamAccount']);
+        Route::delete('/team/{user}', [UserController::class, 'destroyManager'])->whereNumber('user')->middleware('throttle:10,1');
         Route::post('/staff', [UserController::class, 'createStaff']);
         Route::put('/staff/{user}', [UserController::class, 'updateStaff']);
         Route::get('/staff', [UserController::class, 'staff'])->middleware('access:team.view');

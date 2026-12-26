@@ -40,7 +40,7 @@ class Ticket extends Model
 
     protected function casts(): array
     {
-        return ['resolved_at' => 'datetime', 'closed_at' => 'datetime'];
+        return ['resolved_at' => 'datetime', 'closed_at' => 'datetime', 'evidence_purged_at' => 'datetime'];
     }
 
     public function scopePendingAssignment(Builder $query): Builder
@@ -65,12 +65,12 @@ class Ticket extends Model
 
     public function reporter(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'reporter_id');
+        return $this->belongsTo(User::class, 'reporter_id')->withTrashed();
     }
 
     public function assignee(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'assigned_to_id');
+        return $this->belongsTo(User::class, 'assigned_to_id')->withTrashed();
     }
 
     public function room(): BelongsTo

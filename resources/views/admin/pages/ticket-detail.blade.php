@@ -8,6 +8,7 @@
 @endpush
 
 @section('content')
+@include('shared.partials.evidence-retention')
 @php
 $workflowEvents = $ticket->logs->sortBy([['created_at', 'asc'], ['id', 'asc']])->values();
 if ($workflowEvents->isEmpty() || $workflowEvents->last()->to_status !== $ticket->status) {
@@ -218,7 +219,7 @@ $stateMessage = $ticket->assignee
             @endforeach
         </div>
         @else
-        <p class="evidence-empty">Sinh viên không đính kèm ảnh khi gửi báo cáo.</p>
+        <p class="evidence-empty">{{ $ticket->evidence_purged_at ? 'Ảnh cũ đã hết thời hạn lưu trữ và được xóa.' : 'Sinh viên không đính kèm ảnh khi gửi báo cáo.' }}</p>
         @endif
     </article>
 
@@ -238,7 +239,7 @@ $stateMessage = $ticket->assignee
             @endforeach
         </div>
         @else
-        <p class="evidence-empty">Nhân viên chưa gửi ảnh minh chứng sửa chữa.</p>
+        <p class="evidence-empty">{{ $ticket->evidence_purged_at ? 'Ảnh cũ đã hết thời hạn lưu trữ và được xóa.' : 'Nhân viên chưa gửi ảnh minh chứng sửa chữa.' }}</p>
         @endif
         @if($ticket->status !== 'resolved' && $staffTicketNote)
             @include('admin.partials.ticket-staff-note')

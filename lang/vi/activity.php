@@ -17,6 +17,7 @@ return [
         'equipment.updated' => 'Cập nhật thiết bị',
         'equipment.deleted' => 'Xóa thiết bị',
         'manager.permissions_updated' => 'Cập nhật quyền của quản lý',
+        'manager.deleted' => 'Xóa tài khoản quản lý',
         'room.created' => 'Thêm phòng',
         'room.updated' => 'Cập nhật phòng',
         'room.deleted' => 'Xóa phòng',

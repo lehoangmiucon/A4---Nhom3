@@ -168,8 +168,6 @@ class UserController extends Controller
             abort_unless($request->user()->is_system_admin, 403);
             abort_if(\App\Models\AccessRole::whereIn('id', $data['access_role_ids'])
                 ->where('audience', '!=', $data['role'])->exists(), 422);
-            abort_if(\App\Models\AccessRole::whereIn('id', $data['access_role_ids'])
-                ->whereHas('permissions', fn ($permissions) => $permissions->where('slug', 'access.manage'))->exists(), 403);
         }
         if ($data['role'] === 'staff' && empty($data['category_ids'])) {
             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -186,7 +184,10 @@ class UserController extends Controller
             'email_verified_at' => now(),
         ]);
         $user->campuses()->sync($campusIds->all());
-        if ($user->role === 'admin') $user->accessRoles()->sync($data['access_role_ids'] ?? [\App\Models\AccessRole::where('name', 'Quản lý')->where('audience', 'admin')->value('id')]);
+        if ($user->role === 'admin') {
+            $user->accessRoles()->sync($data['access_role_ids'] ?? [\App\Models\AccessRole::where('name', 'Quản lý')->where('audience', 'admin')->value('id')]);
+            $user->update(['is_system_admin' => $user->accessRoles()->whereHas('permissions', fn ($q) => $q->where('slug', 'access.manage'))->exists()]);
+        }
         if ($user->role === 'staff') {
             $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Nhân viên kỹ thuật')->where('audience', 'staff')->value('id')]);
             $user->categories()->sync($data['category_ids']);
@@ -201,6 +202,7 @@ class UserController extends Controller
     {
         abort_unless(in_array($user->role, ['admin', 'staff'], true), 404);
         abort_if($user->isProtectedSystemAccount(), 403, 'Không thể chỉnh sửa thông tin tài khoản quản trị hệ thống.');
+        abort_if($user->is_system_admin && ! $request->user()->is_system_admin, 403);
         abort_unless($request->user()->canManageCampusMember($user), 404);
         if ($user->role === 'staff') abort_unless($request->user()->canAccessPermission('staff.edit'), 403);
         if ($user->role === 'admin') {
@@ -315,6 +317,7 @@ class UserController extends Controller
             abort_unless($request->user()->canManageCampusMember($user), 404);
         }
         abort_if($user->isProtectedSystemAccount(), 403, 'Không thể thay đổi vai trò tài khoản quản trị hệ thống.');
+        abort_if($user->is_system_admin && ! $request->user()->is_system_admin, 403);
         abort_if($user->is($request->user()), 422, 'Không thể tự đổi vai trò tài khoản đang đăng nhập.');
         $data = $request->validate(['role' => ['required', Rule::in(['admin', 'staff', 'student', 'teacher'])]]);
         if ($user->role === 'admin' || $data['role'] === 'admin') abort_unless($request->user()->canAccessPermission('manager.edit'), 403);
@@ -331,6 +334,10 @@ class UserController extends Controller
             'Nhân viên còn phiếu đang xử lý. Hãy chuyển phiếu trước khi đổi loại tài khoản.');
         DB::transaction(function () use ($user, $data, $wasAdmin, $wasStaff): void {
             $user->update(['role' => $data['role']]);
+            if ($data['role'] !== 'admin' && $user->is_system_admin) {
+                $user->update(['is_system_admin' => false]);
+                $this->revokeManagerLogin($user);
+            }
             if ($data['role'] === 'admin' && ! $wasAdmin) {
                 $user->accessRoles()->sync([\App\Models\AccessRole::where('name', 'Quản lý')->value('id')]);
             } elseif ($data['role'] === 'staff' && $wasAdmin) {
@@ -365,15 +372,23 @@ class UserController extends Controller
         $roles = \App\Models\AccessRole::with('permissions:id,slug')->whereIn('id', $data['role_ids'])->get();
         abort_unless($roles->count() === count($data['role_ids']) &&
             $roles->every(fn ($role) => $role->audience === $user->role), 422, 'Vai trò không phù hợp với loại tài khoản.');
-        abort_if($roles->contains(fn ($role) => $role->permissions->contains('slug', 'access.manage')), 403);
+        $system = $roles->contains(fn ($role) => $role->permissions->contains('slug', 'access.manage'));
+        abort_if(($system || $user->is_system_admin) && ! $actor->is_system_admin, 403);
         if (! $actor->is_system_admin) {
             abort_if($user->can_manage_campuses || $user->can_manage_locations || $user->can_manage_manager_accounts, 403);
             abort_if($user->accessRoles()->whereHas('permissions',
                 fn ($permissions) => $permissions->whereIn('slug', ['access.manage', 'access.assign']))->exists(), 403);
             abort_if($roles->contains(fn ($role) => $role->permissions->contains('slug', 'access.assign')), 403);
+            abort_if($roles->contains(fn ($role) => $role->permissions->contains('slug', 'manager.delete'))
+                && ! $actor->canAccessPermission('manager.delete'), 403);
         }
         $previous = $user->accessRoles()->pluck('access_roles.id')->all();
-        $user->accessRoles()->sync($roles->modelKeys());
+        DB::transaction(function () use ($user, $roles, $system) {
+            $user->accessRoles()->sync($roles->modelKeys());
+            $changed = (bool) $user->is_system_admin !== $system;
+            $user->update(['is_system_admin' => $system]);
+            if ($changed) $this->revokeManagerLogin($user);
+        });
         ActivityLog::record($request, 'team.roles_updated', $user, 'Updated team access roles.', [
             'old_values' => ['role_ids' => $previous], 'new_values' => ['role_ids' => $roles->modelKeys()],
         ]);
@@ -394,9 +409,15 @@ class UserController extends Controller
         if ($user->is($request->user()) && ! $data['is_system_admin']) {
             abort(422, 'Không thể tự gỡ quyền quản trị hệ thống.');
         }
-        abort_if((bool) $data['is_system_admin'] !== (bool) $user->is_system_admin, 403);
         $previous = $user->only(array_keys($data));
-        $user->update($data);
+        DB::transaction(function () use ($user, $data): void {
+            $changed = (bool) $data['is_system_admin'] !== (bool) $user->is_system_admin;
+            $user->update($data);
+            $systemRoles = \App\Models\AccessRole::whereHas('permissions', fn ($q) => $q->where('slug', 'access.manage'))->pluck('id');
+            if ($data['is_system_admin']) $user->accessRoles()->syncWithoutDetaching($systemRoles);
+            else $user->accessRoles()->detach($systemRoles);
+            if ($changed) $this->revokeManagerLogin($user);
+        });
         ActivityLog::record($request, 'manager.permissions_updated', $user, 'Updated manager permissions.', [
             'old_values' => $previous, 'new_values' => $data,
         ]);
@@ -412,6 +433,7 @@ class UserController extends Controller
         if (! in_array($user->role, ['admin', 'staff'], true)) abort_unless($request->user()->canAccessPermission('user.status'), 403);
         if ($user->role === 'admin') {
             abort_unless($request->user()->canAccessPermission('manager.status'), 403);
+            abort_if($user->is_system_admin && ! $request->user()->is_system_admin, 403);
             abort_if($user->isProtectedSystemAccount(), 403, 'Không thể khóa tài khoản quản trị hệ thống.');
         }
         abort_if($user->role === 'super_admin', 403, 'Tai khoan quan ly toi cao khong the bi khoa.');
@@ -436,5 +458,31 @@ class UserController extends Controller
             'message' => $user->is_deleted ? 'Da khoa tai khoan.' : 'Da mo khoa tai khoan.',
             'data' => $user->only('id', 'name', 'email', 'role', 'is_deleted'),
         ]);
+    }
+
+    private function revokeManagerLogin(User $user): void
+    {
+        $user->forceFill(['remember_token' => Str::random(60)])->save();
+        $user->tokens()->delete();
+        if (Schema::hasTable('sessions')) DB::table('sessions')->where('user_id', $user->id)->delete();
+    }
+
+    public function destroyManager(Request $request, User $user): JsonResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->canAccessPermission('manager.delete'), 403);
+        DB::transaction(function () use ($request, $actor, $user): void {
+            $target = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            abort_unless($target->role === 'admin', 404);
+            abort_if($target->isProtectedSystemAccount() || $target->is($actor), 403, 'Không thể xóa tài khoản ID 1 hoặc tài khoản đang đăng nhập.');
+            abort_unless($actor->canManageCampusMember($target), 404);
+            abort_unless($actor->canDeleteManager($target), 403);
+            $target->update(['is_deleted' => true]);
+            $this->revokeManagerLogin($target);
+            $target->delete();
+            ActivityLog::record($request, 'manager.deleted', $target, 'Đã xóa tài khoản quản lý; giữ lịch sử phiếu.');
+        });
+
+        return response()->json(['message' => 'Đã xóa tài khoản quản lý và thu hồi đăng nhập. Lịch sử phiếu vẫn được giữ.']);
     }
 }

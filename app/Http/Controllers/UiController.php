@@ -564,8 +564,7 @@ class UiController extends Controller
                 ->when($selectedCampusId, fn ($query) => $query->whereHas('campuses', fn ($campuses) => $campuses->whereKey($selectedCampusId)))
                 ->orderBy('role')->orderBy('name')->get();
             $data['managementUsers'] = $data['teamUsers']->where('role', 'admin');
-            $roleQuery = \App\Models\AccessRole::where('audience', 'admin')->orderBy('name')
-                ->whereDoesntHave('permissions', fn ($permissions) => $permissions->where('slug', 'access.manage'));
+            $roleQuery = \App\Models\AccessRole::where('audience', 'admin')->orderBy('name');
             if (! $request->user()->is_system_admin) {
                 $roleQuery->whereDoesntHave('permissions', fn ($permissions) => $permissions->whereIn('slug', ['access.manage', 'access.assign']));
             }

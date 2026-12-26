@@ -84,7 +84,8 @@ class KnowledgeTest extends TestCase
         $this->assertDatabaseHas('equipment', ['id' => $this->device->id, 'status' => 'retired']);
         $this->actingAs($this->student)->get('/customer/knowledge?room_id='.$this->room->id)->assertDontSee('Epson số 01');
         $this->admin->campuses()->sync([Campus::create(['code' => 'OTHER', 'name' => 'Khác'])->id]);
-        $this->actingAs($this->admin)->post('/knowledge/devices', $fields)->assertNotFound();
+        $this->admin->forceFill(['is_system_admin' => false, 'can_manage_locations' => true])->save();
+        $this->actingAs($this->admin->fresh())->post('/knowledge/devices', $fields)->assertNotFound();
     }
 
     public function test_review_privacy_retrieval_and_revocation(): void
@@ -568,7 +569,11 @@ class KnowledgeTest extends TestCase
         Http::assertNothingSent();
         $this->actingAs(User::factory()->create(['role' => 'admin', 'is_system_admin' => false]))->get('/admin/pages/knowledge')->assertForbidden();
         $this->admin->campuses()->sync([Campus::create(['code' => 'OTHER', 'name' => 'Khác'])->id]);
-        $this->actingAs($this->admin)->get('/admin/pages/knowledge?review='.$published->id)->assertNotFound();
+        $reviewer = \App\Models\AccessRole::create(['name' => 'Scoped reviewer', 'audience' => 'admin']);
+        $reviewer->permissions()->attach(\App\Models\AccessPermission::where('slug', 'knowledge.review')->value('id'));
+        $this->admin->accessRoles()->sync([$reviewer->id]);
+        $this->admin->forceFill(['is_system_admin' => false])->save();
+        $this->actingAs($this->admin->fresh())->get('/admin/pages/knowledge?review='.$published->id)->assertNotFound();
         $this->postJson('/knowledge/guides/'.$published->id, ['action' => 'withdraw', 'reason' => 'Phòng khác'])->assertNotFound();
     }
 

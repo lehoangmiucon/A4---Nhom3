@@ -90,3 +90,9 @@ KB-02 cập nhật KB-01 cho ca thiếu thiết bị hoặc bước sửa. Xem [
 KB-03 yêu cầu KTV ghi cách khắc phục, kiểm tra và ảnh khi hoàn thành. Xem [API](03_DU_LIEU_VA_API.md), [luồng trên web và Flutter](13_THIET_KE_GIAO_DIEN.md) và [kiểm chứng](../../tasks/verification-kb03.md).
 
 KB-GEMINI-SEARCH-01: nút Tìm bằng AI dùng cấu hình Gemini hiện có của chat, riêng lựa chọn hướng dẫn; các provider khác không đổi. Xem [giới hạn AI](04_AN_TOAN_VA_AI.md) và trạng thái kiểm thử trong [todo](../../tasks/todo.md).
+
+## Cập nhật Android local · 25/12/2026
+
+CURRENT_CODE trên nhánh `mobilehelpdesk` có AI Chat, Voice mở giao diện web qua phiên được backend cấp, lịch sử và nháp phiếu. Bản debug local dùng Apache tại `/Laravelpro/helpdesk`; MySQL local đã có các bảng/cột AI, Voice và kho tri thức theo 61 migration đã chạy. Kiểm chứng tự động và giới hạn ở [M6-LOCAL-VOICE-01](../../tasks/verification-m6-local-20261225.md).
+
+DEPLOYED trên `helpdesk.io.vn` chưa cùng contract Voice tại thời điểm kiểm tra: `POST /mobile/voice-session` trả 404 khi không đăng nhập. Chưa kiểm chứng đăng nhập, microphone/Gemini Live và bàn giao phiếu trên Android AVD với tài khoản local, nên không đánh dấu M6 hoặc RELEASED hoàn thành.

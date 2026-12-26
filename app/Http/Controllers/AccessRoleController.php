@@ -18,8 +18,7 @@ class AccessRoleController extends Controller
     {
         abort_unless($request->user()->is_system_admin || $request->user()->canAccessPermission('access.assign'), 403);
         $request->validate(['audience' => ['nullable', Rule::in(['admin'])]]);
-        $roles = AccessRole::with('permissions:id,slug,name')->where('audience', 'admin')->orderBy('name')
-            ->whereDoesntHave('permissions', fn ($permissions) => $permissions->where('slug', 'access.manage'));
+        $roles = AccessRole::with('permissions:id,slug,name')->where('audience', 'admin')->orderBy('name');
         if (! $request->user()->is_system_admin) {
             $roles->whereDoesntHave('permissions', fn ($permissions) => $permissions->whereIn('slug', ['access.manage', 'access.assign']));
         }
@@ -79,7 +78,7 @@ class AccessRoleController extends Controller
         ]);
         if (($role?->name ?? '') !== 'Quản trị hệ thống' &&
             AccessPermission::whereIn('id', $data['permission_ids'] ?? [])->where('slug', 'access.manage')->exists()) {
-            throw ValidationException::withMessages(['permission_ids' => 'Quyền sửa vai trò chỉ dành cho tài khoản Huy.']);
+            throw ValidationException::withMessages(['permission_ids' => 'Quyền sửa vai trò chỉ được đặt trong vai trò Quản trị hệ thống.']);
         }
         $data['audience'] = 'admin';
         if (AccessPermission::whereIn('id', $data['permission_ids'] ?? [])->where('audience', '!=', 'admin')->exists()) {

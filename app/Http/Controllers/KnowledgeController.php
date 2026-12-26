@@ -12,6 +12,7 @@ use App\Services\HelpdeskAiService;
 use App\Services\Knowledge\GuideReview;
 use App\Services\Knowledge\GuideSource;
 use App\Services\Knowledge\KnowledgeCatalog;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -143,26 +144,31 @@ class KnowledgeController extends Controller
         ] + $extra);
     }
 
-    public function start(Request $request): RedirectResponse
+    public function start(Request $request): RedirectResponse|JsonResponse
     {
         $request->validate(['equipment_id' => 'required|integer', 'guide_id' => 'required|integer', 'confirmed' => 'accepted']);
 
         return DB::transaction(function () use ($request) {
             $device = $this->catalog->device($request->integer('equipment_id'), true);
+            $this->attemptScope($request, $device);
             $guide = $this->catalog->eligible($device)->lockForUpdate()->findOrFail($request->integer('guide_id'));
             $attempt = KnowledgeAttempt::firstOrCreate([
                 'user_id' => $request->user()->id, 'equipment_id' => $device->id, 'room_id' => $device->room_id,
                 'guide_id' => $guide->id, 'result' => 'ongoing',
             ], [
                 'snapshot' => $guide->only('title', 'version', 'steps', 'verification', 'conditions'),
-                'assisted' => $request->session()->pull('kb_recommendation') === [$request->user()->id, $device->id, $guide->id],
+                'assisted' => $request->hasSession() && $request->session()->pull('kb_recommendation') === [$request->user()->id, $device->id, $guide->id],
             ]);
+
+            if ($request->routeIs('api.knowledge.*')) {
+                return response()->json(['data' => $attempt->only(['id', 'guide_id', 'equipment_id', 'tried', 'result', 'snapshot'])]);
+            }
 
             return redirect($this->path($request, $device, ['attempt' => $attempt->id]));
         }, 3);
     }
 
-    public function result(Request $request, int $id): RedirectResponse
+    public function result(Request $request, int $id): RedirectResponse|JsonResponse
     {
         $fields = $request->validate(['result' => 'required|in:success,next,failed,skip', 'step' => 'required|integer|min:1']);
 
@@ -170,6 +176,7 @@ class KnowledgeController extends Controller
             $attempt = KnowledgeAttempt::where('user_id', $request->user()->id)->lockForUpdate()->findOrFail($id);
             abort_unless($attempt->result === 'ongoing' && $attempt->tried + 1 == $fields['step'], 409, 'Kết quả đã thay đổi. Vui lòng tải lại.');
             $device = $this->catalog->device($attempt->equipment_id, true);
+            $this->attemptScope($request, $device);
             abort_unless($device->room_id == $attempt->room_id, 409);
             $this->catalog->eligible($device)->lockForUpdate()->findOrFail($attempt->guide_id);
             $result = $fields['result'];
@@ -182,6 +189,9 @@ class KnowledgeController extends Controller
                 $attempt->result = $result;
             }
             $attempt->save();
+            if ($request->routeIs('api.knowledge.*')) {
+                return response()->json(['data' => $attempt->only(['id', 'guide_id', 'equipment_id', 'tried', 'result', 'snapshot'])]);
+            }
             if ($attempt->result === 'ongoing') {
                 return redirect($this->path($request, $device, ['attempt' => $id]));
             }
@@ -190,6 +200,13 @@ class KnowledgeController extends Controller
             return redirect($this->path($request, $device))->with('notice', $message)
                 ->with('handoff', $result === 'success' ? null : $attempt->id);
         }, 3);
+    }
+
+    private function attemptScope(Request $request, Equipment $device): void
+    {
+        if (in_array($request->user()->role, ['staff', 'admin'])) {
+            abort_unless($device->room && $request->user()->accessibleCampusIds()->contains($device->room->building->campus_id), 404);
+        }
     }
 
     public function assist(Request $request): RedirectResponse
