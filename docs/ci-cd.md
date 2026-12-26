@@ -34,6 +34,10 @@ Không đặt DEPLOY_ROOT thành public_html đang chạy. Với Laravel đầy 
 
 ## Cài một lần sau khi xác nhận layout
 
+`prepare-cpanel.php <reviewed-commit>` tải đúng hai component có SHA-256 ghim sẵn, chỉ chuẩn bị thư mục riêng ở HOME/helpdesk-deploy, config, shared links tới dữ liệu cũ và PAUSED. Không chép vendor 92M, không rename public, không đọc nội dung env, không truy cập database và không tự thêm Cron. CLI tự chạy worker một lần trong trạng thái paused, in worker_command/cron_command để kiểm tra/cài trong cPanel. Thư mục đã có dữ liệu lạ hoặc trạng thái hoạt động bị từ chối thay vì ghi đè. Dùng đúng commit và checksum bộ cài đã kiểm tra; component mismatch dừng trước tạo thư mục.
+
+Sau khi prepare trả prepared_paused và worker_status=paused, thêm Cron 5 phút bằng cron_command in ra. Chạy lại worker_command bằng tay vẫn phải paused, website chưa đổi. Chỉ bỏ PAUSED/bật DEPLOY_ENABLED và merge khi đã review bootstrap/backup/quota. Biến GitHub false và PAUSED là hai chốt riêng; bộ cài không thay chốt GitHub.
+
 Ví dụ cấu trúc, thay ACCOUNT bằng tài khoản hosting thật:
 
 ```text
@@ -55,7 +59,7 @@ Ví dụ cấu trúc, thay ACCOUNT bằng tài khoản hosting thật:
   current -> releases/<id>
 ```
 
-Tạo marker và PAUSED bằng tay khi chuẩn bị. File deploy.json dựa trên [mẫu không có secret](../scripts/deploy/cpanel-config.example.json); root là đường dẫn thật private, public_root là thư mục website thật. Worker từ chối root nằm trong public_root, tránh backup/log bị tải qua web. Config và bin không lấy từ release manifest. Giới hạn quyền SSH/cPanel owner; .env/backup chỉ owner đọc, private dirs không cho public; không chmod 777.
+Bộ cài tạo marker và PAUSED có định dạng riêng. File deploy.json tương ứng [mẫu không có secret](../scripts/deploy/cpanel-config.example.json); root là đường dẫn thật private, public_root là thư mục website thật. Worker từ chối root nằm trong public_root, tránh backup/log bị tải qua web. Config và bin không lấy từ release manifest. Giới hạn quyền SSH/cPanel owner; .env/backup chỉ owner đọc, private dirs không cho public; không chmod 777.
 
 Code runtime dùng quyền thư mục 755/file 644 để Apache phục vụ static khi khác user PHP-FPM; không áp dụng quyền đó cho .env/SQL/config/log private. Các thư mục cha đi tới public cần quyền traverse phù hợp (ví dụ deployment root/releases/shared 711 với từng nhánh private 700), phải chốt theo layout trước lúc nối public. Không chmod đệ quy storage hoặc nới quyền private evidence. Test Linux kiểm tra code public đọc được và .env vẫn 600.
 

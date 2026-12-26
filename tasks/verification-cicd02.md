@@ -13,6 +13,8 @@ Ngày 26/12/2026, LANIT phản hồi không có SSH từ bên ngoài, chỉ dùn
 
 ## RED và kiểm chứng local
 
+Chuẩn bị cPanel private: RED 3 ca thiếu prepare-cpanel.php; GREEN local 2 ca từ chối checksum sai/không ghi đè thư mục có sẵn, 1 ca Linux symlink skip Windows. Bộ cài ghim checksum worker/activation của ff3fe06, chỉ tạo paused/config/bin/shared refs, tự kiểm tra worker paused ở CLI, không đọc env hay chạy DB/cron. Chờ Ubuntu chạy ca chuẩn bị thành công và kiểm tra file rights.
+
 - RED worker: 7 ca fail do chưa có cpanel-pull.php. GREEN đầu 7 ca / 16 assertions; bổ sung chống build cũ và metadata sai: 9 ca / 19 assertions.
 - RED publisher: module chưa tồn tại, test import thất bại. GREEN 5 Python cases: asset đầy đủ trước publish, upload lỗi không publish, sai identity không gọi GitHub, SHA giống nhưng run khác không được xác nhận, đúng run + health thì đạt. API/HTTP đều giả.
 - `php artisan test --compact`: **412 passed / 4876 assertions**, 46.30s. Bao gồm 403 test baseline workspace và 9 test worker mới; không sử dụng MySQL production.

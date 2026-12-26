@@ -62,6 +62,7 @@ jobs:
           php -l scripts/deploy/preflight.php
           php -l scripts/deploy/cpanel-pull.php
           php -l scripts/deploy/inspect-cpanel.php
+          php -l scripts/deploy/prepare-cpanel.php
 
   build:
     name: Build production release
