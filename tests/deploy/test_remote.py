@@ -30,6 +30,7 @@ class RemoteDeploymentTests(unittest.TestCase):
             (self.root / path).mkdir(parents=True)
         (self.root / ".helpdesk-deploy-root").touch()
         (self.root / "shared/.env").write_text("fixture-environment")
+        (self.root / "shared/.env").chmod(0o600)
         (self.root / "shared/storage/app/public/evidence.jpg").write_text("keep-evidence")
         (self.root / "releases/old/artisan").touch()
         (self.root / "current").symlink_to(self.root / "releases/old", target_is_directory=True)
@@ -112,6 +113,15 @@ if 'deployment.json' in sys.argv[-1]:
         self.assertEqual(operations, ["preflight"])
         self.assertEqual((self.root / "current").resolve(), self.root / "releases/old")
         self.assertFalse((self.root / "shared/storage/framework/down").exists())
+
+    def test_code_is_readable_by_web_server_and_environment_remains_private(self):
+        process, operations = self.deploy()
+        self.assertEqual(process.returncode, 0, process.stderr)
+        current = self.root / "current"
+        self.assertEqual((current / "public/index.php").stat().st_mode & 0o444, 0o444)
+        self.assertEqual(current.stat().st_mode & 0o111, 0o111)
+        self.assertEqual((current / "public").stat().st_mode & 0o111, 0o111)
+        self.assertEqual((self.root / "shared/.env").stat().st_mode & 0o777, 0o600)
 
     def test_backup_failure_does_not_migrate_and_restores_previous_availability(self):
         process, operations = self.deploy("backup")

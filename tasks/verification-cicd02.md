@@ -21,6 +21,12 @@ Ngày 26/12/2026, LANIT phản hồi không có SSH từ bên ngoài, chỉ dùn
 
 ## GitHub / hosting
 
+Doctor do người dùng chạy trong Terminal đã đạt checksum và gửi kết quả thật: PHP 8.3.38, PHP_BINARY=/opt/alt/php83/usr/bin/php, HOME=/home/mnqemhxm, proc_open=yes, curl/json/Phar/pdo_mysql/gd/mbstring/fileinfo/openssl=true, GitHub HTTPS=200. artisan/.env/storage trong public_html, không có index.php ở root, có public/index.php và public/storage -> storage/app/public. document_root=unknown, nên chưa chốt cách nối website vào release. free_disk_bytes là dung lượng filesystem, không coi đó là quota còn trống của tài khoản hosting. Chưa sửa website/database/cron theo xác nhận doctor.
+
+GitHub run [51905030091](https://github.com/lehoangmiucon/A4---Nhom3/actions/runs/51905030091), commit `3db72e68572c190c4005e3426d40a2fa42d18216`: success. PHP 8.2 job 160477048496, PHP 8.3 job 160477048783 và production build 160477257852 đều success; Publish build and confirm cPanel deployment skipped đúng điều kiện PR. Đây là test/build thật trên runner, không phải publication hoặc deploy hosting.
+
+Doctor đã đối chiếu nội dung public qua GitHub Contents API với blob Git của commit trên. SHA-256 `1b227b4d73bb3cf79cee14da06382a9c47048b5d0d179e1b3eea8a1f64b5fc5b`. raw.githubusercontent.com bị reset kết nối trên máy local, nên lệnh hướng dẫn dùng API Contents với Accept raw+json, vẫn xác thực TLS và SHA-256, không tắt kiểm tra chứng chỉ. Script chưa được chạy trên hosting ở mốc này.
+
 Nhánh main remote vẫn 2e968ea khi fetch đầu task. Workspace chính giữ các thay đổi nghiệp vụ chưa commit. Cập nhật CI/CD được đưa riêng vào worktree/PR #1; không tự merge main hoặc bật DEPLOY_ENABLED. Biến này đã là false ở task trước.
 
 Chưa có kết quả GitHub runner cho revision CICD-02 ở mốc ghi local này. Chưa publish build thật, chưa cài script/config/cron hosting, chưa có doctor output, chưa chuyển documentroot/current/shared, chưa backup/migrate/restore database production. Không đánh dấu DEPLOYED/RELEASED. Cần kiểm tra hosting qua Terminal trước khi cung cấp lệnh cài đặt/activate đúng layout.

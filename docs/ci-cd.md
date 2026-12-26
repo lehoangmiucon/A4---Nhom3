@@ -6,7 +6,7 @@ Phạm vi: website và API Laravel ở nhánh main. Flutter build/phát hành ri
 
 - CURRENT_CODE: PR/main kiểm thử PHP 8.2/8.3, JavaScript và đóng gói runtime. Push main có thể xuất GitHub prerelease sau CI; Cron cPanel chủ động tải và kích hoạt bản đó. GitHub job chỉ báo deploy đạt khi `/deployment.json` và `/up` xác nhận đúng commit/run.
 - GitHub: [draft PR #1](https://github.com/lehoangmiucon/A4---Nhom3/pull/1), chưa merge main. Repository variable `DEPLOY_ENABLED=false` giữ CD tắt. Bằng chứng cũ SSH ở [CICD-01](../tasks/verification-cicd01.md); thay đổi theo hosting ở [CICD-02](../tasks/verification-cicd02.md), trạng thái ở [todo](../tasks/todo.md).
-- HOSTING: biết PHP CLI 8.3.38, có php/dump/flock/tar/curl/git và artisan trong `$HOME/public_html`. Chưa có kết quả doctor, chưa biết document root/index/storage, chưa cài Cron, chưa chuyển layout hoặc deploy dữ liệu thật.
+- HOSTING: doctor người dùng chạy đã xác nhận PHP CLI 8.3.38 tại `/opt/alt/php83/usr/bin/php`, proc_open, toàn bộ extensions cần dùng và GitHub HTTPS status 200. Laravel trong `/home/mnqemhxm/public_html`, không có index.php ở root, có public/index.php, public/storage nối storage/app/public. document_root vẫn unknown; chờ xem cột Document Root ở cPanel Domains. Chưa cài Cron, chuyển layout hoặc deploy dữ liệu thật.
 - Secret DEPLOY_SSH_KEY đã lưu sau khi người dùng đồng ý ở task cũ. Workflow mới **không đọc hoặc dùng** secret đó; không cần thêm FTP password/SSH key để triển khai theo cách này. Chưa xóa hoặc thu hồi khóa cũ trong task mới.
 
 ## Luồng tự động
@@ -62,7 +62,7 @@ Sao lưu database và toàn bộ storage trước lần chuyển layout. Chuyể
 Trong cPanel → Cron Jobs, chọn mỗi 5 phút nếu gói cho phép. Command ví dụ, chỉ dùng sau khi root/config/bin đúng:
 
 ```bash
-/usr/local/bin/php /home/ACCOUNT/helpdesk-deploy/bin/cpanel-pull.php /home/ACCOUNT/helpdesk-deploy/deploy.json >> /home/ACCOUNT/helpdesk-deploy/logs/cron.log 2>&1
+/opt/alt/php83/usr/bin/php /home/ACCOUNT/helpdesk-deploy/bin/cpanel-pull.php /home/ACCOUNT/helpdesk-deploy/deploy.json >> /home/ACCOUNT/helpdesk-deploy/logs/cron.log 2>&1
 ```
 
 PAUSED làm worker thoát trước truy cập mạng/triển khai, để giữ lịch Cron trong lúc hoàn tất setup. Cần thử từ Terminal trước khi bỏ PAUSED. Đây là Cron deploy, không thay Cron `artisan schedule:run` của nghiệp vụ (gồm dọn ảnh 180 ngày); thiết lập scheduler và process manager queue riêng.
