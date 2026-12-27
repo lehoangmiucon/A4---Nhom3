@@ -177,3 +177,9 @@ flowchart TD
 ```
 
 Sơ đồ áp dụng cho phiếu có đủ cơ sở, phòng và danh mục.
+
+## VOICE-IMAGE-01 — điều khiển ảnh khi đang gọi
+
+Thanh cuộc gọi có nút ảnh riêng, chỉ bật khi Live đã sẵn sàng. Người dùng chọn JPG/PNG/WebP ≤5 MiB, xem thumbnail/tên, bấm Gửi ảnh hoặc Bỏ chọn. Có phản hồi đang xử lý, đang gửi, đã gửi/chờ AI và lỗi để thử lại; chọn file không tự gửi. Giữ phần phụ đề và nút kết thúc nhìn thấy khi preview mở, thumbnail giữ tỷ lệ ảnh.
+
+Ảnh được lưu trong lịch sử hội thoại hiện tại. Trong lúc mở gallery/chọn file và upload, tạm dừng âm thanh gửi lên; đóng picker hoặc gửi xong tiếp tục gọi. Android VoiceActivity không kết thúc cuộc gọi chỉ vì gallery che Activity; đưa app ra nền ngoài thao tác picker vẫn theo hành vi kết thúc hiện hữu. Không tự mở camera hoặc phát lại ảnh khi reconnect. Web, widget và trang voice nhúng dùng cùng module, mobile cần APK mới cho sửa native picker.

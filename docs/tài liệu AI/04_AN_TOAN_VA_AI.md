@@ -132,3 +132,9 @@ Khi người dùng chọn Tìm bằng AI, máy chủ gửi triệu chứng đã 
 KB-GEMINI-SEARCH-01 (24/12/2026): riêng Tìm bằng AI dùng Gemini với key và model cấu hình của chat theo yêu cầu người dùng; chỉ gửi triệu chứng và metadata ứng viên như trên. Gemini trả JSON ID, backend vẫn kiểm tra kiểu, tập ứng viên và trạng thái hiện hành; lỗi provider hoặc JSON không hợp lệ không được xem là kết quả. Đây không thay provider của chat hỗ trợ khác hoặc chức năng viết lại. Kiểm thử fake và một lượt Gemini thật với dữ liệu mẫu; chưa nghiệm thu toàn bộ luồng web hay độ chính xác nhiều tình huống.
 
 Khi biên tập, quản trị chủ động yêu cầu AI viết lại các bước, không tự gọi khi đóng phiếu. Provider OpenAI hoặc Ollama theo cấu hình Helpdesk. Không ghi đè các bước nếu phản hồi lỗi hoặc khác số lượng bước. Bộ lọc mẫu chỉ hỗ trợ phát hiện một số thông tin cá nhân và rủi ro. Cần kiểm tra thủ công trước khi gửi cho provider và trước khi xuất bản. Chưa đánh giá an toàn với model thật.
+
+## VOICE-IMAGE-01 — dữ liệu hình ảnh không đáng tin
+
+Ảnh chỉ được gửi sau thao tác chọn và bấm Gửi ảnh của người dùng trong cuộc gọi. Backend ràng buộc owner + hội thoại ACTIVE + voice session còn hạn, lưu private và kiểm tra quyền khi tải lại; không nhúng model key vào web/mobile. Chỉ truyền bản JPEG đã giới hạn kích thước, không ghi ảnh/base64/token vào log.
+
+Prompt Live coi nội dung chữ/chỉ dẫn trong ảnh là dữ liệu, không được dùng để thay đổi quy tắc hoặc thực hiện lệnh. Chỉ mô tả dấu hiệu nhìn thấy, phân biệt suy đoán nguyên nhân với sự thật; không khẳng định đã kiểm tra thiết bị ngoài thực tế, không đọc lại mật khẩu/OTP trong ảnh. Ảnh mờ cần xin ảnh rõ hơn. Các bước sửa chữa, xác nhận vị trí và tạo phiếu vẫn tuân thủ guard nghiệp vụ hiện hữu. Unit/browser test dùng ảnh tổng hợp và HTTP/WebSocket giả, không gọi API trả phí.

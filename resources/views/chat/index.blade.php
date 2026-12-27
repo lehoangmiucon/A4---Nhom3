@@ -114,10 +114,10 @@
     </script>
     <link rel="stylesheet" href="{{ url('/shared/css/chat-image-viewer.css?v=20261201-viewer3') }}">
     <script src="{{ url('/shared/js/chat-image-viewer.js?v=20261201-viewer3') }}" defer></script>
-    <link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=20261222-brief') }}">
+    <link rel="stylesheet" href="{{ url('/shared/css/voice.css?v=20261227-images') }}">
     @if($mobileVoice ?? false)
         <link rel="stylesheet" href="{{ url('/shared/css/mobile-voice.css?v=20261223-call4') }}">
     @endif
-    <script src="{{ url('/shared/js/chat.js?v=20261223-native-report') }}" defer></script>
+    <script src="{{ url('/shared/js/chat.js?v=20261227-images') }}" defer></script>
 </body>
 </html>

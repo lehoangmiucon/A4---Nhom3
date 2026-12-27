@@ -60,7 +60,7 @@
     let sendingMessage = false;
     let startingAssistantConversation = false;
     let voice, retryMessage;
-    const voiceModule = new URL('./voice/index.js?v=20261223-native-report', document.currentScript?.src || location.href);
+    const voiceModule = new URL('./voice/index.js?v=20261227-images', document.currentScript?.src || location.href);
 
     const clearImagePreview = () => {
         if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
@@ -862,13 +862,13 @@
             b.toString(16).padStart(2, '0')).join('');
     };
 
-    const postMessage = async (body, image = null, confirm_label = undefined) => {
+    const postMessage = async (body, image = null, confirm_label = undefined, voiceSession = null) => {
         const conversationId = current.id;
         if (current.type === 'assistant' && voice?.pending()) await voice.pending();
         if (current?.id !== conversationId) return;
         let client_id;
         if (current.type === 'assistant') {
-            const signature = JSON.stringify([conversationId, body, image?.name, image?.size, image?.lastModified, confirm_label]);
+            const signature = JSON.stringify([conversationId, body, image?.name, image?.size, image?.lastModified, confirm_label, voiceSession]);
             if (retryMessage?.signature !== signature) retryMessage = { signature, id: messageKey() };
             client_id = retryMessage.id;
         }
@@ -878,6 +878,7 @@
             form.append('body', body);
             form.append('image', image);
             if (client_id) form.append('client_id', client_id);
+            if (voiceSession) form.append('voice_session', voiceSession);
             options = { method: 'POST', body: form };
         } else {
             options = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ body, client_id, confirm_label }) };
@@ -885,11 +886,14 @@
         const controller = new AbortController();
         const timeout = client_id ? setTimeout(() => controller.abort(), 45000) : null;
         const slow = client_id ? setTimeout(() => showProgress(conversationId, 'Phản hồi lâu hơn dự kiến…'), 6500) : null;
-        if (client_id) showProgress(conversationId, 'Đang chờ trợ lý trả lời…');
+        if (client_id) showProgress(conversationId, voiceSession ? 'Đang lưu ảnh cho cuộc gọi…' : 'Đang chờ trợ lý trả lời…');
         try {
             const payload = await request(`/conversations/${conversationId}/messages`, { ...options, signal: controller.signal });
             if (current?.id !== conversationId) return;
             if (!payload.data?.id) throw new Error('Chưa xác nhận được tin nhắn. Vui lòng thử gửi lại.');
+            if (voiceSession && payload.analysis_mode !== 'voice') {
+                throw new Error('Máy chủ chưa hỗ trợ gửi ảnh trong cuộc gọi. Hãy tải lại trang rồi thử lại.');
+            }
             retryMessage = null;
             if ('location_label' in payload && !payload.superseded && (payload.assistant?.id || payload.data.id) >= lastId) {
                 applyLocation(payload);
@@ -903,6 +907,7 @@
                 await refreshMessages().catch(() => showNotice('Chưa cập nhật được lịch sử. Hãy mở lại cuộc trò chuyện.'));
             }
             if (!client_id) await refreshConversations().catch(() => {});
+            return payload.data;
         } catch (error) {
             if (controller.signal.aborted) throw new Error('Chờ quá lâu. Bạn có thể gửi lại cùng nội dung để kiểm tra tin đã lưu.');
             throw error;
@@ -1002,6 +1007,7 @@
 
     const voiceReady = import(voiceModule.href).then(({ mountVoice }) => {
         voice = mountVoice({
+            uploadImage: (image, session) => postMessage('', image, undefined, session),
             request, root: appRoot, notice: showNotice, progress: showProgress, canReport,
             startSlot: document.getElementById('voice-start-slot'),
             busy: () => sendingMessage || startingAssistantConversation,
