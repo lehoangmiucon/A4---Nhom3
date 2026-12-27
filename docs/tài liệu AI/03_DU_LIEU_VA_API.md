@@ -386,3 +386,20 @@ ATTACHMENT-RETENTION-01: sau 180 ngày từ closed_at của phiếu đang closed
 - Máy chủ ghép các bước và kết quả vào `resolution_note` và lịch sử. Không cần nhập lại `note`. Nếu gửi ghi chú riêng thì đính kèm vào cuối. Có đủ cơ sở, phòng và danh mục thì tạo nguồn `pending_ticket` cùng giao dịch. Phiếu cũ thiếu một trong ba trường vẫn giữ nội dung trong phiếu. Bỏ qua `equipment_id` để giữ thiết bị hợp lệ đã gắn, gửi rỗng khi chưa xác định. Không suy đoán máy.
 - Quản lý đóng phiếu có đủ thông tin thì nguồn chuyển sang `in_review`. Nếu chỉ thiếu máy, trạng thái dữ liệu `needs_details` hiển thị “Chờ xác nhận thiết bị”. Chỉ quản trị có `knowledge.review` xác nhận máy qua `/knowledge/guides/{id}/details`. KTV không sửa lại các bước đã đủ qua đường bổ sung này. Cách bổ sung của KB-02 vẫn dùng cho phiếu cũ thiếu thao tác hoặc kết quả kiểm tra.
 - Các API danh sách, chi tiết, lịch sử và tổng quan của người báo không trả nội dung kết quả kỹ thuật chưa biên tập. Xem thêm [hợp đồng di động](../mobile-api.md).
+
+## VOICE-IMAGE-01 — ảnh trong cuộc gọi Live (27/12/2026)
+
+Mở rộng endpoint hiện hữu `POST /api/chat/conversations/{conversation}/messages`, `multipart/form-data`, cùng cơ chế xác thực chat hiện có:
+
+| Trường | Quy tắc |
+| --- | --- |
+| `voice_session` | UUID tùy chọn; khi có thì đây là ảnh gửi vào cuộc gọi đang mở, không chạy chat AI REST. |
+| `client_id` | UUID bắt buộc khi có `voice_session`; cùng nội dung và cùng phiên được trả lại tin đã lưu, không tạo file/tin mới. |
+| `image` | Bắt buộc khi có `voice_session`, JPG/PNG/WebP tối đa 5120 KiB. |
+| `body` | Tùy chọn, tối đa 5000 ký tự như chat hiện hữu. |
+
+Backend khóa hội thoại ACTIVE, xác minh voice session thuộc đúng user/hội thoại và còn hạn trước khi lưu hoặc trả retry. Sai phiên/owner bị 403; hội thoại đóng hoặc retry đổi payload bị 409; dữ liệu không hợp lệ bị 422. Giới hạn 12 lượt/phút hiện hữu vẫn áp dụng. Thành công trả `201` (mới) hoặc `200` (retry), `{data: <chat message>, analysis_mode: "voice"}`, không có câu trả lời assistant REST.
+
+File nằm trên disk `local`, đường dẫn nội bộ và `voice_session` không xuất hiện trong metadata response; `metadata.image_url` trỏ endpoint ảnh có kiểm tra participant. Lịch sử giữ thumbnail theo chính sách chat AI, không tự chuyển thành ảnh minh chứng của phiếu. Không đổi schema DB.
+
+Client raster ảnh thành JPEG cạnh dài tối đa 1920 px, file tối đa 512 KiB, lưu đúng byte sẽ đưa vào Live. Sau khi API lưu thành công, client gửi một `realtimeInput` chứa `video` (JPEG base64) và lời yêu cầu phân tích; tối đa một frame/giây. Cuộc gọi dùng `TURN_INCLUDES_ALL_INPUT`. Không phát lại ảnh tự động khi reconnect, không gửi ảnh nếu upload thất bại hoặc cuộc gọi/socket đã thay đổi. Trong lúc chọn/gửi ảnh tạm dừng PCM đi lên; kết thúc thao tác sẽ tiếp tục cuộc gọi.

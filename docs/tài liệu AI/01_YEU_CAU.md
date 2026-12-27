@@ -104,3 +104,9 @@ Giữ lại kết quả đã được xác nhận kể cả khi phòng chưa có
 ## KB-03 · Ghi cách khắc phục ngay khi hoàn thành
 
 KTV xác nhận lịch, bắt đầu xử lý và có thể ghi tiến độ nhiều lần. Khi sửa xong, KTV nhập cách khắc phục, kết quả kiểm tra và ảnh trong một lần gửi. Hệ thống lưu kết quả vào phiếu và tạo nguồn chờ xác nhận nếu có đủ thông tin vị trí và danh mục. Khi còn thiếu thiết bị, quản trị viên xác nhận đúng máy trước khi kiểm duyệt. Chỉ phiếu cũ thiếu nội dung mới cần KTV bổ sung sau khi đóng.
+
+## Bổ sung VOICE-IMAGE-01 — 27/12/2026
+
+Theo yêu cầu mới, người dùng được chủ động chọn ảnh sự cố ngay trong cuộc gọi AI đang mở. Hỗ trợ JPG/PNG/WebP tối đa 5 MiB, xem trước, bỏ chọn và gửi; không tự chụp màn hình/camera. Ảnh được tối ưu trên client rồi gửi vào Gemini Live hiện có để trợ lý trả lời bằng giọng nói. Không đồng thời gọi model chat REST và không tự tạo phiếu từ ảnh.
+
+Phạm vi truy vết: AI-FR-002/003/004/005/014/015; UC-01/02/03/13; TC-004/005/007/008/019/020/023. Quyền owner, ACTIVE, thời hạn voice session, phòng/cơ sở và các lệnh tạo phiếu vẫn do backend kiểm soát. Không thêm bảng/cột hoặc provider/model mới. CURRENT_CODE được kiểm chứng bằng test giả; DEPLOYED chỉ xác nhận bằng identity PHP và workflow triển khai, không suy ra từ unit test. Chất lượng phân tích ảnh/giọng nói thực tế cần UAT với provider thật.

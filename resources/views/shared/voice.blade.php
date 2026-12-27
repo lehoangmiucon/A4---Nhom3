@@ -11,8 +11,17 @@
         <button type="button" id="voice-draft" hidden>Kết thúc để xem phiếu nháp</button>
     </div>
     <div id="voice-captions" role="log" tabindex="0" aria-label="Phụ đề cuộc gọi" aria-relevant="additions text"></div>
+    <form id="voice-image-form" class="voice-image-form" hidden>
+        <img id="voice-image-preview" alt="Ảnh sắp gửi cho trợ lý">
+        <span><strong>Ảnh đính kèm</strong><small id="voice-image-name"></small></span>
+        <button type="submit" id="voice-image-send">Gửi ảnh</button>
+        <button type="button" id="voice-image-remove" aria-label="Bỏ ảnh đã chọn">×</button>
+    </form>
+    <p id="voice-image-status" role="status" aria-live="polite"></p>
+    <input id="voice-image-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
     <div class="voice-controls" role="group" aria-label="Điều khiển cuộc gọi">
         <button type="button" id="voice-text"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 10h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg>Nhắn tin</button>
+        <button type="button" id="voice-image" aria-label="Gửi ảnh cho trợ lý AI" title="Gửi ảnh cho trợ lý AI" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m3 17 5-5 4 4 3-3 6 6"/></svg></button>
         <button type="button" id="voice-mic" aria-label="Tắt mic" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M4 11a8 8 0 0 0 16 0M12 19v3"/></svg></button>
         <button type="button" id="voice-speaker" aria-label="Tắt loa" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2zM16 8q4 4 0 8m3-11q7 7 0 14"/></svg></button>
         <button type="button" id="voice-end" aria-label="Kết thúc cuộc gọi"><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M0 13Q12 1 24 13l-3 5-5-3v-3q-4-2-8 0v3l-5 3z"/></svg></button>

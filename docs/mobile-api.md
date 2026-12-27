@@ -178,3 +178,9 @@ Ngày giờ theo múi giờ Việt Nam, kèm 4 số ngẫu nhiên. Nếu tên đ
 Chạy C:\xampp\php\php.exe vendor/phpunit/phpunit/phpunit tests/Feature/MobileApiTest.php.
 Bộ kiểm thử dùng SQLite :memory: và từ chối chạy nếu database không phải SQLite trong bộ nhớ.
 Không chạy migration kiểm thử trên database helpdesk đang sử dụng.
+
+## Production mặc định và ảnh voice — 27/12/2026
+
+App mặc định dùng `https://helpdesk.io.vn/api` cho cả debug và release. Khởi tạo bỏ cấu hình localhost/LAN đã lưu; khi đổi server xóa token/cơ sở cũ để đăng nhập lại, giữ tùy chọn giao diện. Tài khoản đã dùng cùng production giữ đăng nhập. Override phát triển chỉ khi truyền chủ đích `--dart-define=HELPDESK_API_BASE_URL=...`, không phụ thuộc URL local còn lưu trên máy.
+
+Voice WebView tải trang trên cùng production. Khi đang gọi có nút ảnh, preview và Gửi ảnh. Multipart endpoint chat hiện hữu nhận `voice_session` UUID + `client_id` UUID + `image`; trả `analysis_mode: "voice"`, chỉ lưu ảnh private, không gọi thêm chat AI REST. Live module đưa đúng JPEG đã lưu vào cuộc gọi hiện tại. Xem contract đầy đủ trong [03_DU_LIEU_VA_API](<tài liệu AI/03_DU_LIEU_VA_API.md>). APK mới giữ cuộc gọi khi gallery mở; không cần cấp quyền truy cập toàn bộ kho ảnh.

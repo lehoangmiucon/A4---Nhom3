@@ -68,11 +68,13 @@ function simulate() {
                 && header.querySelector('a[href="helpdesk-mobile://back"]'), 'Duplicate mobile header actions');
             check(!new URL(location.href).searchParams.has('start_call'), 'Reload would restart the call');
             check(calls.filter(([path, method]) => path.endsWith('/assistant') && method === 'POST').length === 1, 'Duplicate conversation');
-            for (const id of ['voice-mic', 'voice-speaker', 'voice-text', 'voice-end']) {
+            for (const id of ['voice-mic', 'voice-speaker', 'voice-text', 'voice-image', 'voice-end']) {
                 const rect = get(id).getBoundingClientRect();
                 check(rect.width >= 44 && rect.height >= 44 && rect.left >= 0
                     && rect.right <= innerWidth && rect.bottom <= innerHeight, 'Clipped control: ' + id);
             }
+            check(get('voice-image').disabled, 'Image sending is enabled before the Live session is ready');
+            check(get('voice-image-input').accept === 'image/jpeg,image/png,image/webp', 'Voice image chooser has the wrong file types');
             get('voice-text').click();
             check(get('voice-call').hidden && document.body.dataset.voiceMode === 'text', 'Text handoff failed');
             check(getComputedStyle(get('chat-composer')).display !== 'none', 'Composer is hidden');

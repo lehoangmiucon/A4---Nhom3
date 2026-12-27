@@ -311,10 +311,13 @@ class ChatController extends Controller
         $this->authorizeParticipant($request, $conversation);
         $data = $request->validate([
             'body' => ['nullable', 'string', 'max:5000'],
-            'client_id' => ['nullable', 'uuid'],
+            'client_id' => ['nullable', 'required_with:voice_session', 'uuid'],
+            'voice_session' => ['sometimes', 'uuid'],
             'confirm_label' => ['sometimes', 'string', 'max:600'],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'image' => ['nullable', 'required_with:voice_session', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
+        $voiceSession = $data['voice_session'] ?? null;
+        abort_if($voiceSession !== null && $conversation->type !== 'assistant', 403);
         $body = trim((string) ($data['body'] ?? ''));
         $image = $request->file('image');
         if ($body === '' && ! $image) {
@@ -331,10 +334,20 @@ class ChatController extends Controller
         $key = $conversation->type === 'assistant' ? ($data['client_id'] ?? null) : null;
         $label = $data['confirm_label'] ?? null;
         $digest = $key ? hash('sha256', $body."\0".($image ? hash_file('sha256', $image->getRealPath()) : '')."\0".$label) : null;
-        [$message, $context] = DB::transaction(function () use ($request, $conversation, $image, $body, $key, $digest, $label) {
+        // Preserve existing Chat retry digests; bind Live uploads to their call.
+        if ($voiceSession !== null && $digest !== null) {
+            $digest = hash('sha256', $digest."\0voice:".$voiceSession);
+        }
+        [$message, $context] = DB::transaction(function () use ($request, $conversation, $image, $body, $key, $digest, $label, $voiceSession) {
             $metadata = [];
             if ($conversation->type === 'assistant') {
                 $conversation = AiChatSessions::lockActive($conversation->id, $request->user()->id);
+                if ($voiceSession !== null) {
+                    $call = DB::table('voice_sessions')->where('id', $voiceSession)
+                        ->where('conversation_id', $conversation->id)->where('user_id', $request->user()->id)
+                        ->where('expires_at', '>', now())->lockForUpdate()->first();
+                    abort_unless($call, 403, 'Cuộc gọi đã kết thúc hoặc không thuộc hội thoại này.');
+                }
                 if ($key && ($previous = $conversation->messages()->where('metadata->client_id', $key)->first())) {
                     $old = $previous->metadata['request_digest'] ?? null;
                     $matches = $old !== null ? hash_equals($old, $digest)
@@ -353,6 +366,10 @@ class ChatController extends Controller
                         409, 'Vị trí đã thay đổi. Hãy kiểm tra lại phòng trước khi xác nhận.');
                 }
                 $metadata = AssistantContext::annotate($conversation, $body, $metadata);
+                if ($voiceSession !== null) {
+                    $metadata['source'] = 'voice_image';
+                    $metadata['voice_session'] = $voiceSession;
+                }
                 if ($label !== null) {
                     abort_unless(($metadata['voice_location']['label'] ?? null) === $label,
                         409, 'Không thể xác nhận vị trí vừa chọn. Hãy kiểm tra lại phòng.');
@@ -367,14 +384,20 @@ class ChatController extends Controller
                 'metadata' => $metadata ?: null,
             ]);
             if ($conversation->type === 'assistant') {
-                AiChatSessions::record($conversation, $body);
+                AiChatSessions::record($conversation, $body, $voiceSession !== null);
             } else {
                 $conversation->touch();
             }
-            return [$message, $conversation->type === 'assistant'
+            return [$message, $conversation->type === 'assistant' && $voiceSession === null
                 ? AssistantContext::capture($conversation, $message->id) : null];
         });
         $result = ['data' => $this->messageData($message->load('sender:id,name,role'))];
+
+        if ($voiceSession !== null) {
+            // The same Live session receives the pixels. Do not start a second
+            // REST model response alongside its spoken answer.
+            return response()->json([...$result, 'analysis_mode' => 'voice'], $message->wasRecentlyCreated ? 201 : 200);
+        }
 
         if ($conversation->type !== 'assistant') {
             $recipients = $conversation->participants()->where('users.id', '!=', $request->user()->id)->get();

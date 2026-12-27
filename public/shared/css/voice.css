@@ -93,11 +93,25 @@
     font-size:13px; line-height:1.35; font-family:inherit; font-weight:600; padding:9px 12px;
 }
 .voice-controls {
-    display:flex; justify-content:center; gap:clamp(6px,3cqw,16px); padding:12px 10px;
+    display:flex; justify-content:center; gap:clamp(4px,2cqw,12px); padding:12px 10px;
     padding-bottom:max(12px,env(safe-area-inset-bottom)); border-top:1px solid var(--voice-border);
 }
 #voice-call .voice-controls button { height:46px; min-width:46px; padding:0 }
 #voice-call #voice-text { flex:1; max-width:140px }
+#voice-call .voice-image-form {
+    display:flex; gap:8px; align-items:center; flex:none; padding:8px 10px; border-top:1px solid var(--voice-border);
+}
+#voice-call .voice-image-form > img { width:52px; height:52px; object-fit:contain; border-radius:8px; background:white }
+#voice-call .voice-image-form > span { flex:1; min-width:0; display:grid; gap:3px; text-align:left }
+#voice-call .voice-image-form strong { font-size:12px }
+#voice-call .voice-image-form small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px }
+#voice-call #voice-image-send { min-width:60px; min-height:44px; padding:4px 8px; color:white; background:#1263c0 }
+#voice-call #voice-image-remove { min-width:44px; min-height:44px; padding:0; font-size:22px }
+#voice-image-status { flex:none; margin:0; padding:4px 12px 8px; font-size:12px; line-height:1.4; color:var(--voice-ink) }
+#voice-image-status:empty { display:none }
+#voice-call:has(#voice-image-form:not([hidden])) .voice-visual { max-height:40%; padding:6px 12px }
+#voice-call:has(#voice-image-form:not([hidden])) #voice-orb { width:72px; margin:4px; box-shadow:none }
+#voice-captions .voice-sent-image { display:block; width:auto; max-width:min(100%,180px); max-height:150px; object-fit:contain; border-radius:8px; margin-bottom:5px }
 #voice-call #voice-confirm-room { color:#fff; background:#1263c0; min-height:40px }
 #voice-call #voice-draft { color:white; background:var(--voice-accent); min-height:40px }
 #voice-call #voice-end { width:min(21%,82px); color:white; background:#cd3043 }

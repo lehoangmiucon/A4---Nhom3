@@ -1,5 +1,6 @@
-import { LiveCall } from './live.js?v=20261222-fix';
+import { LiveCall } from './live.js?v=20261227-images';
 import { openDraft } from './draft.js?v=20261223-native-report';
+import { prepareVoiceImage, validateVoiceImage } from './image.js?v=20261227-images';
 
 export function mountVoice(chat) {
     const get = id => document.getElementById(id);
@@ -11,6 +12,14 @@ export function mountVoice(chat) {
     const state = get('voice-state');
     const mic = get('voice-mic');
     const speaker = get('voice-speaker');
+    const imageButton = get('voice-image');
+    const imageInput = get('voice-image-input');
+    const imageForm = get('voice-image-form');
+    const imagePreview = get('voice-image-preview');
+    const imageName = get('voice-image-name');
+    const imageSend = get('voice-image-send');
+    const imageRemove = get('voice-image-remove');
+    const imageStatus = get('voice-image-status');
     const draft = get('voice-draft');
     const locationLabel = get('voice-location');
     const directory = get('voice-directory');
@@ -33,6 +42,21 @@ export function mountVoice(chat) {
     const sync = get('voice-sync');
     let call, last, timer, lines, saving;
     let amplitude = 0;
+    let selectedImage, imageUrl;
+    let imageGeneration = 0, imagePreparing = false;
+    function clearImage() {
+        imageGeneration++;
+        imagePreparing = false;
+        selectedImage = null;
+        if (imageUrl) URL.revokeObjectURL(imageUrl);
+        imageUrl = null;
+        if (imageInput) imageInput.value = '';
+        if (imagePreview) imagePreview.removeAttribute('src');
+        if (imageForm) imageForm.hidden = true;
+        if (imageStatus) imageStatus.textContent = '';
+        if (imageSend) imageSend.textContent = 'Gửi ảnh';
+        if (imageRemove) imageRemove.disabled = false;
+    }
     const format = value => String(value).padStart(2, '0');
     const toggle = (button, off, label) => {
         button.setAttribute('aria-pressed', String(off));
@@ -47,6 +71,14 @@ export function mountVoice(chat) {
     }
 
     function renderState(now) {
+        const imageReady = call.readyForImage() && !imagePreparing;
+        if (imageButton) imageButton.disabled = !imageReady;
+        if (imageSend) imageSend.disabled = !imageReady || !selectedImage;
+        if (call.choosingImage) return display('processing', 'Đang chọn ảnh…', 'Tạm dừng gửi âm thanh');
+        if (call.imageTransfer) {
+            return display('processing', 'Đang gửi ảnh…', 'Tạm dừng thu âm khi gửi ảnh');
+        }
+        if (imagePreparing) return display('processing', 'Đang xử lý ảnh…', 'Chuẩn bị ảnh để gửi cho trợ lý');
         const { audio, reconnecting, waiting, answering, gate, resumed } = call;
         if (reconnecting) return display('connecting', 'Đang kết nối lại…', 'Tạm dừng thu âm');
         if (audio.ctx.state !== 'running') return display('muted', 'Âm thanh tạm dừng', 'Chạm vào màn hình để tiếp tục');
@@ -116,6 +148,8 @@ export function mountVoice(chat) {
         if (!call) return;
         const ended = call;
         call = null;
+        clearImage();
+        if (imageButton) imageButton.disabled = true;
         clearInterval(timer);
         const writes = ended.stop(!error && mode !== 'leave');
         panel.hidden = clock.hidden = true;
@@ -169,6 +203,8 @@ export function mountVoice(chat) {
         if (call || (!fromEmpty && !chat.isAssistant())) return;
         if (saving || chat.busy()) return chat.notice('Đang đồng bộ hội thoại. Vui lòng thử lại sau giây lát.');
         last = null;
+        clearImage();
+        if (imageButton) imageButton.disabled = true;
         lines = {};
         amplitude = 0;
         orb.style.setProperty('--level', '1');
@@ -231,6 +267,82 @@ export function mountVoice(chat) {
         audio.speaker(!audio.silent);
         toggle(speaker, audio.silent, 'loa');
     };
+    if (imageButton && imageInput && imageForm && imageSend && imageRemove && imageStatus) {
+        imageButton.onclick = () => {
+            if (!imagePreparing && call?.beginImagePicker()) imageInput.click();
+        };
+        imageInput.onchange = () => {
+            call?.endImagePicker();
+            const file = imageInput.files?.[0];
+            if (!file || !call) return;
+            try {
+                validateVoiceImage(file);
+                clearImage();
+                selectedImage = file;
+                imageUrl = URL.createObjectURL(file);
+                imagePreview.src = imageUrl;
+                imageName.textContent = file.name;
+                imageForm.hidden = false;
+                imageStatus.textContent = 'Ảnh sẽ được gửi cho trợ lý trong cuộc gọi này.';
+                imageSend.disabled = !call.readyForImage();
+                imageSend.focus();
+            } catch (error) {
+                clearImage();
+                imageStatus.textContent = error.message;
+            }
+        };
+        imageInput.addEventListener('cancel', () => call?.endImagePicker());
+        window.addEventListener('helpdesk:voice-image-picker-closed', () => call?.endImagePicker());
+        window.addEventListener('focus', () => {
+            if (call?.choosingImage) call.endImagePicker();
+        });
+        imageRemove.onclick = clearImage;
+        imageForm.onsubmit = async event => {
+            event.preventDefault();
+            const session = call, file = selectedImage;
+            if (!session || !file || imagePreparing) return;
+            const generation = ++imageGeneration;
+            imagePreparing = true;
+            imageSend.disabled = imageButton.disabled = true;
+            imageRemove.disabled = true;
+            imageSend.textContent = 'Đang gửi…';
+            imageStatus.textContent = 'Đang xử lý và gửi ảnh…';
+            try {
+                const prepared = await prepareVoiceImage(file);
+                if (call !== session || generation !== imageGeneration) return;
+                const saved = await session.sendImage(prepared, chat.uploadImage);
+                if (call !== session || generation !== imageGeneration) return;
+                const line = document.createElement('p');
+                line.className = 'user';
+                line.setAttribute('aria-label', 'Bạn gửi ảnh');
+                if (saved.metadata?.image_url) {
+                    const thumbnail = document.createElement('img');
+                    thumbnail.src = saved.metadata.image_url;
+                    thumbnail.alt = 'Ảnh đã gửi để trợ lý phân tích';
+                    thumbnail.className = 'voice-sent-image';
+                    line.append(thumbnail);
+                }
+                line.append(document.createTextNode('Đã gửi ảnh để phân tích.'));
+                captions.append(line);
+                if (captions.childElementCount > 80) captions.firstElementChild.remove();
+                captions.scrollTop = captions.scrollHeight;
+                clearImage();
+                imageStatus.textContent = 'Đã gửi ảnh. Đang chờ trợ lý phân tích bằng giọng nói.';
+            } catch (error) {
+                if (call === session && generation === imageGeneration) {
+                    imageStatus.textContent = error.message || 'Chưa gửi được ảnh. Hãy thử lại.';
+                }
+            } finally {
+                if (call === session) {
+                    imageRemove.disabled = false;
+                    if (generation === imageGeneration) {
+                        imagePreparing = false;
+                        imageSend.textContent = 'Gửi ảnh';
+                    }
+                }
+            }
+        };
+    }
     outcome.onclick = event => {
         const choice = event.target.dataset.choice;
         if (!choice || !last) return;
