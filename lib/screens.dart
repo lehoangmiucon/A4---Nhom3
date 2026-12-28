@@ -12,10 +12,14 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import 'services/api_client.dart';
+import 'services/assistant_send_id.dart';
 import 'services/app_state.dart';
 import 'services/ticket_notice_text.dart';
 import 'widgets/chat_image_viewer.dart';
 import 'widgets/helpdesk_select_field.dart';
+import 'widgets/knowledge_page.dart';
+import 'widgets/ticket_progress_dialog.dart';
+import 'widgets/assistant_resolution_dialog.dart';
 
 Map<String, String> _orderedCampusOptions(Map<String, String> options) {
   final ordered = options.entries.toList()
@@ -653,6 +657,34 @@ class _AuthPageState extends State<AuthPage> {
   }
 }
 
+Future<void> openKnowledgePage(BuildContext context, {String? roomId}) async {
+  final api = AppScope.stateOf(context).api;
+  await Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (pageContext) => KnowledgePage(
+      api: api,
+      initialRoomId: roomId,
+      onScan: () => Navigator.of(pageContext).push<String>(
+        MaterialPageRoute(builder: (_) => const QrScanPage()),
+      ),
+      onReport: (draft) async {
+        await Navigator.of(pageContext).push(MaterialPageRoute(
+          builder: (_) => TicketCreatePage(api: api, draft: draft),
+        ));
+      },
+      onAsk: (prompt) async {
+        final result = asMap(await api.post('/chat/assistant'));
+        final conversation = asMap(result['data']);
+        if (!pageContext.mounted || conversation['id'] == null) return;
+        await Navigator.of(pageContext).push(MaterialPageRoute(
+          builder: (_) => ChatConversationPage(
+            conversation: conversation, initialMessage: prompt,
+          ),
+        ));
+      },
+    ),
+  ));
+}
+
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.state});
   final AppState state;
@@ -690,10 +722,10 @@ class _VoiceButtonState extends State<_VoiceButton> {
       },
     );
     try {
-      final cookie = await widget.api.openVoiceSession();
+      final cookies = await widget.api.openVoiceSession();
       if (!mounted) return;
       final fragment = await const MethodChannel('com.apphelpdesk/voice')
-          .invokeMethod<String>('open', {'url': url.toString(), 'cookie': cookie});
+          .invokeMethod<String>('open', {'url': url.toString(), 'cookies': cookies});
       if (!mounted || fragment == null) return;
 
       final params = Uri.splitQueryString(fragment);
@@ -781,6 +813,8 @@ class _ChatPageState extends State<ChatPage> {
   Timer? conversationPollTimer;
   bool refreshingConversations = false;
   String? pendingConversationId;
+  String? hoveredConversationId;
+  final Set<String> deletingConversationIds = {};
 
   ApiClient get api => AppScope.stateOf(context).api;
 
@@ -967,6 +1001,46 @@ class _ChatPageState extends State<ChatPage> {
       ),
     );
     if (mounted) loadConversations();
+  }
+
+  Future<void> deleteConversation(Map<String, dynamic> conversation) async {
+    final id = conversation['id']?.toString();
+    if (id == null || deletingConversationIds.contains(id)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Xóa cuộc trò chuyện?'),
+        content: Text(
+          conversation['type'] == 'assistant'
+              ? 'Lịch sử và ảnh của cuộc trò chuyện AI sẽ bị xóa. Phiếu đã gửi vẫn được giữ.'
+              : 'Cuộc trò chuyện sẽ bị ẩn khỏi danh sách của bạn. Tin nhắn mới có thể làm nó xuất hiện lại.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => deletingConversationIds.add(id));
+    try {
+      await api.delete('/chat/conversations/$id');
+      if (!mounted) return;
+      setState(
+        () => conversations.removeWhere((item) => item['id']?.toString() == id),
+      );
+      await loadConversations();
+    } catch (exception) {
+      if (mounted) toast(context, readableError(exception));
+    } finally {
+      if (mounted) setState(() => deletingConversationIds.remove(id));
+    }
   }
 
   String subtitle(Map<String, dynamic> conversation) {
@@ -1212,102 +1286,149 @@ class _ChatPageState extends State<ChatPage> {
                               0;
                           final title =
                               conversation['title']?.toString() ?? 'Tin nhắn';
-                          return Card(
-                            margin: EdgeInsets.zero,
-                            clipBehavior: Clip.antiAlias,
-                            color: unreadCount > 0
-                                ? colors.errorContainer.withValues(alpha: .18)
-                                : colors.surface,
-                            child: ListTile(
-                              dense: true,
-                              visualDensity: VisualDensity.compact,
-                              leading: conversation['type'] == 'direct'
-                                  ? UserAvatar(
-                                      user:
-                                          asRows(conversation['participants'])
-                                              .firstOrNull ??
-                                          {'name': title},
-                                      api: api,
-                                    )
-                                  : CircleAvatar(
-                                      radius: 20,
-                                      backgroundColor:
-                                          colors.secondaryContainer,
-                                      child: Icon(
-                                        conversation['type'] == 'assistant'
-                                            ? Icons.auto_awesome_rounded
-                                            : conversation['type'] == 'ticket'
-                                            ? Icons.confirmation_number_outlined
-                                            : Icons.person_outline_rounded,
-                                        size: 20,
-                                      ),
-                                    ),
-                              title: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: unreadCount > 0
-                                      ? FontWeight.w800
-                                      : FontWeight.w500,
-                                ),
-                              ),
-                              subtitle: Text(
-                                last['body']?.toString() ??
-                                    subtitle(conversation),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: unreadCount > 0
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: unreadCount > 0
-                                      ? colors.onSurface
-                                      : colors.onSurfaceVariant,
-                                ),
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (unreadCount > 0)
-                                    SizedBox.square(
-                                      dimension: 24,
-                                      child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: colors.error,
-                                          shape: BoxShape.circle,
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: colors.error.withValues(
-                                                alpha: .22,
-                                              ),
-                                              blurRadius: 8,
-                                              offset: const Offset(0, 3),
-                                            ),
-                                          ],
+                          final id = conversation['id']?.toString();
+                          final showMenu =
+                              Platform.isAndroid ||
+                              Platform.isIOS ||
+                              hoveredConversationId == id;
+                          return MouseRegion(
+                            onEnter: (_) =>
+                                setState(() => hoveredConversationId = id),
+                            onExit: (_) {
+                              if (hoveredConversationId == id) {
+                                setState(() => hoveredConversationId = null);
+                              }
+                            },
+                            child: Card(
+                              margin: EdgeInsets.zero,
+                              clipBehavior: Clip.antiAlias,
+                              color: unreadCount > 0
+                                  ? colors.errorContainer.withValues(alpha: .18)
+                                  : colors.surface,
+                              child: ListTile(
+                                dense: true,
+                                visualDensity: VisualDensity.compact,
+                                leading: conversation['type'] == 'direct'
+                                    ? UserAvatar(
+                                        user:
+                                            asRows(conversation['participants'])
+                                                .firstOrNull ??
+                                            {'name': title},
+                                        api: api,
+                                      )
+                                    : CircleAvatar(
+                                        radius: 20,
+                                        backgroundColor:
+                                            colors.secondaryContainer,
+                                        child: Icon(
+                                          conversation['type'] == 'assistant'
+                                              ? Icons.auto_awesome_rounded
+                                              : conversation['type'] == 'ticket'
+                                              ? Icons
+                                                    .confirmation_number_outlined
+                                              : Icons.person_outline_rounded,
+                                          size: 20,
                                         ),
-                                        child: Center(
-                                          child: Text(
-                                            unreadCount > 9
-                                                ? '9+'
-                                                : '$unreadCount',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w800,
+                                      ),
+                                title: Text(
+                                  title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: unreadCount > 0
+                                        ? FontWeight.w800
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  last['body']?.toString() ??
+                                      subtitle(conversation),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: unreadCount > 0
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: unreadCount > 0
+                                        ? colors.onSurface
+                                        : colors.onSurfaceVariant,
+                                  ),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (unreadCount > 0)
+                                      SizedBox.square(
+                                        dimension: 24,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            color: colors.error,
+                                            shape: BoxShape.circle,
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: colors.error.withValues(
+                                                  alpha: .22,
+                                                ),
+                                                blurRadius: 8,
+                                                offset: const Offset(0, 3),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              unreadCount > 9
+                                                  ? '9+'
+                                                  : '$unreadCount',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
+                                    AnimatedOpacity(
+                                      opacity: showMenu ? 1 : 0,
+                                      duration: const Duration(
+                                        milliseconds: 140,
+                                      ),
+                                      child: IgnorePointer(
+                                        ignoring: !showMenu,
+                                        child: PopupMenuButton<String>(
+                                          tooltip: 'Tùy chọn cuộc trò chuyện',
+                                          enabled:
+                                              id != null &&
+                                              !deletingConversationIds.contains(
+                                                id,
+                                              ),
+                                          icon: const Icon(
+                                            Icons.more_horiz_rounded,
+                                          ),
+                                          onSelected: (action) {
+                                            if (action == 'open') {
+                                              openConversation(conversation);
+                                            } else if (action == 'delete') {
+                                              deleteConversation(conversation);
+                                            }
+                                          },
+                                          itemBuilder: (_) => const [
+                                            PopupMenuItem(
+                                              value: 'open',
+                                              child: Text('Mở cuộc trò chuyện'),
+                                            ),
+                                            PopupMenuItem(
+                                              value: 'delete',
+                                              child: Text('Xóa khỏi danh sách'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                     ),
-                                  const SizedBox(width: 5),
-                                  const Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: 20,
-                                  ),
-                                ],
+                                  ],
+                                ),
+                                onTap: () => openConversation(conversation),
                               ),
-                              onTap: () => openConversation(conversation),
                             ),
                           );
                         },
@@ -1324,6 +1445,7 @@ class _ChatPageState extends State<ChatPage> {
                     Expanded(
                       child: TextField(
                         controller: assistantDraft,
+                        style: const TextStyle(fontSize: 17),
                         minLines: 1,
                         maxLines: 3,
                         textInputAction: TextInputAction.send,
@@ -1641,6 +1763,7 @@ class ChatConversationPage extends StatefulWidget {
 
 class _ChatConversationPageState extends State<ChatConversationPage> {
   final input = TextEditingController();
+  final assistantSendId = AssistantSendId();
   final scroll = ScrollController();
   final List<Map<String, dynamic>> messages = [];
   Timer? pollTimer;
@@ -1648,6 +1771,15 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
   bool sending = false;
   XFile? selectedImage;
   String? assistantStatus;
+  String? locationLabel;
+  Map<String, dynamic> confirmRoom = {};
+
+  void applyAssistantSnapshot(Map<String, dynamic> result) {
+    final status = asMap(result['session'])['status']?.toString();
+    if (status != null) assistantStatus = status;
+    if (result.containsKey('location_label')) locationLabel = result['location_label']?.toString();
+    if (result.containsKey('confirm_room')) confirmRoom = asMap(result['confirm_room']);
+  }
 
   bool get closedAssistant =>
       widget.conversation['type'] == 'assistant' &&
@@ -1693,14 +1825,14 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       final id = widget.conversation['id'];
       final result = await api.get(
         '/chat/conversations/$id/messages',
-        query: lastId > 0 ? {'after_id': lastId} : null,
+        query: {
+          if (lastId > 0) 'after_id': lastId,
+          if (widget.conversation['type'] == 'assistant') 'include_location': 1,
+        },
       );
       final rows = asRows(result);
       if (!mounted) return;
-      final status = asMap(asMap(result)['session'])['status']?.toString();
-      if (status != null && status != assistantStatus) {
-        setState(() => assistantStatus = status);
-      }
+      setState(() => applyAssistantSnapshot(asMap(result)));
       if (rows.isNotEmpty) {
         setState(() => messages.addAll(rows));
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1720,22 +1852,26 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     }
   }
 
-  Future<void> send() async {
-    final body = input.text.trim();
-    final image = selectedImage;
+  Future<void> send({String? roomCode, String? confirmLabel, String? prompt}) async {
+    final automatic = roomCode != null || prompt != null;
+    final body = roomCode != null ? 'Xác nhận phòng $roomCode.' : prompt ?? input.text.trim();
+    final image = automatic ? null : selectedImage;
     if ((body.isEmpty && image == null) || sending || closedAssistant) return;
+    final clientId = widget.conversation['type'] == 'assistant'
+        ? assistantSendId.forPayload(body, image?.path, confirmLabel: confirmLabel)
+        : null;
     setState(() => sending = true);
-    input.clear();
+    if (!automatic) input.clear();
     try {
       final result = asMap(
         image == null
             ? await api.post(
           '/chat/conversations/${widget.conversation['id']}/messages',
-          body: {'body': body},
+          body: {'body': body, if (clientId != null) 'client_id': clientId, if (confirmLabel != null) 'confirm_label': confirmLabel},
               )
             : await api.upload(
                 '/chat/conversations/${widget.conversation['id']}/messages',
-                fields: {'body': body},
+                fields: {'body': body, if (clientId != null) 'client_id': clientId},
                 files: {
                   'image': [image],
                 },
@@ -1743,11 +1879,22 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
       );
       final sent = asMap(result['data']);
       final assistant = asMap(result['assistant']);
+      assistantSendId.clear();
       if (mounted) {
         setState(() {
-          selectedImage = null;
-          if (sent.isNotEmpty) messages.add(sent);
-          if (assistant.isNotEmpty) messages.add(assistant);
+          if (!automatic) selectedImage = null;
+          applyAssistantSnapshot(result);
+          final existingIds = messages.map((row) => row['id']?.toString()).toSet();
+          for (final row in [sent, assistant]) {
+            if (row.isNotEmpty && existingIds.add(row['id']?.toString())) {
+              messages.add(row);
+            }
+          }
+          messages.sort((first, second) {
+            final firstId = int.tryParse(first['id']?.toString() ?? '') ?? 0;
+            final secondId = int.tryParse(second['id']?.toString() ?? '') ?? 0;
+            return firstId.compareTo(secondId);
+          });
         });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (scroll.hasClients) {
@@ -1760,8 +1907,82 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
         });
       }
     } catch (exception) {
-      input.text = body;
+      if (!mounted) return;
+      if (!automatic && input.text.isEmpty) input.text = body;
       if (mounted) toast(context, readableError(exception));
+      if (confirmLabel != null && exception is ApiException && exception.statusCode == 409) {
+        await fetchMessages();
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> closeAssistant(String status) async {
+    if (sending || closedAssistant) return;
+    Map<String, dynamic>? extra;
+    if (status == 'RESOLVED') {
+      final last = messages.lastOrNull;
+      final knowledge = asMap(asMap(last?['metadata'])['knowledge']);
+      extra = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => AssistantResolutionDialog(
+          message: last?['sender_type'] == 'assistant' && knowledge['lines'] is List
+              && (knowledge['lines'] as List).isNotEmpty ? last : null,
+        ),
+      );
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Hủy phiên hỗ trợ?'),
+          content: const Text('Lịch sử vẫn được giữ để bạn xem lại.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Quay lại')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Xác nhận hủy')),
+          ],
+        ),
+      );
+      if (confirmed == true) extra = {};
+    }
+    if (extra == null || !mounted || sending || closedAssistant) return;
+    setState(() => sending = true);
+    try {
+      final result = asMap(await api.post('/chat/conversations/${widget.conversation['id']}/close', body: {'status': status, ...extra}));
+      if (mounted) setState(() {
+        assistantStatus = result['status']?.toString() ?? status;
+        confirmRoom = {};
+        selectedImage = null;
+      });
+    } catch (error) {
+      if (mounted) toast(context, readableError(error));
+      await fetchMessages();
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
+  Future<void> reportAssistant() async {
+    if (sending || closedAssistant) return;
+    if (lastId == 0) {
+      toast(context, 'Hãy mô tả sự cố trước khi tạo phiếu.');
+      return;
+    }
+    setState(() => sending = true);
+    try {
+      final saved = asMap(await api.get('/chat/assistant/draft', query: {'ai_conversation_id': widget.conversation['id']}));
+      if (!mounted) return;
+      await Navigator.push<void>(context, MaterialPageRoute<void>(builder: (_) => TicketCreatePage(
+        api: api,
+        draft: {
+          ...saved, 'ai_conversation_id': widget.conversation['id'].toString(),
+          'title': saved['ai_title'], 'description': saved['ai_description'],
+          'category_id': saved['ai_category_id'],
+          if (saved['voice_room_id'] != null) 'room_id': saved['voice_room_id'],
+        },
+      )));
+    } catch (error) {
+      if (mounted) toast(context, readableError(error));
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -1794,6 +2015,8 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final ticket = asMap(widget.conversation['ticket']);
+    final compactAssistant = MediaQuery.viewInsetsOf(context).bottom > 0
+        || MediaQuery.sizeOf(context).height < 500;
     String messageTime(dynamic value) {
       final date = _vietnamDateTime(value);
       if (date == null) return '';
@@ -1827,6 +2050,44 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          if (compactAssistant && !closedAssistant && (widget.conversation['type'] == 'assistant' || selectedImage != null))
+            PopupMenuButton<String>(
+              tooltip: widget.conversation['type'] == 'assistant' ? 'Thao tác trợ lý' : 'Tùy chọn tin nhắn',
+              enabled: !sending,
+              onSelected: (action) {
+                switch (action) {
+                  case 'remove-image':
+                    setState(() => selectedImage = null);
+                    break;
+                  case 'confirm':
+                    if (confirmRoom['code'] != null && confirmRoom['label'] != null) {
+                      send(roomCode: confirmRoom['code'].toString(), confirmLabel: confirmRoom['label'].toString());
+                    }
+                    break;
+                  case 'next':
+                    send(prompt: 'Vẫn gặp sự cố. Hãy hướng dẫn bước tiếp theo.');
+                    break;
+                  case 'report':
+                    reportAssistant();
+                    break;
+                  default:
+                    closeAssistant(action);
+                }
+              },
+              itemBuilder: (_) => [
+                if (selectedImage != null)
+                  const PopupMenuItem(value: 'remove-image', child: Text('Bỏ ảnh đã chọn')),
+                if (widget.conversation['type'] == 'assistant') ...[
+                  if (confirmRoom['code'] != null && confirmRoom['label'] != null)
+                    PopupMenuItem(value: 'confirm', child: Text('Xác nhận · ${confirmRoom['label']}')),
+                  const PopupMenuItem(value: 'next', child: Text('Bước tiếp theo')),
+                  const PopupMenuItem(value: 'RESOLVED', child: Text('Đã giải quyết')),
+                  if (['student', 'teacher', 'staff'].contains(myRole))
+                    const PopupMenuItem(value: 'report', child: Text('Báo sự cố')),
+                  const PopupMenuItem(value: 'CANCELLED', child: Text('Hủy phiên')),
+                ],
+              ],
+            ),
           if (Platform.isAndroid &&
               widget.conversation['type'] == 'assistant' &&
               !closedAssistant)
@@ -1940,215 +2201,288 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                                 messageDateLabel(createdAt!),
                                 style: TextStyle(
                                   color: colors.onSurfaceVariant,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
                           Align(
                             alignment: alignment,
-                            child: Container(
-                          constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * .82,
-                          ),
-                          margin: const EdgeInsets.symmetric(vertical: 6),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 15,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: own ? null : background,
-                            gradient: own
-                                    ? LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      colors.primary,
-                                      Color.lerp(
-                                            colors.primary,
-                                            const Color(0xFF087DBB),
-                                            .28,
-                                          ) ??
-                                          colors.primary,
-                                    ],
-                                  )
-                                : null,
-                            borderRadius: BorderRadius.only(
-                              topLeft: const Radius.circular(19),
-                              topRight: const Radius.circular(19),
-                              bottomLeft: Radius.circular(own ? 19 : 6),
-                              bottomRight: Radius.circular(own ? 6 : 19),
-                            ),
-                            border: Border.all(
-                              color: system
-                                  ? colors.primary.withValues(alpha: .12)
-                                  : own
-                                  ? Colors.white.withValues(alpha: .12)
-                                  : colors.outlineVariant.withValues(
-                                      alpha: isDark ? .42 : .55,
-                                    ),
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: (own ? colors.primary : Colors.black)
-                                    .withValues(alpha: isDark ? .12 : .055),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: system
-                                ? CrossAxisAlignment.center
-                                : CrossAxisAlignment.start,
-                            children: [
-                              if (assistant)
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  size: 14,
-                                  color: foreground,
+                            child: IntrinsicWidth(
+                              child: Container(
+                                width: metadata['image_url'] != null
+                                    ? math.min(
+                                        252.0,
+                                        MediaQuery.sizeOf(context).width * .82,
+                                      )
+                                    : null,
+                                constraints: BoxConstraints(
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width * .82,
                                 ),
-                                  if (!system)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 5),
-                                      child: Text(
-                                        senderLabel,
-                                        style: TextStyle(
-                                          color: foreground.withValues(
-                                            alpha: .78,
+                                margin: const EdgeInsets.symmetric(vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 15,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: own ? null : background,
+                                  gradient: own
+                                      ? LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            colors.primary,
+                                            Color.lerp(
+                                                  colors.primary,
+                                                  const Color(0xFF087DBB),
+                                                  .28,
+                                                ) ??
+                                                colors.primary,
+                                          ],
+                                        )
+                                      : null,
+                                  borderRadius: BorderRadius.only(
+                                    topLeft: const Radius.circular(19),
+                                    topRight: const Radius.circular(19),
+                                    bottomLeft: Radius.circular(own ? 19 : 6),
+                                    bottomRight: Radius.circular(own ? 6 : 19),
+                                  ),
+                                  border: Border.all(
+                                    color: system
+                                        ? colors.primary.withValues(alpha: .12)
+                                        : own
+                                        ? Colors.white.withValues(alpha: .12)
+                                        : colors.outlineVariant.withValues(
+                                            alpha: isDark ? .42 : .55,
                                           ),
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color:
+                                          (own ? colors.primary : Colors.black)
+                                              .withValues(
+                                                alpha: isDark ? .12 : .055,
+                                              ),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: system
+                                      ? CrossAxisAlignment.center
+                                      : CrossAxisAlignment.start,
+                                  children: [
+                                    if (assistant)
+                                      Icon(
+                                        Icons.auto_awesome_rounded,
+                                        size: 14,
+                                        color: foreground,
+                                      ),
+                                    if (!system)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 5,
+                                        ),
+                                        child: Text(
+                                          senderLabel,
+                                          style: TextStyle(
+                                            color: foreground.withValues(
+                                              alpha: .78,
+                                            ),
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                              Text(
-                                message['body']?.toString() ?? '',
-                                style: TextStyle(
-                                  color: foreground,
-                                  fontSize: 13.5,
-                                  height: 1.38,
-                                  fontWeight: system
-                                      ? FontWeight.w500
-                                      : FontWeight.w400,
-                                ),
-                              ),
-                                  if (metadata['image_url'] != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 8),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: InkWell(
-                                          onTap: () {
-                                            final photos = messages.where((item) => asMap(item['metadata'])['image_url'] != null).toList();
-                                            final position = photos.indexWhere((item) => item['id'] == message['id']);
-                                            if (position < 0) return;
-                                            Navigator.push<void>(context, MaterialPageRoute(builder: (_) => ChatImageViewer(
-                                              urls: photos.map((item) => api.resolveServerUrl(asMap(item['metadata'])['image_url'].toString())).toList(),
-                                              headers: api.authenticatedHeaders,
-                                              initialIndex: position,
-                                            )));
-                                          },
-                                          child: Semantics(button: true, label: 'Mở ảnh đính kèm', child: Image.network(
-                                          api.resolveServerUrl(
-                                            metadata['image_url'].toString(),
-                                          ),
-                                          headers: api.authenticatedHeaders,
-                                          width: 220,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) =>
-                                              const Text(
-                                                'Không tải được ảnh đính kèm.',
-                                              ),
-                                        ))),
+                                    Text(
+                                      message['body']?.toString() ?? '',
+                                      style: TextStyle(
+                                        color: foreground,
+                                        fontSize: 16,
+                                        height: 1.38,
+                                        fontWeight: system
+                                            ? FontWeight.w500
+                                            : FontWeight.w400,
                                       ),
                                     ),
-                                  if (metadata['ticket_draft'] is Map &&
-                                      [
-                                        'student',
-                                        'teacher',
-                                        'staff',
-                                      ].contains(myRole))
-                                    TextButton.icon(
-                                      onPressed: () => Navigator.push<void>(
-                                        context,
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => TicketCreatePage(
-                                            api: api,
-                                            draft: asMap(
-                                              metadata['ticket_draft'],
+                                    if (metadata['image_url'] != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          child: InkWell(
+                                            onTap: () {
+                                              final photos = messages
+                                                  .where(
+                                                    (item) =>
+                                                        asMap(
+                                                          item['metadata'],
+                                                        )['image_url'] !=
+                                                        null,
+                                                  )
+                                                  .toList();
+                                              final position = photos
+                                                  .indexWhere(
+                                                    (item) =>
+                                                        item['id'] ==
+                                                        message['id'],
+                                                  );
+                                              if (position < 0) return;
+                                              Navigator.push<void>(
+                                                context,
+                                                MaterialPageRoute(
+                                                  builder: (_) => ChatImageViewer(
+                                                    urls: photos
+                                                        .map(
+                                                          (
+                                                            item,
+                                                          ) => api.resolveServerUrl(
+                                                            asMap(
+                                                                  item['metadata'],
+                                                                )['image_url']
+                                                                .toString(),
+                                                          ),
+                                                        )
+                                                        .toList(),
+                                                    headers: api
+                                                        .authenticatedHeaders,
+                                                    initialIndex: position,
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                            child: Semantics(
+                                              button: true,
+                                              label: 'Mở ảnh đính kèm',
+                                              child: Image.network(
+                                                api.resolveServerUrl(
+                                                  metadata['image_url']
+                                                      .toString(),
+                                                ),
+                                                headers:
+                                                    api.authenticatedHeaders,
+                                                width: math.min(
+                                                  220.0,
+                                                  MediaQuery.sizeOf(context)
+                                                              .width *
+                                                          .82 -
+                                                      32,
+                                                ),
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) =>
+                                                    const Text(
+                                                      'Không tải được ảnh đính kèm.',
+                                                    ),
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                      icon: const Icon(
-                                        Icons.add_task_rounded,
-                                        size: 17,
+                                    if (metadata['ticket_draft'] is Map &&
+                                        [
+                                          'student',
+                                          'teacher',
+                                          'staff',
+                                        ].contains(myRole))
+                                      TextButton.icon(
+                                        onPressed: () => Navigator.push<void>(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => TicketCreatePage(
+                                              api: api,
+                                              draft: asMap(
+                                                metadata['ticket_draft'],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.add_task_rounded,
+                                          size: 17,
+                                        ),
+                                        label: const Text(
+                                          'Tạo phiếu nhanh · điền sẵn nội dung',
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: colors.primary,
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                          ),
+                                        ),
                                       ),
-                                      label: const Text(
-                                        'Tạo phiếu nhanh · điền sẵn nội dung',
+                                    if (metadata['ticket_id'] != null)
+                                      OutlinedButton.icon(
+                                        onPressed: () => Navigator.push<void>(
+                                          context,
+                                          MaterialPageRoute<void>(
+                                            builder: (_) => TicketDetailPage(
+                                              ticket: {
+                                                'id': metadata['ticket_id'],
+                                                'ticket_number':
+                                                    metadata['ticket_number'],
+                                                'title':
+                                                    metadata['ticket_title'],
+                                              },
+                                            ),
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.open_in_new_rounded,
+                                          size: 15,
+                                        ),
+                                        label: Text(
+                                          'Mở phiếu ${metadata['ticket_number'] ?? metadata['ticket_id']}',
+                                        ),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: colors.primary,
+                                          backgroundColor: colors.surface,
+                                          side: BorderSide(
+                                            color: colors.primary.withValues(
+                                              alpha: .45,
+                                            ),
+                                          ),
+                                          textStyle: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          minimumSize: const Size(0, 44),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                        ),
                                       ),
-                                      style: TextButton.styleFrom(
-                                        foregroundColor: colors.primary,
-                                        visualDensity: VisualDensity.compact,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
+                                    const SizedBox(height: 4),
+                                    Align(
+                                      alignment: system
+                                          ? Alignment.center
+                                          : own
+                                          ? Alignment.centerRight
+                                          : Alignment.centerLeft,
+                                      child: Text(
+                                        messageTime(message['created_at']),
+                                        style: TextStyle(
+                                          color: foreground.withValues(
+                                            alpha: .72,
+                                          ),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
                                     ),
-                              if (metadata['ticket_id'] != null)
-                                OutlinedButton.icon(
-                                  onPressed: () => Navigator.push<void>(
-                                    context,
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => TicketDetailPage(
-                                        ticket: {
-                                          'id': metadata['ticket_id'],
-                                              'ticket_number':
-                                                  metadata['ticket_number'],
-                                          'title': metadata['ticket_title'],
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                      icon: const Icon(
-                                        Icons.open_in_new_rounded,
-                                        size: 15,
-                                      ),
-                                  label: Text(
-                                    'Mở phiếu ${metadata['ticket_number'] ?? metadata['ticket_id']}',
-                                  ),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: colors.primary,
-                                    backgroundColor: colors.surface,
-                                    side: BorderSide(color: colors.primary.withValues(alpha: .45)),
-                                    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                    minimumSize: const Size(0, 44),
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  ),
-                                ),
-                              const SizedBox(height: 4),
-                              Align(
-                                alignment: system
-                                    ? Alignment.center
-                                    : own
-                                    ? Alignment.centerRight
-                                    : Alignment.centerLeft,
-                                child: Text(
-                                  messageTime(message['created_at']),
-                                  style: TextStyle(
-                                        color: foreground.withValues(
-                                          alpha: .72,
-                                        ),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
                             ),
                           ),
                         ],
@@ -2156,6 +2490,26 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                     },
                   ),
           ),
+          if (widget.conversation['type'] == 'assistant' && !closedAssistant && !compactAssistant)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (confirmRoom['code'] != null && confirmRoom['label'] != null)
+                  OutlinedButton(
+                    onPressed: sending ? null : () => send(roomCode: confirmRoom['code'].toString(), confirmLabel: confirmRoom['label'].toString()),
+                    child: Text('Xác nhận · ${confirmRoom['label']}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  )
+                else if (locationLabel?.isNotEmpty == true)
+                  Text(locationLabel!, maxLines: 2, overflow: TextOverflow.ellipsis),
+                Wrap(spacing: 8, runSpacing: 0, children: [
+                  TextButton(onPressed: sending ? null : () => closeAssistant('RESOLVED'), child: const Text('Đã giải quyết')),
+                  TextButton(onPressed: sending ? null : () => send(prompt: 'Vẫn gặp sự cố. Hãy hướng dẫn bước tiếp theo.'), child: const Text('Bước tiếp theo')),
+                  if (['student', 'teacher', 'staff'].contains(myRole))
+                    TextButton(onPressed: sending ? null : reportAssistant, child: const Text('Báo sự cố')),
+                  TextButton(onPressed: sending ? null : () => closeAssistant('CANCELLED'), child: const Text('Hủy phiên')),
+                ]),
+              ]),
+            ),
           if (closedAssistant)
             const SafeArea(
               top: false,
@@ -2172,7 +2526,7 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (selectedImage != null)
+                  if (selectedImage != null && !compactAssistant)
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
@@ -2234,17 +2588,22 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                       IconButton(
-                        tooltip: 'Đính kèm ảnh',
+                        tooltip: selectedImage != null && compactAssistant ? 'Đính kèm ảnh (1 ảnh đã chọn)' : 'Đính kèm ảnh',
                         onPressed: sending ? null : selectChatImage,
                         color: colors.onSurfaceVariant,
-                        icon: const Icon(Icons.image_outlined),
+                        icon: selectedImage != null && compactAssistant
+                            ? const Badge(label: Text('1'), child: Icon(Icons.image_outlined))
+                            : const Icon(Icons.image_outlined),
                       ),
                   Expanded(
                     child: TextField(
                       controller: input,
-                      style: TextStyle(color: colors.onSurface),
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 17,
+                      ),
                       minLines: 1,
-                      maxLines: 5,
+                      maxLines: compactAssistant ? 2 : 5,
                       maxLength: 5000,
                       onSubmitted: (_) => send(),
                       decoration: InputDecoration(
@@ -2252,7 +2611,10 @@ class _ChatConversationPageState extends State<ChatConversationPage> {
                         counterText: '',
                         filled: true,
                         fillColor: colors.surfaceContainerHighest,
-                        hintStyle: TextStyle(color: colors.onSurfaceVariant),
+                        hintStyle: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 17,
+                      ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(22),
                           borderSide: BorderSide.none,
@@ -2528,6 +2890,11 @@ class _AppShellState extends State<AppShell> {
                 ),
               ),
             ),
+          IconButton(
+            tooltip: 'Kho tri th\u1ee9c',
+            onPressed: () => openKnowledgePage(context),
+            icon: const Icon(Icons.menu_book_outlined),
+          ),
           IconButton.filledTonal(
             tooltip: 'Tin nhắn',
             onPressed: () => Navigator.push(
@@ -4205,6 +4572,10 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
             if (campusId != null && campusId != 'unassigned')
               'campus_id': campusId!,
             'category_id': categoryId!,
+            if (widget.draft['equipment_id'] != null &&
+                widget.draft['room_id']?.toString() == roomId &&
+                widget.draft['category_id']?.toString() == categoryId)
+              'equipment_id': widget.draft['equipment_id'].toString(),
             'title': title.text.trim(),
             'description': description.text.trim(),
             'phone': phone.text.trim(),
@@ -5267,73 +5638,43 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
   }
 
   Future<void> updateProgress(bool resolved) async {
-    final note = TextEditingController();
-    final files = <XFile>[];
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: Text(resolved ? 'Gửi kết quả sửa chữa' : 'Bắt đầu xử lý'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: note,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Ghi chú xử lý'),
-              ),
-              if (resolved)
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final selected = await ImagePicker().pickMultiImage(
-                      imageQuality: 85,
-                      limit: 5,
-                    );
-                    update(() {
-                      files
-                        ..clear()
-                        ..addAll(selected.take(5));
-                    });
-                  },
-                  icon: const Icon(Icons.add_a_photo),
-                  label: Text(
-                    'Ảnh minh chứng (' + files.length.toString() + ')',
-                  ),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog, false),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialog, true),
-              child: const Text('Gửi'),
-            ),
-          ],
+    if (busy) return;
+    setState(() => busy = true);
+    final devices = <Map<String, dynamic>>[];
+    String? deviceNotice;
+    try {
+      if (resolved && ticket['room_id'] != null) {
+        try {
+          final catalog = asMap(await app.api.get('/knowledge', query: {
+            'room_id': ticket['room_id'],
+          }));
+          devices.addAll(asRows(asMap(catalog['data'])['devices']).where(
+            (device) => device['category_id']?.toString() == ticket['category_id']?.toString(),
+          ));
+        } catch (_) {
+          deviceNotice = 'Chưa tải được danh sách thiết bị. Bạn vẫn có thể gửi kết quả; thiết bị được bổ sung trên web.';
+        }
+      }
+      if (!mounted) return;
+      setState(() => busy = false);
+      final input = await showDialog<TicketProgressInput>(
+        context: context,
+        builder: (_) => TicketProgressDialog(
+          resolved: resolved,
+          devices: devices,
+          equipmentId: ticket['equipment_id']?.toString(),
+          deviceNotice: deviceNotice,
         ),
-      ),
-    );
-    if (ok != true) return;
-    if (note.text.trim().isEmpty) {
-      toast(context, 'Nhập ghi chú tiến độ trước khi lưu.');
-      return;
+      );
+      if (input == null || !mounted) return;
+      await act(() => app.api.upload(
+        '/staff/tickets/$id/status',
+        fields: input.fields,
+        files: {'attachments[]': input.photos},
+      ));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-    if (resolved && files.isEmpty) {
-      toast(context, 'Thêm ít nhất một ảnh sau sửa chữa.');
-      return;
-    }
-    await act(
-      () => app.api.upload(
-        '/staff/tickets/' + id.toString() + '/status',
-        fields: {
-          'status': resolved ? 'resolved' : 'in_progress',
-          'note': note.text.trim(),
-        },
-        files: {'attachments[]': files},
-      ),
-    );
   }
 
   Future<void> assign() async {
@@ -5863,6 +6204,13 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     onPressed: busy ? null : editReport,
                     icon: const Icon(Icons.edit_outlined),
                     label: const Text('Sửa phiếu'),
+                  ),
+                if ((ticket['evidence_purged_at']?.toString() ?? '').isNotEmpty)
+                  const Card(
+                    child: ListTile(
+                      leading: Icon(Icons.auto_delete_outlined),
+                      title: Text("Một số ảnh minh chứng đã hết thời hạn lưu trữ và được xóa. Phiếu và lịch sử xử lý vẫn được giữ."),
+                    ),
                   ),
                 if (attachments.isNotEmpty) ...[
                   Card(
@@ -9368,6 +9716,33 @@ class _AdminListState extends State<_AdminList> {
     }
   }
 
+  Future<void> deleteManager(Map<String, dynamic> row) async {
+    final state = AppScope.stateOf(context);
+    if (row['can_delete_manager'] != true || row['id'].toString() == '1' ||
+        row['id'].toString() == state.user?['id']?.toString()) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Xóa tài khoản quản lý?'),
+        content: Text('Xóa tài khoản ' + (row['name']?.toString() ?? '') +
+          '? Tài khoản sẽ mất quyền đăng nhập. Lịch sử phiếu vẫn được giữ.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Xóa tài khoản')),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    try {
+      await state.api.delete('/admin/team/' + row['id'].toString());
+      if (!mounted) return;
+      await load();
+      if (mounted) toast(context, 'Đã xóa tài khoản quản lý.');
+    } catch (error) {
+      if (mounted) toast(context, readableError(error));
+    }
+  }
+
   Future<void> editManagerRoles(Map<String, dynamic> row) async {
     try {
       final state = AppScope.stateOf(context);
@@ -9394,7 +9769,9 @@ class _AdminListState extends State<_AdminList> {
                     CheckboxListTile(
                       value: selected.contains(role['id'].toString()),
                       title: Text(role['name']?.toString() ?? ''),
-                      subtitle: Text('${asRows(role['permissions']).length} quyền'),
+                      subtitle: Text(asRows(role['permissions']).any((permission) => permission['slug'] == 'access.manage')
+                          ? 'Toàn quyền mọi cơ sở, kể cả cơ sở mới'
+                          : '${asRows(role['permissions']).length} quyền'),
                       controlAffinity: ListTileControlAffinity.leading,
                       onChanged: (checked) => update(() {
                         if (checked == true) {
@@ -9580,9 +9957,10 @@ class _AdminListState extends State<_AdminList> {
                             ),
                             trailing: (row['role'] == 'admin' &&
                                     (row['id']?.toString() == '1' ||
-                                        row['is_system_admin'] == true ||
+                                        (row['is_system_admin'] == true && AppScope.stateOf(context).user?['is_system_admin'] != true) ||
+                                        row['id']?.toString() == AppScope.stateOf(context).user?['id']?.toString() ||
                                         (!AppScope.stateOf(context).canAccessPermission('manager.status') &&
-                                            row['can_assign_roles'] != true))) ||
+                                            row['can_assign_roles'] != true && row['can_delete_manager'] != true))) ||
                                     (row['role'] == 'staff' &&
                                         !AppScope.stateOf(context).canAccessPermission('staff.edit') &&
                                         !AppScope.stateOf(context).canAccessPermission('staff.status') &&
@@ -9593,8 +9971,11 @@ class _AdminListState extends State<_AdminList> {
                                 if (value == 'edit') editStaff(row);
                                 if (value == 'roles') editManagerRoles(row);
                                 if (value == 'status') toggleUser(row);
+                                if (value == 'delete_manager') deleteManager(row);
                               },
                               itemBuilder: (_) => [
+                                if (row['can_delete_manager'] == true && AppScope.stateOf(context).canAccessPermission('manager.delete'))
+                                  const PopupMenuItem(value: 'delete_manager', child: Text('Xóa quản lý')),
                                 if (row['role'] == 'staff' &&
                                     AppScope.stateOf(context).canAccessPermission('staff.edit'))
                                   const PopupMenuItem(
@@ -9609,7 +9990,7 @@ class _AdminListState extends State<_AdminList> {
                                 if (((row['role'] == 'staff' && AppScope.stateOf(context).canAccessPermission('staff.status')) ||
                                      (row['role'] == 'admin' && AppScope.stateOf(context).canAccessPermission('manager.status'))) &&
                                     row['id']?.toString() != '1' &&
-                                    row['is_system_admin'] != true &&
+                                    (row['is_system_admin'] != true || AppScope.stateOf(context).user?['is_system_admin'] == true) &&
                                     row['id']?.toString() != AppScope.stateOf(context).user?['id']?.toString())
                                   PopupMenuItem(
                                   value: 'status',

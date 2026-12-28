@@ -28,8 +28,8 @@ class VoiceActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val url = Uri.parse(intent.getStringExtra(URL).orEmpty())
-        val cookie = intent.getStringExtra(COOKIE)
-        if (cookie.isNullOrBlank() || !isSupported(url)) {
+        val cookies = intent.getStringArrayListExtra(COOKIES)
+        if (cookies.isNullOrEmpty() || cookies.any { it.isBlank() } || !isSupported(url)) {
             finish()
             return
         }
@@ -103,6 +103,7 @@ class VoiceActivity : Activity() {
                 } catch (_: ActivityNotFoundException) {
                     fileSelection = null
                     callback.onReceiveValue(null)
+                    webView.evaluateJavascript("window.dispatchEvent(new Event('helpdesk:voice-image-picker-closed'))", null)
                 }
                 return true
             }
@@ -121,13 +122,21 @@ class VoiceActivity : Activity() {
             addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
         })
         val cookieManager = CookieManager.getInstance()
-        cookieManager.setCookie(url.toString(), cookie) { accepted ->
-            if (webView !== view || isFinishing) return@setCookie
-            if (accepted) {
-                view.loadUrl(url.toString())
-            } else {
-                Toast.makeText(this, "Không mở được phiên trợ lý AI.", Toast.LENGTH_LONG).show()
-                finish()
+        var pendingCookies = cookies.size
+        var allAccepted = true
+        cookies.forEach { cookie ->
+            cookieManager.setCookie(url.toString(), cookie) { accepted ->
+                if (webView !== view || isFinishing) return@setCookie
+                allAccepted = allAccepted && accepted
+                pendingCookies--
+                if (pendingCookies == 0) {
+                    if (allAccepted) {
+                        view.loadUrl(url.toString())
+                    } else {
+                        Toast.makeText(this, "Không mở được phiên trợ lý AI.", Toast.LENGTH_LONG).show()
+                        finish()
+                    }
+                }
             }
         }
     }
@@ -153,11 +162,14 @@ class VoiceActivity : Activity() {
         if (requestCode == FILE_PICKER) {
             fileSelection?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
             fileSelection = null
+            webView?.evaluateJavascript("window.dispatchEvent(new Event('helpdesk:voice-image-picker-closed'))", null)
         }
     }
 
     override fun onStop() {
-        webView?.evaluateJavascript(
+        // The image picker covers this Activity. Keep that explicit call open;
+        // its web page pauses outgoing mic frames until the picker returns.
+        if (fileSelection == null) webView?.evaluateJavascript(
             "if(document.getElementById('voice-call')?.hidden===false)document.getElementById('voice-end')?.click()",
             null,
         )
@@ -177,7 +189,7 @@ class VoiceActivity : Activity() {
 
     companion object {
         const val URL = "helpdesk_voice_url"
-        const val COOKIE = "helpdesk_voice_cookie"
+        const val COOKIES = "helpdesk_voice_cookies"
         const val DRAFT = "helpdesk_report_draft"
         private const val MICROPHONE = 1
         private const val FILE_PICKER = 2

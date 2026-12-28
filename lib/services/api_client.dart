@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
@@ -25,9 +26,11 @@ class ApiClient {
   static const _tokenKey = 'access_token';
   static const _appearanceKey = 'appearance_mode';
   static const _campusKey = 'selected_campus_id';
-  static const _buildTimeBaseUrl =
-      String.fromEnvironment('HELPDESK_API_BASE_URL');
-  static const defaultBaseUrl = 'https://helpdesk.io.vn/api';
+  static const _buildTimeBaseUrl = String.fromEnvironment(
+    'HELPDESK_API_BASE_URL',
+  );
+  static const productionBaseUrl = 'https://helpdesk.io.vn/api';
+  static const defaultBaseUrl = productionBaseUrl;
 
   String _baseUrl = defaultBaseUrl;
   String? _token;
@@ -41,22 +44,20 @@ class ApiClient {
   Future<void> initialize() async {
     final savedBaseUrl = await _storage.read(key: _baseKey);
     final buildTimeBaseUrl = _buildTimeBaseUrl.trim();
-    if (buildTimeBaseUrl.isNotEmpty) {
-      _baseUrl = _normalize(buildTimeBaseUrl);
-    } else {
-      final configuredBaseUrl = _normalize(savedBaseUrl ?? defaultBaseUrl);
-      final configuredHost = Uri.tryParse(configuredBaseUrl)?.host.toLowerCase();
-      if (configuredHost == 'localhost' ||
-          configuredHost == '127.0.0.1' ||
-          configuredHost == '10.0.2.2') {
-        _baseUrl = defaultBaseUrl;
-        await _storage.write(key: _baseKey, value: defaultBaseUrl);
-      } else {
-        _baseUrl = configuredBaseUrl;
-      }
+    // Saved URLs identify the previous server for credential migration only.
+    // Development requires an explicit --dart-define; ordinary builds use HTTPS.
+    _baseUrl = _normalize(
+      buildTimeBaseUrl.isNotEmpty ? buildTimeBaseUrl : defaultBaseUrl,
+    );
+    final previousBaseUrl = _normalize(savedBaseUrl ?? productionBaseUrl);
+    if (previousBaseUrl != _baseUrl) {
+      await _storage.delete(key: _tokenKey);
+      await _storage.delete(key: _campusKey);
     }
+    await _storage.write(key: _baseKey, value: _baseUrl);
     _token = await _storage.read(key: _tokenKey);
     _campusId = await _storage.read(key: _campusKey);
+    if (kDebugMode) debugPrint('Helpdesk API: $_baseUrl');
   }
 
   Future<void> setCampusId(String? campusId) async {
@@ -140,7 +141,7 @@ class ApiClient {
     final candidate = Uri.tryParse(raw);
     if (candidate != null && candidate.hasScheme) return resolveServerUrl(raw);
     if (raw.startsWith('/storage/')) return resolveServerUrl(raw);
-    return resolveServerUrl('/storage/' + raw.replaceFirst(RegExp(r'^/+'), ''));
+    return resolveServerUrl('/storage/${raw.replaceFirst(RegExp(r'^/+'), '')}');
   }
 
   Uri _uri(String path, [Map<String, dynamic>? query]) {
@@ -149,7 +150,8 @@ class ApiClient {
     final parameters = <String, String>{
       ...?query?.map((key, value) => MapEntry(key, value.toString())),
     };
-    final isAdminCampusList = cleanPath == 'admin/campuses' ||
+    final isAdminCampusList =
+        cleanPath == 'admin/campuses' ||
         cleanPath.startsWith('admin/campuses/');
     if (_campusId != null &&
         !isAdminCampusList &&
@@ -170,7 +172,7 @@ class ApiClient {
     if (_token != null && _token!.isNotEmpty) 'Authorization': 'Bearer $_token',
   };
 
-  Future<String> openVoiceSession() async {
+  Future<List<String>> openVoiceSession() async {
     final endpoint = Uri.parse(resolveServerUrl('/mobile/voice-session'));
     final local = const {'localhost', '127.0.0.1'}.contains(endpoint.host);
     if (endpoint.scheme != 'https' && !(local && endpoint.scheme == 'http')) {
@@ -185,15 +187,21 @@ class ApiClient {
       final response = await http.Response.fromStream(
         await client.send(request),
       ).timeout(const Duration(seconds: 15));
-      if (response.statusCode != 204) {
-        _decode(response);
-        throw ApiException('Máy chủ chưa hỗ trợ mở phiên trợ lý AI.');
+      if (kDebugMode) {
+        debugPrint('Helpdesk Voice: $endpoint -> ${response.statusCode}');
       }
-      final cookie = response.headers['set-cookie'];
-      if (cookie == null || cookie.isEmpty) {
+      if (response.statusCode != 204) {
+        await _decode(response);
+        throw ApiException(
+          'Máy chủ trả kết quả mở phiên trợ lý AI không hợp lệ.',
+          statusCode: response.statusCode,
+        );
+      }
+      final cookies = response.headersSplitValues['set-cookie'] ?? <String>[];
+      if (cookies.isEmpty) {
         throw ApiException('Máy chủ chưa cấp phiên trợ lý AI.');
       }
-      return cookie;
+      return List.unmodifiable(cookies);
     } finally {
       client.close();
     }
@@ -325,8 +333,7 @@ class ApiClient {
     if (normalized.contains('csrf token mismatch')) {
       return 'Phiên làm việc đã hết hạn. Vui lòng tải lại trang rồi thử lại.';
     }
-    if (normalized == 'unauthenticated.' ||
-        normalized == 'unauthenticated') {
+    if (normalized == 'unauthenticated.' || normalized == 'unauthenticated') {
       return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
     }
     if (normalized == 'this action is unauthorized.') {
@@ -335,8 +342,7 @@ class ApiClient {
     if (normalized == 'the given data was invalid.') {
       return 'Dữ liệu gửi lên chưa hợp lệ. Vui lòng kiểm tra lại.';
     }
-    if (normalized == 'server error' ||
-        normalized == 'internal server error') {
+    if (normalized == 'server error' || normalized == 'internal server error') {
       return 'Máy chủ đang gặp sự cố. Vui lòng thử lại sau.';
     }
 

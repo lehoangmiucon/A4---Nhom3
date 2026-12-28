@@ -51,8 +51,8 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 val url = call.argument<String>("url")
-                val cookie = call.argument<String>("cookie")
-                if (url == null || cookie.isNullOrBlank() || !VoiceActivity.isSupported(Uri.parse(url))) {
+                val cookies = call.argument<List<String>>("cookies")
+                if (url == null || cookies.isNullOrEmpty() || cookies.any { it.isBlank() } || !VoiceActivity.isSupported(Uri.parse(url))) {
                     result.error("VOICE_URL", "Không mở được phiên trợ lý AI.", null)
                     return@setMethodCallHandler
                 }
@@ -63,7 +63,7 @@ class MainActivity : FlutterActivity() {
                 voiceResult = result
                 startActivityForResult(Intent(this, VoiceActivity::class.java)
                     .putExtra(VoiceActivity.URL, url)
-                    .putExtra(VoiceActivity.COOKIE, cookie), VOICE_REQUEST)
+                    .putStringArrayListExtra(VoiceActivity.COOKIES, ArrayList(cookies)), VOICE_REQUEST)
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SOUND_CHANNEL)
             .setMethodCallHandler { call, result ->
