@@ -7,5 +7,5 @@
         <p class="helpdesk-app-download__desktop-note">Windows cần trình giả lập Android để chạy APK.</p>
         <p class="helpdesk-app-download__mobile-note">Cài app Android để theo dõi phiếu tiện hơn.</p>
     </div>
-    <a class="helpdesk-app-download__button" href="https://drive.google.com/file/d/1JB9aebuV5QcXyjwettpeCv7Ce7lROnNO/view?usp=sharing" target="_blank" rel="noopener noreferrer" aria-label="Mở Google Drive để tải ứng dụng Helpdesk cho Android">Tải app Android <span aria-hidden="true">↗</span></a>
+    <a class="helpdesk-app-download__button" href="https://drive.google.com/file/d/1uaengeFkLxtGD0a2CheO1nW7NU0qHIdg/view?usp=sharing" target="_blank" rel="noopener noreferrer" aria-label="Mở Google Drive để tải ứng dụng Helpdesk cho Android">Tải app Android <span aria-hidden="true">↗</span></a>
 </section>
