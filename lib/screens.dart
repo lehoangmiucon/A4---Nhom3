@@ -4317,6 +4317,8 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
 
   static const unknownFloor = 'unknown';
 
+  bool get requiresEvidence => (AppScope.current?.role ?? 'student') == 'student';
+
   String get aiSummary => widget.draft['ai_summary']?.toString().trim() ?? '';
 
   bool get hasMatchingAiSummary {
@@ -4557,6 +4559,10 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
       setState(
         () => currentStep = selectedRoom == null || categoryId == null ? 0 : 1,
       );
+      return;
+    }
+    if (requiresEvidence && photos.isEmpty) {
+      toast(context, 'Vui lòng thêm ít nhất 1 ảnh minh chứng trước khi gửi sự cố.');
       return;
     }
     FocusScope.of(context).unfocus();
@@ -5022,7 +5028,7 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
         const SizedBox(height: 10),
         sectionCard(
           icon: Icons.photo_library_outlined,
-          title: 'Ảnh minh chứng',
+          title: requiresEvidence ? 'Ảnh minh chứng *' : 'Ảnh minh chứng',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -5030,7 +5036,9 @@ class _TicketCreatePageState extends State<TicketCreatePage> {
                 children: [
                   Expanded(
                     child: Text(
-                      '${photos.length}/5 ảnh',
+                      requiresEvidence
+                          ? '${photos.length}/5 ảnh · Bắt buộc ít nhất 1 ảnh'
+                          : '${photos.length}/5 ảnh',
                       style: TextStyle(
                         color: colors.onSurfaceVariant,
                         fontSize: 12,

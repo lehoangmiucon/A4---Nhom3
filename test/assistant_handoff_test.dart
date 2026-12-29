@@ -2,11 +2,13 @@ import 'package:apphelpdesk/screens.dart';
 import 'package:apphelpdesk/services/api_client.dart';
 import 'package:apphelpdesk/services/app_state.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 
 class _Api extends ApiClient {
   Map<String, String>? sent;
+  List<XFile> uploadedPhotos = [];
   final searches = <String>[];
 
   @override
@@ -78,13 +80,88 @@ class _Api extends ApiClient {
     String method = 'POST',
   }) async {
     sent = fields;
+    uploadedPhotos = List.of(files['attachments[]'] ?? <XFile>[]);
     return {
       'data': {'ticket_number': 'HD-123'},
     };
   }
 }
 
+Future<void> _addEvidence(WidgetTester tester) async {
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  const legacy = MethodChannel('plugins.flutter.io/image_picker');
+  const pigeon =
+      'dev.flutter.pigeon.image_picker_android.ImagePickerApi.pickImages';
+  messenger.setMockMethodCallHandler(
+    legacy,
+    (_) async => ['/fake/evidence.png'],
+  );
+  messenger.setMockMessageHandler(
+    pigeon,
+    (_) async => const StandardMessageCodec().encodeMessage([
+      ['/fake/evidence.png'],
+    ]),
+  );
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(legacy, null);
+    messenger.setMockMessageHandler(pigeon, null);
+  });
+  final add = find.widgetWithText(OutlinedButton, 'Thêm ảnh');
+  await tester.ensureVisible(add);
+  await tester.tap(add);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Chọn từ thư viện'));
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'student cannot submit a complete draft without report evidence',
+    (tester) async {
+      final api = _Api();
+      AppScope.current = AppState(api)..user = {'id': 7, 'role': 'student'};
+      addTearDown(() => AppScope.current = null);
+      tester.view.physicalSize = const Size(440, 960);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TicketCreatePage(
+            api: api,
+            draft: {
+              'room_id': 7,
+              'category_id': 3,
+              'title': 'Máy chiếu mất hình',
+              'description': 'Đã bật nguồn nhưng chưa có hình.',
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tiếp tục'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Gửi phiếu'));
+      await tester.pumpAndSettle();
+      expect(api.sent, isNull);
+      expect(
+        find.text(
+          'Vui lòng thêm ít nhất 1 ảnh minh chứng trước khi gửi sự cố.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      await _addEvidence(tester);
+      final send = find.widgetWithText(FilledButton, 'Gửi phiếu');
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(api.sent?['title'], 'Máy chiếu mất hình');
+      expect(api.uploadedPhotos, hasLength(1));
+    },
+  );
   testWidgets(
     'knowledge draft submits its device with the matching room and category',
     (tester) async {
@@ -110,6 +187,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tiếp tục'));
       await tester.pumpAndSettle();
+      await _addEvidence(tester);
+      await tester.ensureVisible(
+        find.widgetWithText(FilledButton, 'Gửi phiếu'),
+      );
       await tester.tap(find.widgetWithText(FilledButton, 'Gửi phiếu'));
       await tester.pumpAndSettle();
       expect(api.sent?['room_id'], '7');
@@ -151,6 +232,10 @@ void main() {
       expect(find.text('Gửi kèm cho kỹ thuật viên'), findsOneWidget);
       await tester.tap(find.text('Tiếp tục'));
       await tester.pumpAndSettle();
+      await _addEvidence(tester);
+      await tester.ensureVisible(
+        find.widgetWithText(FilledButton, 'Gửi phiếu'),
+      );
       await tester.tap(find.widgetWithText(FilledButton, 'Gửi phiếu'));
       await tester.pumpAndSettle();
       expect(api.sent?['voice_session'], 'session-test');
@@ -177,8 +262,18 @@ void main() {
       await tester.tap(find.text('Xem phiếu HD-123'));
       await tester.pumpAndSettle();
       expect(find.text('AI tổng hợp'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text("Một số ảnh minh chứng đã hết thời hạn lưu trữ và được xóa. Phiếu và lịch sử xử lý vẫn được giữ."), 250);
-      expect(find.text("Một số ảnh minh chứng đã hết thời hạn lưu trữ và được xóa. Phiếu và lịch sử xử lý vẫn được giữ."), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text(
+          "Một số ảnh minh chứng đã hết thời hạn lưu trữ và được xóa. Phiếu và lịch sử xử lý vẫn được giữ.",
+        ),
+        250,
+      );
+      expect(
+        find.text(
+          "Một số ảnh minh chứng đã hết thời hạn lưu trữ và được xóa. Phiếu và lịch sử xử lý vẫn được giữ.",
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Đồng hồ đo điện'), findsOneWidget);
       await tester.tap(find.text('Xem báo cáo gốc'));
       await tester.pumpAndSettle();

@@ -32,7 +32,9 @@ adb -s emulator-5554 install -r build/app/outputs/flutter-apk/app-debug.apk
 
 Để chạy trên điện thoại thật hoặc phát hành, dùng HTTPS và backend có các route AI/Voice tương ứng; không dùng URL `localhost` của emulator.
 
-## Bản tải Android 1.0.7+8 — 27/12/2026
+## Bản Android 1.0.8+9 — 29/12/2026
+
+Cập nhật source 1.0.8+9 (29/12/2026): sinh viên phải thêm ít nhất một ảnh minh chứng trước khi gửi phiếu; form giữ nguyên nội dung khi thiếu ảnh. Quy tắc bắt buộc ảnh cũng được kiểm tra ở API. Full Flutter 70 kiểm thử đạt. Thay đổi native/Flutter cần build và cài APK mới; file Drive 1.0.7+8 trước đó không tự được thay thế khi push source.
 
 APK chia sẻ: `build/app/outputs/flutter-apk/app-release.apk`. Build production bằng:
 
@@ -42,7 +44,7 @@ flutter build apk --release --no-pub --dart-define=HELPDESK_API_BASE_URL=https:/
 
 Bản này đã rà với web: thêm các trường cách khắc phục/kết quả kiểm tra và chọn thiết bị khi KTV hoàn tất phiếu; thêm xác nhận phòng/cơ sở, đóng/hủy phiên AI, ghi nhận rõ bước đã giúp khắc phục và mở nháp báo sự cố. Giữ nội dung đang soạn khi bấm thao tác nhanh. AI voice kèm ảnh, kho tri thức, quyền quản lý, phạm vi cơ sở và các chức năng cũ vẫn dùng chung API production. Soạn/duyệt hướng dẫn và định nghĩa bộ quyền chi tiết thực hiện trên web; app gán các vai trò backend cho phép.
 
-QA bổ sung sửa lỗi rời chat khi mất mạng, giao diện bàn phím/màn hình ngang, báo lỗi xác thực voice và chuyển riêng từng Set-Cookie sang WebView. Toàn bộ 69 kiểm thử Flutter đạt; toàn app analyzer có 0 lỗi biên dịch, còn 10 cảnh báo và 141 gợi ý style. APK được kiểm tra version/chữ ký, không bật debuggable; instrumentation Android thật với cookie giả xác nhận giữ đủ cookie đăng nhập sau sửa. Chưa UAT cuộc gọi Gemini/mic, thư viện ảnh hoặc push thật trên thiết bị. CI/CD Laravel không tự cập nhật APK đã cài; native/Flutter thay đổi cần cài bản APK mới.
+QA trước đó đã sửa lỗi rời chat khi mất mạng, giao diện bàn phím/màn hình ngang, báo lỗi xác thực voice và chuyển riêng từng Set-Cookie sang WebView. Bộ kiểm thử mới nhất có 70 ca Flutter đạt; lần analyzer toàn app trước đó có 0 lỗi biên dịch, còn 10 cảnh báo và 141 gợi ý style. APK 1.0.7+8 đã được kiểm tra version/chữ ký, không bật debuggable; instrumentation Android thật với cookie giả xác nhận giữ đủ cookie đăng nhập sau sửa. Chưa UAT cuộc gọi Gemini/mic, thư viện ảnh hoặc push thật trên thiết bị. CI/CD Laravel không tự cập nhật APK đã cài; native/Flutter thay đổi cần cài bản APK mới.
 
 ## Chức năng
 
