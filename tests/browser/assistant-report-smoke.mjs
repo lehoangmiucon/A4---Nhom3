@@ -65,6 +65,9 @@ function simulate(scenario) {
             const trigger = category.nextElementSibling;
             const submit = document.querySelector('.report-submit');
             const preview = get('incident-preview');
+            const evidence = new DataTransfer();
+            evidence.items.add(new File(['browser fixture'], 'evidence.png', {type: 'image/png'}));
+            get('attachment').files = evidence.files;
             const change = () => {
                 trigger.click();
                 [...category.parentElement.querySelectorAll('[role=option]')].find(x => x.textContent.includes('Máy tính')).click();

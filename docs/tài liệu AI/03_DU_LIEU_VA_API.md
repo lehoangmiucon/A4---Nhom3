@@ -1,5 +1,11 @@
 # 03 — Dữ liệu và hợp đồng API
 
+## STUDENT-REPORT-EVIDENCE-01 — ảnh bắt buộc khi sinh viên gửi phiếu (29/12/2026)
+
+CURRENT_CODE local: POST `/api/tickets` của student bắt buộc có địa điểm hợp lệ, danh mục, tiêu đề, mô tả và multipart `attachments[]` chứa 1–5 ảnh hợp lệ, mỗi ảnh ≤5 MB. Backend kiểm tra cả dữ liệu ảnh thực, không chỉ tên tệp; trả 422 khi thiếu/không hợp lệ trước tạo phiếu/lịch sử/thông báo. Vai trò lấy từ người đăng nhập, không từ payload. Teacher/staff/admin giữ chính sách ảnh tùy chọn. Trường liên hệ, ưu tiên và tóm tắt AI vẫn theo contract hiện hành. Form web và Flutter chỉ dẫn rõ ảnh bắt buộc, giữ draft khi thiếu ảnh.
+
+Đường `/support-conversations` và `/support-sessions/{id}/escalations` cũ chỉ nhận văn bản: yêu cầu bàn giao của student trả snapshot hội thoại cùng lời yêu cầu mở form Gửi sự cố để thêm ảnh, không tạo ticket/report, không thông báo; receipt giữ retry idempotent. Đường chat/voice hiện tại vẫn mở nháp để người báo kiểm tra, bổ sung ảnh và gửi qua POST `/api/tickets`; ảnh chat/voice không tự được tính là ảnh minh chứng phiếu. Không đổi schema hoặc key/env; chưa DEPLOYED cho đến khi có kiểm chứng production. Chi tiết payload ở [mobile-api](../mobile-api.md).
+
 ## 1. Trạng thái hợp đồng
 
 Phân biệt ba mức: CURRENT_CODE (đã có mã và test); TARGET (thiết kế chưa triển khai); DEPLOYED (phải có bằng chứng môi trường). Không có endpoint nào được coi DEPLOYED chỉ vì có route trong workspace.

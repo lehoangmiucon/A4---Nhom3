@@ -44,19 +44,6 @@
             <article class="role-stat stat-green"><span>Đã hoàn thành</span><strong>{{ ($ticketCounts['resolved'] ?? 0) + ($ticketCounts['closed'] ?? 0) }}</strong><small>Đã xử lý xong</small></article>
         </section>
 
-                <section class="student-report-options" id="student-report-options" aria-labelledby="student-report-heading">
-            <span class="student-report-heading-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zm4 0h2v6h-2zm-4 4h2v2h-2zM7 7h.01M17 7h.01M7 17h.01"/></svg>
-            </span>
-            <div class="student-report-copy">
-                <span class="role-kicker">GỬI BÁO CÁO</span>
-                <h2 id="student-report-heading">Tạo báo cáo sự cố</h2>
-                <p>Quét mã QR tại phòng để điền vị trí tự động. Nếu chưa quét mã, mở biểu mẫu và chọn tòa nhà, phòng trong danh sách.</p>
-                <small>Hai cách đều dùng chung một biểu mẫu.</small>
-            </div>
-            <a class="role-button student-report-cta" href="{{ url('/customer/portal') }}">Tạo báo cáo <span aria-hidden="true">→</span></a>
-        </section>
-
         <section class="role-card student-recent-card">
             <div class="student-section-heading">
                 <div><span class="role-kicker">THEO DÕI TIẾN ĐỘ</span><h2>Phiếu sự cố gần đây</h2></div>
@@ -77,7 +64,7 @@
                             <td><a class="student-view-link" href="ticket-detail?ticket={{ $ticket->id }}">Chi tiết <span aria-hidden="true">→</span></a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6"><div class="student-empty"><strong>Bạn chưa gửi phiếu sự cố nào</strong><span>Khi gặp vấn đề tại phòng học, hãy tạo báo cáo để đội kỹ thuật hỗ trợ.</span><a href="{{ url('/customer/portal') }}">Tạo phiếu đầu tiên</a></div></td></tr>
+                        <tr><td colspan="6"><div class="student-empty"><strong>Bạn chưa gửi phiếu sự cố nào</strong><span>Khi cần hỗ trợ, bấm “Báo sự cố mới” ở phía trên để gửi phiếu.</span></div></td></tr>
                     @endforelse
                     </tbody>
                 </table>

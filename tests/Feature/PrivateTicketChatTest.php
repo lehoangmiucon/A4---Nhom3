@@ -9,7 +9,9 @@ use App\Models\Conversation;
 use App\Models\Ticket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -84,6 +86,7 @@ class PrivateTicketChatTest extends TestCase
 
     public function test_assigning_the_ticket_opens_a_private_chat_for_the_reporter_and_technician(): void
     {
+        Storage::fake('public');
         Notification::fake();
         $campus = Campus::firstOrFail();
         $building = Building::create(['campus_id' => $campus->id, 'code' => 'CHAT', 'name' => 'Tòa An']);
@@ -109,6 +112,7 @@ class PrivateTicketChatTest extends TestCase
         $ticketId = $this->postJson('/api/tickets', [
             'room_id' => $room->id, 'room_code' => $room->code, 'category_id' => $category->id,
             'title' => 'Máy chiếu không lên hình', 'description' => 'Cần kiểm tra máy chiếu',
+            'attachments' => [UploadedFile::fake()->image('incident.png')],
         ])->assertCreated()->json('data.id');
         $ticket = Ticket::findOrFail($ticketId);
         $this->getJson('/api/chat/conversations')->assertOk()->assertJsonCount(0, 'data');
