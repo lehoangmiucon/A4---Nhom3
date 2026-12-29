@@ -9,11 +9,18 @@ use App\Models\TicketAttachment;
 use App\Models\TicketLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 class TicketCreationService
 {
     public function create(User $actor, Room $room, Category $category, array $data, array $attachments = [], bool $deduplicate = true): array
     {
+        if ($actor->role === 'student') {
+            Validator::make(['attachments' => $attachments], [
+                'attachments' => ['required', 'array', 'min:1', 'max:5'],
+                'attachments.*' => ['required', 'image', 'dimensions:min_width=1,min_height=1', 'max:5120'],
+            ], ['attachments.required' => 'Vui lòng thêm ít nhất 1 ảnh minh chứng trước khi gửi sự cố.'])->validate();
+        }
         return DB::transaction(function () use ($actor, $data, $room, $category, $attachments, $deduplicate) {
             Room::query()->whereKey($room->id)->lockForUpdate()->firstOrFail();
             $existingTicket = $deduplicate && in_array($actor->role, ['student', 'teacher'], true) ? Ticket::query()

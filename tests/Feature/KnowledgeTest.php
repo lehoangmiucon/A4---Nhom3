@@ -514,7 +514,8 @@ class KnowledgeTest extends TestCase
         $this->assertDatabaseCount('tickets', 1);
         Sanctum::actingAs($this->student);
         $fields = ['title' => $guide->title, 'description' => 'Đã thử nút Source', 'room_id' => $this->room->id,
-            'room_code' => $this->room->code, 'category_id' => $this->device->category_id, 'equipment_id' => $this->device->id];
+            'room_code' => $this->room->code, 'category_id' => $this->device->category_id, 'equipment_id' => $this->device->id,
+            'attachments' => [UploadedFile::fake()->image('incident.png')]];
         $this->postJson('/api/tickets', ['equipment_id' => 8888] + $fields)->assertUnprocessable();
         $this->postJson('/api/tickets', $fields)->assertSuccessful();
         $this->assertDatabaseHas('tickets', ['equipment_id' => $this->device->id, 'reporter_id' => $this->student->id]);

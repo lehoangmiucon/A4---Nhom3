@@ -185,8 +185,13 @@ class SupportConversationService
                 if ($locked->status === 'completed') {
                     return ['status' => $locked->response_status, 'data' => $locked->response_data];
                 }
-                $report = app(ConversationReportService::class)->create($session, $actor);
-                if ($report) {
+                // Legacy text-only handoff cannot supply student report evidence.
+                $report = $actor->role === 'student' ? null : app(ConversationReportService::class)->create($session, $actor);
+                if ($actor->role === 'student') {
+                    $reply = 'Chưa gửi phiếu. Vui lòng mở biểu mẫu Gửi sự cố, kiểm tra đầy đủ thông tin và thêm ít nhất 1 ảnh minh chứng. Nội dung cuộc trò chuyện vẫn được lưu.';
+                    $session->fill(['status' => 'collecting', 'report_requested' => false]);
+                    $status = 200;
+                } elseif ($report) {
                     $number = Ticket::findOrFail($report->ticket_id)->ticket_number;
                     $reply = "Đã gửi báo cáo $number. Phiếu đang chờ quản lý tiếp nhận. Bạn không cần điền lại form.";
                     $status = 201;

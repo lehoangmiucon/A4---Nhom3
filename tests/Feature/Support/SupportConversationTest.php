@@ -94,21 +94,27 @@ class SupportConversationTest extends TestCase
         $this->getJson("/api/support-sessions/$id/messages")->assertOk()->assertJsonCount(6, 'data');
     }
 
-    public function test_report_works_without_ai_and_does_not_repeat_on_retry_or_new_key(): void
+    public static function handoffPhotoPolicies(): array
+    {
+        return [['student', 200, 0], ['teacher', 201, 1]];
+    }
+
+    #[DataProvider('handoffPhotoPolicies')]
+    public function test_report_works_without_ai_and_does_not_repeat_on_retry_or_new_key(string $role, int $status, int $count): void
     {
         config(['services.openai.key' => null]);
         Http::fake();
         $context = $this->context();
         $admin = $this->actor('admin');
-        $this->actingAs($this->actor('student'));
+        $this->actingAs($this->actor($role));
         $id = $this->start($context)->assertCreated()->json('data.session.id');
         $key = (string) Str::uuid();
-        $first = $this->send($id, ['content' => 'Gửi báo cáo giúp tôi'], $key)->assertCreated();
-        $this->send($id, ['content' => 'Gửi báo cáo giúp tôi'], $key)->assertCreated()->assertJsonPath('data.report.id', $first->json('data.report.id'));
+        $first = $this->send($id, ['content' => 'Gửi báo cáo giúp tôi'], $key)->assertStatus($status);
+        $this->send($id, ['content' => 'Gửi báo cáo giúp tôi'], $key)->assertStatus($status)->assertJsonPath('data.report', $first->json('data.report'));
         $this->send($id, ['content' => 'Gửi báo cáo giúp tôi'])->assertOk();
-        $this->assertDatabaseCount('tickets', 1);
-        $this->assertDatabaseCount('support_reports', 1);
-        $this->assertSame(1, $admin->notifications()->count());
+        $this->assertDatabaseCount('tickets', $count);
+        $this->assertDatabaseCount('support_reports', $count);
+        $this->assertSame($count, $admin->notifications()->count());
         Http::assertNothingSent();
     }
 

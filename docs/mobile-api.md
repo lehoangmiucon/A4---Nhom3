@@ -83,7 +83,7 @@ Lịch tuần/tháng lấy qua endpoint lịch với from, to.
 | PATCH / POST | /tickets/{id} | Người báo sửa phiếu còn trạng thái new |
 | GET | /tickets/{id}/logs | Lịch sử xử lý |
 
-Tạo phiếu: room_code, category_id, title, description; tùy chọn room_id, building_code, phone, priority, attachments[].
+Tạo phiếu: room_code, category_id, title, description; tùy chọn room_id, building_code, phone, priority. Với tài khoản sinh viên, attachments[] bắt buộc chứa 1–5 ảnh minh chứng thực sự hợp lệ, mỗi ảnh tối đa 5 MB; thiếu/rỗng/null, tệp giả ảnh hoặc vượt giới hạn trả 422 trước khi tạo phiếu/lịch sử/thông báo. Vai trò do backend lấy từ tài khoản đăng nhập. Ảnh vẫn tùy chọn với teacher/staff/admin. Web và form Flutter báo thiếu ảnh, giữ nội dung để bổ sung. Không tự dùng ảnh chat/voice thay ảnh phiếu. Đường AI cũ chỉ nhận văn bản yêu cầu sinh viên mở form và thêm ảnh, giữ hội thoại/receipt, chưa tạo phiếu hoặc gửi thông báo.
 Sửa phiếu cần thêm room_id, building_code; remove_attachments=1 hoặc ảnh mới thay bộ ảnh báo cáo cũ.
 Tải ảnh dùng multipart; ảnh báo cáo tối đa 5 ảnh, 5 MB mỗi ảnh. Giáo viên tự nhận ưu tiên high.
 Tạo phiếu mới trả 201; nếu trùng theo điều kiện chống gửi lặp của web thì trả 200 kèm data.ticket_number của phiếu đang có.

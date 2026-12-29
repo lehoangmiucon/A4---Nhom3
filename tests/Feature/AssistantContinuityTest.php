@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\IncidentBrief;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +34,7 @@ class AssistantContinuityTest extends TestCase
     {
         parent::setUp();
         Storage::fake('local');
+        Storage::fake('public');
         Notification::fake();
         config([
             'services.chat_assistant' => 'gemini',
@@ -277,6 +279,7 @@ class AssistantContinuityTest extends TestCase
             'ai_conversation_id' => $this->id, 'room_code' => $form['room_code'],
             'category_id' => $form['ai_category_id'], 'title' => $form['ai_title'],
             'description' => $form['ai_description'], 'incident_summary' => $form['ai_summary'],
+            'attachments' => [UploadedFile::fake()->image('incident.png')],
         ])->assertCreated();
         $ticket = Ticket::sole();
         $this->assertSame('Máy in', $ticket->equipment_label);
@@ -306,6 +309,7 @@ class AssistantContinuityTest extends TestCase
             'voice_session' => $session, 'room_code' => 'H301', 'category_id' => $computer->id,
             'title' => $form['ai_title'], 'description' => $form['ai_description'],
             'incident_summary' => $form['ai_summary'],
+            'attachments' => [UploadedFile::fake()->image('incident.png')],
         ])->assertCreated();
         $this->assertSame($computer->id, Ticket::sole()->category_id);
         $this->assertNull(Ticket::sole()->incident_summary);
@@ -396,6 +400,7 @@ class AssistantContinuityTest extends TestCase
             'ai_conversation_id' => $this->id, 'room_code' => $form['room_code'], 'room_id' => $this->room->id,
             'category_id' => $form['ai_category_id'], 'title' => $form['ai_title'],
             'description' => $form['ai_description'], 'incident_summary' => $form['ai_summary'],
+            'attachments' => [UploadedFile::fake()->image('incident.png')],
         ];
     }
 

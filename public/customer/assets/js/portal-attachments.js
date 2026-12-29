@@ -18,9 +18,8 @@
     try {
         transfer = new DataTransfer();
     } catch (_) {
-        input.disabled = true;
         showFeedback(
-            "Trình duyệt này chưa hỗ trợ chọn ảnh. Bạn vẫn có thể gửi báo cáo không kèm ảnh.",
+            "Trình duyệt này chưa hỗ trợ xem trước ảnh. Hãy chọn ảnh trực tiếp bằng ô tải tệp phía trên.",
         );
         return;
     }

@@ -357,6 +357,10 @@ class OpenApiDocument
                 ? ['avatar' => ['type' => 'string', 'format' => 'binary', 'description' => 'Chọn ảnh đại diện mới, tối đa 5 MB. Ảnh mới thay thế ảnh cũ.']]
                 : ['attachments[]' => ['type' => 'array', 'maxItems' => 5, 'description' => 'Chọn ảnh từ máy tính. Tối đa 5 ảnh, mỗi ảnh tối đa 5 MB.', 'items' => ['type' => 'string', 'format' => 'binary']]];
             $formProperties = $properties + $files;
+            if ($action === 'TicketController@store') {
+                $formProperties['attachments[]']['description'] = 'Sinh viên bắt buộc gửi 1–5 ảnh minh chứng hợp lệ, mỗi ảnh tối đa 5 MB. Các vai trò khác giữ ảnh tùy chọn. Máy chủ xác định vai trò từ tài khoản đăng nhập.';
+                $content['application/json']['schema']['description'] = 'Sinh viên cần dùng multipart/form-data để đính kèm ảnh minh chứng bắt buộc; gửi JSON không ảnh trả 422.';
+            }
             if ($action === 'TicketController@updateReport') {
                 $formProperties['remove_attachments'] = [
                     'type' => 'integer', 'enum' => [0, 1], 'default' => 0,

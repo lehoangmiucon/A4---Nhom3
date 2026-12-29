@@ -68,8 +68,18 @@ class TicketController extends Controller
             'description' => ['required', 'string', 'max:5000'],
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'priority' => ['nullable', 'string', 'max:100'],
-            'attachments' => ['nullable', 'array', 'max:5'],
-            'attachments.*' => ['image', 'max:5120'],
+            'attachments' => $request->user()->role === 'student'
+                ? ['required', 'array', 'min:1', 'max:5']
+                : ['nullable', 'array', 'max:5'],
+            'attachments.*' => ['required', 'image', 'dimensions:min_width=1,min_height=1', 'max:5120'],
+        ], [
+            'attachments.required' => 'Vui lòng thêm ít nhất 1 ảnh minh chứng trước khi gửi sự cố.',
+            'attachments.min' => 'Vui lòng thêm ít nhất 1 ảnh minh chứng trước khi gửi sự cố.',
+            'attachments.max' => 'Chỉ được gửi tối đa 5 ảnh minh chứng.',
+            'attachments.*.required' => 'Vui lòng chọn tệp ảnh minh chứng hợp lệ.',
+            'attachments.*.image' => 'Ảnh minh chứng phải là tệp ảnh hợp lệ.',
+            'attachments.*.dimensions' => 'Ảnh minh chứng phải là tệp ảnh hợp lệ.',
+            'attachments.*.max' => 'Mỗi ảnh minh chứng không được vượt quá 5 MB.',
         ]);
         $roomQuery = Room::with('building');
         if (!empty($data['room_id'])) $roomQuery->whereKey($data['room_id']);

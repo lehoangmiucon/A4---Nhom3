@@ -91,6 +91,8 @@ SLA an toàn/gián đoạn trong tài liệu 07 là mục tiêu đề xuất the
 
 CURRENT_CODE CR-01 (19/11/2026): TX-A nhận yêu cầu và TX-B tạo report/phiếu đã triển khai cho web chat. Vì TicketActivity hiện chỉ có database channel, DB notifications được lưu trực tiếp trong TX-B cùng phiếu/report/log/command; lỗi rollback toàn bộ TX-B, receipt TX-A giữ để retry. Đây là thay đổi có chủ đích cho lát cắt user vừa yêu cầu, không thay kết quả thành “KTV đã tiếp nhận”. Outbox đa kênh và full command contract phía dưới vẫn TARGET. Ngoại lệ CR-01 từng tạo phiếu riêng theo category/room đã được CR-03 thay thế bằng chặn trùng như mục 4; giữ phiếu đã tạo trước thay đổi. Form cũ giữ hành vi hiện có khi tách TicketCreationService. Contract CR-01 và giới hạn ở mục 2.1 tài liệu 03.
 
+Cập nhật STUDENT-REPORT-EVIDENCE-01 (29/12/2026, CURRENT_CODE local): yêu cầu mới của người dùng bắt buộc student gửi 1–5 ảnh minh chứng hợp lệ ≤5 MB/ảnh khi tạo phiếu, cùng các thông tin bắt buộc. Đường TX-B cũ chỉ có văn bản không tạo phiếu student nữa: lưu lời hướng dẫn mở form để bổ sung ảnh, đưa phiên về collecting, giữ receipt/idempotency và không gửi thông báo. Teacher vẫn giữ bàn giao theo contract hiện tại. Chat/voice mới tiếp tục mở nháp rồi sinh viên gửi form có ảnh qua POST /api/tickets. Không yêu cầu chụp ảnh khi có nguy hiểm hoặc tiến gần thiết bị để lấy minh chứng; ưu tiên hướng dẫn an toàn hiện có. Không đổi dữ liệu hay ảnh của phiếu đã có trong task này.
+
 Chọn thiết kế TARGET sau để không mâu thuẫn giữa handoff_pending bền vững và rollback tạo phiếu:
 
 1. **TX-A nhận intent:** khóa phiên, kiểm tra actor/key/version, lưu handoff command pending và metadata tối thiểu, tăng version, session=handoff_pending. Không gọi model, không tạo ticket, không outbox thông báo “đã có phiếu”.

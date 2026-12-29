@@ -133,8 +133,8 @@
                         </select>
                     </div>
                     <div class="report-field report-field-wide">
-                        <label for="attachment">Ảnh minh họa <span>(không bắt buộc, tối đa 5 ảnh)</span></label>
-                        <input id="attachment" name="attachments[]" type="file" accept="image/*" multiple>
+                        <label for="attachment">Ảnh minh chứng @if($currentUser->role === 'student')<b>*</b> <span>(bắt buộc, từ 1–5 ảnh)</span>@else<span>(không bắt buộc, tối đa 5 ảnh)</span>@endif</label>
+                        <input id="attachment" name="attachments[]" type="file" accept="image/*" multiple @required($currentUser->role === 'student')>
                         <small class="field-hint">Ảnh giúp nhân viên kỹ thuật xác định tình trạng nhanh hơn. Mỗi ảnh tối đa 5 MB.</small>
                         <p id="attachment-feedback" class="attachment-feedback" role="status" aria-live="polite" hidden></p>
                         <div id="attachment-preview" class="attachment-preview" aria-live="polite" hidden></div>
@@ -153,7 +153,7 @@
         <footer class="report-footer">Helpdesk trường học <span>·</span> Hỗ trợ thiết bị và cơ sở vật chất</footer>
     </main>
     <script src="{{ url('/customer/assets/js/portal-qr.js?v=20261223-kb') }}"></script>
-    <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261104-preview1') }}"></script>
+    <script src="{{ url('/customer/assets/js/portal-attachments.js?v=20261229-required-photo') }}"></script>
     <script src="{{ url('/admin/assets/js/api-client.js?v=20261222-forms') }}"></script>
 </body>
 </html>
